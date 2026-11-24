@@ -15,6 +15,7 @@ pub mod comp;
 mod exposure;
 pub mod guides;
 pub mod ik;
+pub mod keyed;
 pub mod library;
 pub mod markers;
 mod onion;
@@ -28,7 +29,7 @@ pub mod sound;
 pub mod symmetry;
 pub mod timing;
 
-pub use camera::{Camera, CameraCut, CameraKey, Shake, ShotCamera};
+pub use camera::{Camera, CameraCut, CameraKey, CameraValue, Shake, ShotCamera};
 pub use exposure::{Cell, ExposureError, reverse_cells};
 pub use markers::{MAX_MARKER_TEXT, MAX_MARKERS, MAX_NAME, parse_timecode, timecode};
 pub use onion::{
@@ -293,6 +294,29 @@ impl Layer {
             (Some(a), _) => a.opacity,
             _ => self.opacity,
         }
+    }
+
+    /// Move the opacity keys at `frames` by `by_frames` and add `by_value` to them (clamped to
+    /// 0…1), as one change (see [`keyed::move_keys`]).
+    pub fn move_opacity_keys(&mut self, frames: &[u32], by_frames: i64, by_value: f32, last: u32) -> Result<Vec<u32>> {
+        let by_value = if by_value.is_finite() { by_value } else { 0.0 };
+        keyed::move_keys(
+            &mut self.opacity_keys,
+            |k| k.frame,
+            frames,
+            by_frames,
+            last,
+            MAX_OPACITY_KEYS,
+            |k, to| OpacityKey { frame: to, opacity: (k.opacity + by_value).clamp(0.0, 1.0) },
+        )
+    }
+
+    /// Remove the opacity keys at `frames`; returns how many went.
+    pub fn remove_opacity_keys(&mut self, frames: &[u32]) -> usize {
+        let set: std::collections::BTreeSet<u32> = frames.iter().copied().take(MAX_OPACITY_KEYS).collect();
+        let before = self.opacity_keys.len();
+        self.opacity_keys.retain(|k| !set.contains(&k.frame));
+        before - self.opacity_keys.len()
     }
 
     /// Set (or replace) an opacity key. False when the layer has too many keys.

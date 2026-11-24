@@ -176,7 +176,9 @@ tooncraft	By timeline frame
 tooncraft	Calibrate: draw a few strokes in the box below as you normally do.	
 tooncraft	Calibration pad	
 tooncraft	Camera	
+tooncraft	Camera Keys	
 tooncraft	Camera key at frame {frame} moved	
+tooncraft	Camera keys ease in and out of each other	
 tooncraft	Camera look	
 tooncraft	Camera move cancelled	
 tooncraft	Camera name	
@@ -356,6 +358,7 @@ tooncraft	Drag to move, a corner to scale, the knob to turn, the cross to move t
 tooncraft	Drag to pan; wheel zooms, Alt+wheel rotates	
 tooncraft	Draw	
 tooncraft	Draw a selection on the canvas first	
+tooncraft	Draw the other values faintly, each scaled to fit, to compare their timing	
 tooncraft	Draw the peg's other values faintly, each scaled to fit, to compare their timing	
 tooncraft	Draw the shape with a selection tool, then take its outline here	
 tooncraft	Drawing	
@@ -1005,6 +1008,8 @@ tooncraft	Onion skin reach before
 tooncraft	Only for files made that way; most are not	
 tooncraft	Only on paint	
 tooncraft	Opacity	
+tooncraft	Opacity Keys	
+tooncraft	Opacity changes evenly between keys	
 tooncraft	Opacity here	
 tooncraft	Opacity jitter	
 tooncraft	Opacity per step	
@@ -1092,6 +1097,7 @@ tooncraft	Pause
 tooncraft	Peg	
 tooncraft	Peg 1	
 tooncraft	Peg Current Layer	
+tooncraft	Peg Keys	
 tooncraft	Peg {n}	
 tooncraft	Peg “{name}”	
 tooncraft	Pegs	
@@ -1381,8 +1387,10 @@ tooncraft	Set Loop In Here
 tooncraft	Set Loop Out Here	
 tooncraft	Set Name	
 tooncraft	Set Out	
+tooncraft	Set a camera key at the current frame with its values there	
 tooncraft	Set a key at the current frame with the peg's values there	
 tooncraft	Set the gradient's colours and where they sit	
+tooncraft	Set an opacity key at the current frame with the layer's opacity there	
 tooncraft	Settings	
 tooncraft	Shadow colour	
 tooncraft	Shake the camera for 12 frames from the current frame	
@@ -1417,6 +1425,7 @@ tooncraft	Show the frames at these offsets from the current one instead of stepp
 tooncraft	Show the next drawing of the layer here	
 tooncraft	Show the previous drawing of the layer here	
 tooncraft	Show the start window when opening with no shot	
+tooncraft	Show these keys	
 tooncraft	Show this drawing at the current frame, leaving the frames after it as they are	
 tooncraft	Show this layer only where the layer below has paint	
 tooncraft	Show this layer's onion skin (when it is the current layer, or with onion skin on every layer)	

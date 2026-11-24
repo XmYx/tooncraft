@@ -1126,6 +1126,39 @@ pub enum Command {
         layer: usize,
         frame: u32,
     },
+    /// Move several opacity keys of a layer together (the graph editor's drag): by `by_frames` in
+    /// time and by `by_value` in opacity. Refused whole when a key would leave the shot or land on
+    /// a key that is not moving.
+    MoveOpacityKeys {
+        layer: usize,
+        frames: Vec<u32>,
+        #[serde(default)]
+        by_frames: i64,
+        #[serde(default)]
+        by_value: f32,
+    },
+    RemoveOpacityKeys {
+        layer: usize,
+        frames: Vec<u32>,
+    },
+    /// Move several keys of a camera together, as [`Command::MoveOpacityKeys`] does, changing
+    /// `value` by `by_value` when one is given.
+    MoveCameraKeys {
+        #[serde(default)]
+        camera: usize,
+        frames: Vec<u32>,
+        #[serde(default)]
+        by_frames: i64,
+        #[serde(default)]
+        value: Option<tooncraft_doc::CameraValue>,
+        #[serde(default)]
+        by_value: f32,
+    },
+    RemoveCameraKeys {
+        #[serde(default)]
+        camera: usize,
+        frames: Vec<u32>,
+    },
     /// Make the layer a matte for the layers right below it (`inside` / `outside`), or a normal
     /// layer again (`None`).
     SetLayerMatte {
@@ -2242,6 +2275,33 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             l.opacity_keys.retain(|k| k.frame != frame);
             if l.opacity_keys.len() == n { Err(EngineError::NoEffect(frame as usize)) } else { Ok(()) }
         }),
+        Command::MoveOpacityKeys { layer, frames, by_frames, by_value } => {
+            let last = e.project.length().saturating_sub(1);
+            let label = if by_frames == 0 { "Change key values" } else { "Move keys" };
+            edit_layers(e, label, |e| {
+                e.project.layer_mut(layer)?.move_opacity_keys(&frames, by_frames, by_value, last)?;
+                Ok(())
+            })
+        }
+        Command::RemoveOpacityKeys { layer, frames } => edit_layers(e, "Remove opacity keys", |e| {
+            if e.project.layer_mut(layer)?.remove_opacity_keys(&frames) == 0 {
+                Err(DocError::NoKey(frames.first().copied().unwrap_or(0)).into())
+            } else {
+                Ok(())
+            }
+        }),
+        Command::MoveCameraKeys { camera, frames, by_frames, value, by_value } => {
+            let last = e.project.length().saturating_sub(1);
+            let (w, h) = (e.project.width(), e.project.height());
+            let label = if by_frames == 0 && value.is_some() { "Change key values" } else { "Move keys" };
+            cameras(e, label, |p| {
+                p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?.move_keys(&frames, by_frames, value, by_value, last, w, h)?;
+                Ok(true)
+            })
+        }
+        Command::RemoveCameraKeys { camera, frames } => {
+            cameras(e, "Remove camera keys", |p| Ok(p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?.remove_keys(&frames) > 0))
+        }
         Command::SetLayerMatte { layer, matte } => edit_layers(e, "Matte", |e| {
             e.project.layer_mut(layer)?.matte = matte;
             Ok(())
