@@ -10,6 +10,7 @@ tooncraft	0: four, or more for a long shot
 tooncraft	0: the whole drawing	
 tooncraft	1 Each Side	
 tooncraft	1 frame	
+tooncraft	1 line pairs, {leaving} leave, {arriving} arrive	
 tooncraft	10 %	
 tooncraft	100 %	
 tooncraft	2 Each Side	
@@ -1809,6 +1810,7 @@ tooncraft	The fainter tip
 tooncraft	The fill bucket and the magic wand look at this layer when set to look at reference layers	
 tooncraft	The flip set holds at most {n} frames	
 tooncraft	The frame as the camera films it	
+tooncraft	The keys here have no vector lines to morph	
 tooncraft	The last palette stays	
 tooncraft	The last save of this shot was interrupted and there is no backup.	
 tooncraft	The last save was interrupted and the backup does not open: {error}	

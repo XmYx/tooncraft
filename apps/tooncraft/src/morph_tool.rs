@@ -20,13 +20,16 @@ pub struct MorphTool {
     pub t: f32,
     /// The morph between the keys around the current frame, kept until they change.
     cache: Option<(Made, Morph)>,
+    /// The shot's change count, layer and frame the cache was last checked at: while none of
+    /// them moves, the keys' lines are not hashed again.
+    checked: Option<(u64, usize, u32)>,
     /// A drag across the canvas scrubbing the preview: where it started and `t` then.
     drag: Option<(f32, f32)>,
 }
 
 impl Default for MorphTool {
     fn default() -> Self {
-        Self { t: 0.5, cache: None, drag: None }
+        Self { t: 0.5, cache: None, checked: None, drag: None }
     }
 }
 
@@ -54,12 +57,24 @@ pub fn keys(app: &ToonApp) -> Option<(u32, u32)> {
 
 /// The morph between the keys around the current frame (made once, then reused).
 pub fn morph(app: &mut ToonApp) -> Option<&Morph> {
+    let now = (app.engine.changes(), app.layer, app.frame);
+    if app.aids.morph.checked == Some(now) {
+        return app.aids.morph.cache.as_ref().map(|(_, m)| m);
+    }
+    app.aids.morph.checked = Some(now);
     let p = &app.engine.project;
     if !p.layers.get(app.layer).is_some_and(|l| l.vector) {
+        app.aids.morph.cache = None;
         return None;
     }
-    let ((_, da), (_, db)) = tooncraft_engine::inbetween::key_pair(p, app.layer, app.frame)?;
-    let (va, vb) = (p.vectors.get(&da)?, p.vectors.get(&db)?);
+    let Some(((_, da), (_, db))) = tooncraft_engine::inbetween::key_pair(p, app.layer, app.frame) else {
+        app.aids.morph.cache = None;
+        return None;
+    };
+    let (Some(va), Some(vb)) = (p.vectors.get(&da), p.vectors.get(&db)) else {
+        app.aids.morph.cache = None;
+        return None;
+    };
     let made: Made = (app.layer, da, db, fingerprint(va), fingerprint(vb));
     if app.aids.morph.cache.as_ref().is_none_or(|(m, _)| *m != made) {
         let m = Morph::new(va, vb);
@@ -115,9 +130,16 @@ pub fn options(app: &mut ToonApp, ui: &mut egui::Ui) {
         return;
     };
     ui.label(tlf!("Between frames {a} and {b}", a = a + 1, b = b + 1));
-    if let Some((both, leaving, arriving)) = morph(app).map(Morph::counts) {
-        ui.label(tlf!("{both} lines pair, {leaving} leave, {arriving} arrive", both = both, leaving = leaving, arriving = arriving))
-            .on_hover_text(tl!("A line with no partner in the other key shrinks away or grows in"));
+    let counts = morph(app).map(Morph::counts);
+    if let Some((both, leaving, arriving)) = counts {
+        let pairing = if both == 1 {
+            tlf!("1 line pairs, {leaving} leave, {arriving} arrive", leaving = leaving, arriving = arriving)
+        } else {
+            tlf!("{both} lines pair, {leaving} leave, {arriving} arrive", both = both, leaving = leaving, arriving = arriving)
+        };
+        ui.label(pairing).on_hover_text(tl!("A line with no partner in the other key shrinks away or grows in"));
+    } else {
+        ui.label(tl!("The keys here have no vector lines to morph"));
     }
     ui.separator();
     let l = ui.label(tl!("Preview"));
@@ -141,12 +163,13 @@ pub fn options(app: &mut ToonApp, ui: &mut egui::Ui) {
         .response
         .labelled_by(l.id);
     app.timing_ui.ease = ease;
-    if ui.button(tl!("Generate Inbetweens")).on_hover_text(tl!("New drawings between the two keys, morphed from their lines")).clicked() {
-        // from the first key, so it works from a blank frame between the keys too
-        let (layer, count, ease) = (app.layer, app.timing_ui.count, app.timing_ui.ease);
-        if app.run(tooncraft_engine::Command::GenerateInbetweens { layer, frame: a, count, ease }) {
-            app.set_status(tlf!("Generated {n} inbetweens", n = count));
-        }
+    // the same function the Timing panel and the frame.generate_inbetweens command run
+    if ui
+        .add_enabled(counts.is_some(), egui::Button::new(tl!("Generate Inbetweens")))
+        .on_hover_text(tl!("New drawings between the two keys, morphed from their lines"))
+        .clicked()
+    {
+        crate::timing_panel::generate_inbetweens(app);
     }
 }
 
@@ -184,6 +207,10 @@ mod tests {
         assert!(app.run(Command::EditVector { layer, frame: 8, edit }));
         let _ = morph(&mut app);
         assert_ne!(app.aids.morph.cache.as_ref().map(|(k, _)| *k), Some(first), "a changed key makes a new morph");
+        // nothing changed since: the check is a lookup, the morph stays
+        let checked = app.aids.morph.checked;
+        let _ = morph(&mut app);
+        assert_eq!(app.aids.morph.checked, checked);
     }
 
     #[test]

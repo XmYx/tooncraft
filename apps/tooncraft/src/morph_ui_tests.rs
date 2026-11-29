@@ -39,7 +39,7 @@ fn the_morph_tool_previews_and_generates_inbetweens_from_the_keyboard() {
     h.run();
     assert_eq!(h.state().tool, Tool::Morph);
     h.get(By::new().label("Between frames 1 and 9"));
-    h.get(By::new().label_contains("1 lines pair"));
+    h.get(By::new().label_contains("1 line pairs"));
     let depth = h.state().engine.undo_len();
     let b = By::new().role(egui::Role::Button).label("Generate Inbetweens");
     h.get(b.clone()).focus();

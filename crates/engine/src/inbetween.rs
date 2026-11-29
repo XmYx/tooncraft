@@ -107,10 +107,6 @@ pub(crate) fn add(e: &mut Engine, layer: usize, frame: u32, count: u32, ease: Ea
 pub const MAX_GENERATED_POINTS: usize = 4_000_000;
 
 /// Is the drawing a generated inbetween (never taken for a key)?
-fn generated(e: &Engine, d: DrawingId) -> bool {
-    e.project.vectors.get(&d).is_some_and(|v| v.generated)
-}
-
 /// The two keys [`generate`] morphs between for `frame` on `layer`: the key at or before the
 /// frame (past generated drawings) and the next key after it, as (frame, drawing) pairs. `None`
 /// when there are not two such keys.
@@ -137,17 +133,9 @@ pub(crate) fn generate(e: &mut Engine, layer: usize, frame: u32, count: u32, eas
     if count == 0 || count > MAX_INBETWEENS {
         return Err(EngineError::Limit("inbetweens (1 to 32 at a time)"));
     }
-    let l = e.project.layer(layer)?;
-    let len = l.cells.len() as u32;
-    let key_at = |f: u32| match l.cells.get(f as usize) {
-        Some(Cell::Key(d)) => !generated(e, *d),
-        _ => false,
-    };
+    e.project.layer(layer)?;
     // the key at or before the frame (past generated drawings), and the next key after it
-    let start = l.exposure_start(frame).ok_or(EngineError::NoDrawing(frame))?;
-    let a = (0..=start).rev().find(|f| key_at(*f)).ok_or(EngineError::NoDrawing(frame))?;
-    let b = (a + 1..len).find(|f| key_at(*f)).ok_or(EngineError::NoDrawing(frame + 1))?;
-    let (da, db) = (l.drawing_at(a).ok_or(EngineError::NoDrawing(a))?, l.drawing_at(b).ok_or(EngineError::NoDrawing(b))?);
+    let ((a, da), (b, db)) = key_pair(&e.project, layer, frame).ok_or(EngineError::NoDrawing(frame))?;
     let at = frames(a, b, count, ease).ok_or(DocError::from(tooncraft_doc::ExposureError::BadRange(a, b)))?;
     let (Some(va), Some(vb)) = (e.project.vectors.get(&da), e.project.vectors.get(&db)) else { return Err(EngineError::NotVector) };
     if e.project.drawing_count().saturating_add(at.len()) > tooncraft_doc::MAX_DRAWINGS {
