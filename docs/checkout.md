@@ -43,8 +43,9 @@ existing file makes the call fail), so only one artist can hold it. It is JSON:
 - Read-only means every command that changes the shot is refused with the bar's message; viewing,
   playback, export and comments on a copy still work. Save is disabled; Save As works and makes an
   unlocked copy elsewhere.
-- The bar is checked again when the window gets focus and every 30 seconds, so a shot checked in
-  elsewhere becomes editable after **Reload**.
+- The lock is read again every 30 seconds and before every save, so a shot checked in elsewhere
+  shows **Reload** in the bar and becomes editable after it. A lock written by the same artist on the
+  same computer (after a crash or a restart) is still theirs.
 
 ## Check-in
 
@@ -60,25 +61,28 @@ The check-in is refused, with Save As offered, when:
   by someone or something else).
 
 **Release** gives the lock back without saving. **Check Out** on a shot whose file changed since it
-was opened asks to reload first.
+was opened is refused with a message to reload it first.
 
 ## Sync folders
 
 Sync tools copy files after the fact, so create-new is atomic only on one machine. Two artists
 checking out the same shot within seconds of each other on different machines can both succeed.
-ToonCraft reads the lock back ten seconds after checking out and again before every save; when the
-token is no longer ours it warns, switches the shot to read-only and offers Save As. A sync conflict
-copy of the lock (for example `shot.toon (conflicted copy).lock`) is shown as a warning too. A real
-network share has no such window.
+ToonCraft reads the lock again every 30 seconds and before every save; when the token is no longer
+ours it says so, switches the shot to read-only and leaves Save As. A real network share has no
+such window.
 
 Nothing stops someone editing the file in another program or deleting the lock by hand; the hash
 check at check-in catches the first, and the read-back catches the second.
 
 ## Command line
 
-`tooncraft-cli checkout <shot.toon> [--artist NAME]`, `checkin <shot.toon>` (with the token from the
-lock written by the same machine and artist) and `lock-status <shot.toon>` let a pipeline script
-show and manage locks.
+`tooncraft-cli checkout | checkin | release | lock-status <shot.toon> [--artist NAME]` let a pipeline
+script show and manage locks; the artist is `--artist`, else `TOONCRAFT_ARTIST`, else the account's
+name, and a lock is theirs when it names that artist on this computer. `checkin` keeps a numbered
+copy of the shot as it is on disk and removes the lock. Commands that save a shot (`run`,
+`run-script` …) refuse a shot someone else has checked out.
+
+The machine name comes from `HOSTNAME`, `COMPUTERNAME` or `HOST`, else the system's host-name file.
 
 ## What this does not do
 
