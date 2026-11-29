@@ -113,6 +113,7 @@ pub enum Icon {
     Close,
     ToolPalette,
     Radial,
+    Script,
     // cell marks
     MarkKey,
     MarkBreakdown,
@@ -121,7 +122,7 @@ pub enum Icon {
 
 #[allow(dead_code, reason = "the shared icon family: the UI-pass shell, canvas and menu code draws from all of it; the tests paint every glyph")]
 impl Icon {
-    pub const ALL: [Icon; 95] = [
+    pub const ALL: [Icon; 96] = [
         Icon::Pencil,
         Icon::Ink,
         Icon::Airbrush,
@@ -214,6 +215,7 @@ impl Icon {
         Icon::Close,
         Icon::ToolPalette,
         Icon::Radial,
+        Icon::Script,
         Icon::MarkKey,
         Icon::MarkBreakdown,
         Icon::MarkInbetween,
@@ -315,6 +317,7 @@ impl Icon {
             Icon::Close => tl!("Close"),
             Icon::ToolPalette => tl!("Tool palette"),
             Icon::Radial => tl!("Radial menu"),
+            Icon::Script => tl!("Script"),
             Icon::MarkKey => tl!("Key"),
             Icon::MarkBreakdown => tl!("Breakdown"),
             Icon::MarkInbetween => tl!("In-between"),
@@ -986,6 +989,17 @@ impl Glyph {
                     self.line((a.cos() * 0.35, a.sin() * 0.35), (a.cos() * 0.9, a.sin() * 0.9));
                 }
                 self.dot((0.0, 0.0), 0.16);
+            }
+            Icon::Script => {
+                // a page of code: angle brackets around a slash
+                self.rect_outline((-0.95, -0.85), (0.95, 0.85));
+                self.polyline(&[(-0.25, -0.4), (-0.6, 0.0), (-0.25, 0.4)]);
+                self.polyline(&[(0.25, -0.4), (0.6, 0.0), (0.25, 0.4)]);
+                if self.filled {
+                    self.line((0.12, -0.5), (-0.12, 0.5));
+                } else {
+                    self.dot((0.0, 0.0), 0.1);
+                }
             }
             // ── cell marks ──
             Icon::MarkKey => self.circle((0.0, 0.0), 0.7),

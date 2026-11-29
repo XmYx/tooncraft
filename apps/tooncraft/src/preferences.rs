@@ -59,6 +59,11 @@ pub struct Prefs {
     pub tool_rail: std::collections::BTreeMap<String, String>,
     /// The custom tool palettes and the radial menu's palette.
     pub palettes: crate::tool_palettes::Palettes,
+    // colour management
+    /// The display's profile: a built-in profile's id (empty: sRGB).
+    pub display_profile: String,
+    /// The display's profile as an ICC file (wins over `display_profile` when set).
+    pub display_profile_file: String,
 }
 
 pub const AUTOSAVE_RANGE: (u32, u32) = (10, 900);
@@ -90,6 +95,8 @@ impl Default for Prefs {
             wintab: false,
             tool_rail: Default::default(),
             palettes: Default::default(),
+            display_profile: String::new(),
+            display_profile_file: String::new(),
         }
     }
 }
