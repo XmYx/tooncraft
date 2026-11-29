@@ -19,6 +19,7 @@ mod cells_tests;
 pub mod clone;
 #[cfg(test)]
 mod clone_tests;
+mod colour;
 mod command;
 #[cfg(test)]
 mod curves_tests;
@@ -85,6 +86,8 @@ pub enum EngineError {
     NoDrawing(u32),
     #[error("a stroke is already in progress")]
     Busy,
+    #[error("colour management: {0}")]
+    Colour(String),
     #[error("no stroke is in progress")]
     NotStroking,
     #[error("nothing to undo")]
@@ -441,6 +444,7 @@ impl Engine {
         let images = tooncraft_brush::Images {
             tip: brush.tip.and_then(|id| self.project.tips.get(&id).cloned()),
             grain: brush.grain_image.and_then(|id| self.project.tips.get(&id).cloned()),
+            dual: brush.dual.and_then(|d| d.tip).and_then(|id| self.project.tips.get(&id).cloned()),
         };
         let surface = self.project.drawing_mut(drawing).ok_or(EngineError::NoDrawing(frame))?;
         let stroke = Stroke::begin_with(surface, brush, images);
@@ -695,6 +699,8 @@ impl Engine {
 
 #[cfg(test)]
 mod colour_art_tests;
+#[cfg(test)]
+mod colour_tests;
 #[cfg(test)]
 mod comp_tests;
 #[cfg(test)]

@@ -5,8 +5,9 @@
 //! - **macOS**: an AppKit local event monitor.
 //! - **Windows**: with Windows Ink (the default), winit reports the pen's force as touch force,
 //!   which the canvas reads directly; thread-local pointer hooks add the barrel button and which
-//!   end of the pen is down, so its eraser end erases and its side button works. (The hooks do
-//!   not say which touch is the pen, so palm rejection needs WinTab mode there.) With Preferences ▸ Pen ▸ "WinTab" (Windows Ink off for the tablet in its driver), a
+//!   end of the pen is down, so its eraser end erases and its side button works. The hooks do
+//!   not say which touch is the pen, so while they see the pen the touch with pen pressure is
+//!   taken as the pen and every other touch as a palm (`canvas.rs`). With Preferences ▸ Pen ▸ "WinTab" (Windows Ink off for the tablet in its driver), a
 //!   WinTab 1.4 context on the window supplies pressure, tilt, rotation and the eraser end too.
 //! - **Wayland-native windows** get no pen data: the tablet protocol needs `unsafe` interop on
 //!   winit's own connection, which ToonCraft does not allow. So on a Wayland session with a pen
@@ -63,6 +64,8 @@ impl SideButton {
 #[derive(Default)]
 pub struct Tablet {
     latest: Arc<Mutex<Option<Pen>>>,
+    /// When the reader last delivered a reading (for the end-to-end latency).
+    arrived: Arc<Mutex<Option<std::time::Instant>>>,
     /// Why there is no pen input, when there is none.
     pub status: String,
     /// Which backend reads the pen (shown in Preferences ▸ Pen).
@@ -85,9 +88,11 @@ impl Tablet {
     pub fn start(ctx: &egui::Context) -> Self {
         let mut t = Tablet::default();
         let latest = t.latest.clone();
+        let arrived = t.arrived.clone();
         let ctx2 = ctx.clone();
         #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
         let _callback = move |s: Option<photocraft_tablet::Sample>| {
+            stamp(&arrived);
             let pen = s.map(Pen::from_sample);
             match latest.lock() {
                 Ok(mut g) => *g = pen,
@@ -121,7 +126,7 @@ impl Tablet {
         }
         #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
         {
-            let _ = (latest, ctx2);
+            let _ = (latest, arrived, ctx2);
             t.status = "No pen backend on this system: pressure and tilt come only from touch events.".into();
         }
         t
@@ -155,13 +160,23 @@ impl Tablet {
         #[cfg(target_os = "windows")]
         if self.wintab {
             let latest = self.latest.clone();
+            let arrived = self.arrived.clone();
             photocraft_tablet::wintab::poll(_focused, &|s| {
+                stamp(&arrived);
                 let pen = s.map(Pen::from_sample);
                 match latest.lock() {
                     Ok(mut g) => *g = pen,
                     Err(p) => *p.into_inner() = pen,
                 }
             });
+        }
+    }
+
+    /// When the reader last delivered a reading, as the reader saw it arrive.
+    pub fn arrived(&self) -> Option<std::time::Instant> {
+        match self.arrived.lock() {
+            Ok(g) => *g,
+            Err(p) => *p.into_inner(),
         }
     }
 
@@ -223,6 +238,16 @@ impl Tablet {
     #[cfg(test)]
     pub fn simulate_windows(&self, near: bool, eraser: bool, barrel: bool) {
         self.sim.set((near, eraser, barrel));
+    }
+}
+
+/// Note that a reading arrived now.
+#[allow(dead_code)] // the reader is not started on every platform
+fn stamp(arrived: &Mutex<Option<std::time::Instant>>) {
+    let now = std::time::Instant::now();
+    match arrived.lock() {
+        Ok(mut g) => *g = Some(now),
+        Err(p) => *p.into_inner() = Some(now),
     }
 }
 

@@ -305,6 +305,9 @@ impl Peg {
     /// the moved keys' new frames.
     pub fn move_keys(&mut self, frames: &[u32], by_frames: i64, channel: Option<Channel>, by_value: f32, last: u32) -> Result<Vec<u32>, crate::DocError> {
         let moving: std::collections::BTreeSet<u32> = frames.iter().copied().take(MAX_PEG_KEYS).collect();
+        if moving.is_empty() {
+            return Err(crate::DocError::NoKeysChosen);
+        }
         for f in &moving {
             if !self.has_key(*f) {
                 return Err(crate::DocError::NoKey(*f));

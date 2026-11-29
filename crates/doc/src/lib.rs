@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 
 pub mod camera;
+pub mod colour;
 pub mod colour_art;
 pub mod comp;
 mod exposure;
@@ -136,6 +137,8 @@ pub enum DocError {
     KeyInTheWay(u32),
     #[error("a key cannot move before the first frame")]
     KeyBeforeStart,
+    #[error("no keys were given to move")]
+    NoKeysChosen,
 }
 
 pub type Result<T> = std::result::Result<T, DocError>;
@@ -535,6 +538,8 @@ pub struct Project {
     pub library: Vec<library::Item>,
     /// Stroke rulers and grid snapping (a drawing aid stored with the shot).
     pub rulers: rulers::Rulers,
+    /// Working space and soft-proof setup (see [`colour`]).
+    pub colour: colour::ColourSettings,
     /// The compositing graph (when switched on, it builds the frame instead of the layer stack).
     pub comp: comp::CompGraph,
     /// Named poses of pegs, to put back on any frame.
@@ -568,6 +573,7 @@ impl PartialEq for Project {
             && self.palettes == o.palettes
             && self.library == o.library
             && self.rulers == o.rulers
+            && self.colour == o.colour
             && self.comp == o.comp
             && self.poses == o.poses
     }
@@ -611,6 +617,7 @@ impl Project {
             vectors: BTreeMap::new(),
             library: Vec::new(),
             rulers: rulers::Rulers::default(),
+            colour: colour::ColourSettings::default(),
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
             light_table: LightTable::default(),
@@ -649,6 +656,7 @@ impl Project {
             vectors: BTreeMap::new(),
             library: Vec::new(),
             rulers: rulers::Rulers::default(),
+            colour: colour::ColourSettings::default(),
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
             light_table: LightTable::default(),
@@ -1127,6 +1135,17 @@ impl Project {
     }
 
     /// Bytes of pixel data held by the library (shared tiles counted in full).
+    /// This shot without its guide layers ([`Layer::guide`]), for every export that lists layers
+    /// (layered files, per-layer files, exposure sheets). Borrowed when there are none.
+    pub fn without_guides(&self) -> std::borrow::Cow<'_, Project> {
+        if !self.layers.iter().any(|l| l.guide) {
+            return std::borrow::Cow::Borrowed(self);
+        }
+        let mut p = self.clone();
+        p.layers.retain(|l| !l.guide);
+        std::borrow::Cow::Owned(p)
+    }
+
     pub fn memory_bytes(&self) -> u64 {
         self.drawings.values().map(paging::Slot::memory_bytes).sum()
     }

@@ -1,0 +1,1 @@
+- 2026-11-29: Brush dabs on the GPU: `tooncraft-gpu-brush`, a craft-gpu job and wgpu compute pass for round dry dabs, matched against the CPU brush engine; craft-gpu pinned alone at a newer craft-libs rev.

@@ -89,7 +89,7 @@ pub fn png_sequence(p: &Project, dir: &Path, prefix: &str, o: ExportOptions, mut
     let mut out = Vec::new();
     for f in o.start..o.end {
         let img = o.render(p, f, o.paper);
-        let png = tooncraft_format::encode_png(&img).map_err(|e| ExportError::Encode(e.to_string()))?;
+        let png = tooncraft_format::encode_png_tagged(&img, export_icc(p)).map_err(|e| ExportError::Encode(e.to_string()))?;
         let path = dir.join(format!("{prefix}_{:0digits$}.png", f + 1));
         craft_atomic::atomic_write(&path, &png).map_err(|e| ExportError::Io(path.display().to_string(), e))?;
         out.push(path);
@@ -126,6 +126,8 @@ pub fn gif(p: &Project, path: &Path, o: ExportOptions, mut progress: impl FnMut(
 
 /// Write one frame as OpenRaster: one image layer per ToonCraft layer, plus the merged image.
 pub fn ora_frame(p: &Project, frame: u32, path: &Path) -> Result<()> {
+    // guide layers are drawn over, never exported
+    let p = &*p.without_guides();
     if frame >= p.length() {
         return Err(ExportError::Range(frame, frame + 1));
     }
@@ -487,6 +489,21 @@ fn straight_image(img: &tooncraft_raster::RgbaImage, alpha: bool) -> Result<craf
     }
 }
 
+/// The ICC profile an exported picture carries: the shot's working space, unless that is sRGB
+/// (what every reader assumes for an untagged file).
+pub fn export_icc(p: &Project) -> Option<Vec<u8>> {
+    let w = &p.colour.working;
+    if w.is_srgb() {
+        return None;
+    }
+    w.icc_bytes().ok().map(|b| b.to_vec())
+}
+
+/// [`straight_image`] tagged with the shot's working space.
+fn tagged_image(p: &Project, img: &tooncraft_raster::RgbaImage, alpha: bool) -> Result<craft_image_codecs::Image> {
+    Ok(straight_image(img, alpha)?.with_icc(export_icc(p)))
+}
+
 /// One frame (through the camera) as a still WebP.
 pub fn webp_frame(p: &Project, frame: u32, path: &Path, o: WebpOptions, paper: bool) -> Result<()> {
     if frame >= p.length() {
@@ -494,7 +511,7 @@ pub fn webp_frame(p: &Project, frame: u32, path: &Path, o: WebpOptions, paper: b
     }
     let img = tooncraft_doc::render_camera(p, frame, RenderOptions { paper, ..Default::default() });
     let eo = craft_image_codecs::EncodeOptions { webp_lossless: o.lossless, webp_quality: o.quality.min(100), ..Default::default() };
-    let bytes = craft_image_codecs::encode(&straight_image(&img, !paper)?, craft_image_codecs::Format::WebP, &eo).map_err(codec_err)?;
+    let bytes = craft_image_codecs::encode(&tagged_image(p, &img, !paper)?, craft_image_codecs::Format::WebP, &eo).map_err(codec_err)?;
     craft_atomic::atomic_write(path, &bytes).map_err(|e| ExportError::Io(path.display().to_string(), e))
 }
 
@@ -630,7 +647,7 @@ pub fn jpeg_sequence(p: &Project, dir: &Path, prefix: &str, o: ExportOptions, qu
     let o = ExportOptions { paper: true, ..o };
     frame_files(p, dir, prefix, "jpg", o, progress, |img, _| {
         let eo = craft_image_codecs::EncodeOptions { jpeg_quality: quality.clamp(1, 100), ..Default::default() };
-        craft_image_codecs::encode(&straight_image(img, false)?, craft_image_codecs::Format::Jpeg, &eo).map_err(codec_err)
+        craft_image_codecs::encode(&tagged_image(p, img, false)?, craft_image_codecs::Format::Jpeg, &eo).map_err(codec_err)
     })
 }
 
@@ -649,6 +666,8 @@ pub const MAX_LAYERED_EXR_SAMPLES: usize = 1 << 28;
 /// its own (`<name>.R`, `<name>.G`, …). Samples are linear and premultiplied, as compositing
 /// applications expect.
 pub fn exr_layered_sequence(p: &Project, dir: &Path, prefix: &str, o: ExportOptions, mut progress: impl FnMut(u32)) -> Result<Vec<PathBuf>> {
+    // guide layers are drawn over, never exported
+    let p = &*p.without_guides();
     o.check(p)?;
     let names = exr_layer_names(p);
     let (w, h) = o.size(p);
@@ -740,6 +759,6 @@ fn exr_channels(layer: &str, img: &tooncraft_raster::RgbaImage, linear: &[f32; 2
 pub fn tiff_sequence(p: &Project, dir: &Path, prefix: &str, o: ExportOptions, progress: impl FnMut(u32)) -> Result<Vec<PathBuf>> {
     frame_files(p, dir, prefix, "tif", o, progress, |img, alpha| {
         let eo = craft_image_codecs::EncodeOptions { tiff_compression: craft_image_codecs::TiffCompression::Lzw, ..Default::default() };
-        craft_image_codecs::encode(&straight_image(img, alpha)?, craft_image_codecs::Format::Tiff, &eo).map_err(codec_err)
+        craft_image_codecs::encode(&tagged_image(p, img, alpha)?, craft_image_codecs::Format::Tiff, &eo).map_err(codec_err)
     })
 }

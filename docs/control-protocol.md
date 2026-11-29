@@ -72,7 +72,7 @@ hand a script can do.
 | `add_layer_mask` | `layer`, `invert` (optional): an empty painted mask; painting goes into it |
 | `set_layer_mask` | `layer`, `enabled`, `invert`, `editing` (each optional) |
 | `remove_layer_mask` | `layer` |
-| `edit_comp` | `edit` with `op`: `from_layers`, `set_enabled` (`enabled`), `add_node` (`kind`, `pos`), `remove_node` (`node`), `link` (`from`, `to`, `input`), `unlink` (`to`, `input`), `move_node` (`node`, `pos`), `set_node` (`node`, `kind`); node kinds `layer` (`layer` id), `effect` (`effect`), `blend` (`mode`, `opacity`), `mask` (`invert`), `output` |
+| `edit_comp` | `edit` with `op`: `from_layers`, `set_enabled` (`enabled`), `add_node` (`kind`, `pos`), `remove_node` (`node`), `link` (`from`, `to`, `input`), `unlink` (`to`, `input`), `move_node` (`node`, `pos`), `set_node` (`node`, `kind`); node kinds `layer` (`layer` id), `effect` (`effect`; light wrap reads input 1 `Background`, displace, matte tone and normal light read their last input `Map`, or the layer they name when it is unlinked), `blend` (`mode`, `opacity`), `mask` (`invert`, `luma`: by brightness), `transform` (`place` with `x`, `y`, `scale_x`, `scale_y`, `angle` in degrees about the frame's middle; `keys` of `frame` and `place`), `colour` (`colour`, straight RGBA), `output` |
 | `batch` | `label`, `commands` (at most 256, no batch inside): one undo step; if one fails, the ones before it are undone |
 | `add_layer` | `name`, optional `index` |
 | `delete_layer` / `rename_layer` / `move_layer` / `set_layer` | `layer` (+ `name`, `from`/`to`, `visible`/`locked`/`opacity`) |
@@ -83,6 +83,8 @@ hand a script can do.
 | `clone_stamp` | `layer`, `frame`, `offset` (source minus destination, pixels), `points` (the path, at most 20 000), optional `source_layer` (another layer's drawing at the same frame), `tip` (`size` 1…1000 px, `hardness` and `opacity` 0…1) |
 | `liquify` | `layer`, `frame`, `points` (the path, at most 20 000), `mode` (`push` default, `twirl_left`, `twirl_right`, `pinch`, `bloat`), `brush` (`radius` 2…500 px, `strength` 0…1) |
 | `gradient` | `layer`, `frame`, `kind` (`linear` / `radial`), `from`, `to`, `start`, `end` (RGBA), optional `area` and `area_rings` (polygons); optional `stops` (`at` 0…1 and `rgba`, at most 16; with two or more they replace `start` and `end`) |
+| `set_working_space` | `profile` (`{"id": "display-p3"}` for a built-in profile: `srgb`, `display-p3`, `adobe-rgb-compat`, `rec2020`, `prophoto-compat`, `linear-srgb`; or `{"file": "path.icc"}`), `convert` (default false: assign, the colour numbers stay; true: every drawing, vector line, swatch and the paper are converted so they look the same); one undo step |
+| `set_proof_setup` | `proof` (a profile as above; presses such as `coated-fogra39`, grey `sgray`), `intent` (`relative` default, `perceptual`, `saturation`, `absolute`), `black_point` (default true), `paper_white`, `gamut_warning`; a view setting, not an undo step |
 | `set_palettes` | `palettes`: each a `name` and `swatches` (`name`, `rgb`, optional `alpha` (255 when absent) and `gradient` stops as for `gradient`) |
 | `set_length`, `set_fps`, `set_paper`, `set_paper_texture` (`texture`: `kind`, `image`, `scale`, `angle`, `contrast`, `strength`), `set_onion`, `toggle_pin`, `set_light_table`, `purge_unused` | as named |
 | `shift_pin` | `index`, `x`, `y` (canvas pixels), `turn` (tenths of a degree): shift and trace a light-table pin; a setting, not an undo step |
