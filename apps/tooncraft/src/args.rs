@@ -12,7 +12,8 @@ Options:
                              pegs, library, effects, sound, lipsync, timing, history, drawings,
                              curves, palette, view2, navigator, tool-properties, script)
   --open <NAME>              open a window: preferences, export, shortcuts, find, new-shot, canvas-size,
-                             start, scene, colour-picker, reference, icons, radial, import-video, pen, print-frames
+                             start, scene, colour-picker, colour, reference, icons, radial, import-video, pen,
+                             print-frames
   --second-view <LOOK>       show the second view in a look: shot, drawing, camera, side, space
   --layout <NAME>            start in a layout: drawing, timing, ink-paint, sheet, scripting
   --vertical                 show the exposure sheet down the page
@@ -33,6 +34,7 @@ Options:
   --vector-lines             show View ▸ Vector Lines (the centre lines of vector drawings)
   --figure                   add a posed figure layer (a 3D reference)
   --camera-3d                spread the layers in depth, turn the camera in 3D, focus near
+  --soft-proof               soft proofing on the canvas with the gamut warning (View ▸ Soft Proof)
   --dual-tip                 give the chalk a dual tip and open the brush editor's Dual tip section
   --thumbnails               start with drawing thumbnails in the timeline
   --light                    light theme
@@ -77,6 +79,7 @@ pub struct Cli {
     pub camera_3d: bool,
     /// Add a posed figure layer at start (screenshots of 3D references).
     pub figure: bool,
+    pub soft_proof: bool,
     pub dual_tip: bool,
     /// Effect ids added to the current layer at launch (screenshots).
     pub fx: Vec<String>,
@@ -87,7 +90,7 @@ pub struct Cli {
 }
 
 /// The windows `--open` knows.
-pub const OPEN_NAMES: [&str; 15] = [
+pub const OPEN_NAMES: [&str; 16] = [
     "preferences",
     "export",
     "shortcuts",
@@ -97,6 +100,7 @@ pub const OPEN_NAMES: [&str; 15] = [
     "start",
     "scene",
     "colour-picker",
+    "colour",
     "reference",
     "icons",
     "radial",
@@ -149,6 +153,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Launch, String> {
             "--vector-lines" => cli.vector_lines = true,
             "--camera-3d" => cli.camera_3d = true,
             "--figure" => cli.figure = true,
+            "--soft-proof" => cli.soft_proof = true,
             "--dual-tip" => cli.dual_tip = true,
             "--thumbnails" => cli.thumbnails = true,
             "--select" => {

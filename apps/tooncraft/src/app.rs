@@ -361,6 +361,8 @@ pub struct ToonApp {
     pub shape_drag: Option<((f32, f32), (f32, f32))>,
     /// Shape modes, lasso fill, gradient, symmetry, hold to straighten, grid snapping.
     pub aids: crate::draw_aids::DrawAids,
+    /// Colour management on the canvas: the display profile, soft proofing.
+    pub colour_view: crate::colour_manage::ColourView,
     /// Paint-bucket clicks fill the point in every drawing of the layer.
     pub fill_every_frame: bool,
     /// Bigger timeline cells with drawing thumbnails.
@@ -528,6 +530,7 @@ impl ToonApp {
             shape: tooncraft_engine::shapes::ShapeKind::Line,
             shape_drag: None,
             aids: crate::draw_aids::DrawAids::default(),
+            colour_view: Default::default(),
             fill_every_frame: false,
             thumbnails: false,
             thumbs: std::collections::HashMap::new(),
@@ -555,6 +558,7 @@ impl ToonApp {
         }
         match cli.open.as_deref() {
             Some("preferences") => app.preferences.open = true,
+            Some("colour") => app.colour_view.open = true,
             Some("pen") => {
                 app.preferences.open = true;
                 app.preferences.tab = crate::preferences::Tab::Pen;
@@ -705,6 +709,10 @@ impl ToonApp {
             crate::model_ui::demo(&mut app);
         }
         app.aids.vector_lines = cli.vector_lines;
+        crate::colour_manage::display_from_prefs(&mut app);
+        if cli.soft_proof {
+            crate::colour_manage::demo(&mut app);
+        }
         if cli.dual_tip {
             crate::brush_editor::launch_dual(&mut app, ctx);
         }
@@ -1567,6 +1575,7 @@ impl ToonApp {
     pub fn draw(&mut self, ui: &mut egui::Ui) {
         let t0 = Instant::now();
         let ctx = ui.ctx().clone();
+        crate::colour_manage::update_look(self);
         self.textures.begin_frame();
         self.shortcuts(&ctx);
         crate::context_menus::frame(self, &ctx);
@@ -1766,6 +1775,7 @@ impl ToonApp {
                         "view.onion",
                         "view.light_table",
                         "view.vector_lines",
+                        "view.soft_proof",
                         crate::menus::SEP,
                         "view.light_theme",
                     ],
@@ -2009,6 +2019,7 @@ impl ToonApp {
         crate::scene_menus::window(self, ctx);
         crate::unsaved::window(self, ctx);
         crate::canvas_tools::dialog(self, ctx);
+        crate::colour_manage::window(self, ctx);
         crate::tool_palettes::radial(self, ctx);
         if let Some(offer) = &self.recovery {
             let (path, when) = (offer.path.clone(), offer.when.clone());
