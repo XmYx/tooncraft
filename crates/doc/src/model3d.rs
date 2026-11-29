@@ -896,9 +896,7 @@ mod tests {
             l.model = Some(ModelLayer::new(ModelSource::Mesh(big.clone()), 64, 64));
             layers.push(l);
         }
-        let loaded =
-            crate::Project::from_parts("m".into(), (64, 64), 24, 2, p.paper.clone(), layers, Default::default(), p.onion.clone(), p.light_table.clone())
-                .unwrap();
+        let loaded = crate::Project::from_parts("m".into(), (64, 64), 24, 2, p.paper, layers, Default::default(), p.onion, p.light_table.clone()).unwrap();
         let meshes = loaded.layers.iter().filter(|l| matches!(l.model.as_ref().map(|m| &m.source), Some(ModelSource::Mesh(_)))).count();
         assert_eq!(meshes, MAX_SHOT_MODEL_TRIANGLES / MAX_MODEL_TRIANGLES, "the meshes past the shot's budget are dropped");
         assert_eq!(loaded.layers.len(), 4, "their layers stay");
