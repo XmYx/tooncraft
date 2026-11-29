@@ -1,0 +1,1 @@
+- 2026-11-29: A Compositing panel and Composite workspace edit the compositing graph from the UI (nodes, inputs, settings, keys) with a viewer for any node; the node canvas joins it when the shared node editor lands in craft-libs.
