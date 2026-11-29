@@ -454,8 +454,8 @@ Weight: 4
 | Batch processing of many shots | TV TB | D | S | `tooncraft-cli batch-script <script> <shots…> [--out-dir]` runs a script on every shot, reports each, carries on past a failing shot and fails the batch at the end; tested |
 | Embedded scripting language with an object API | TV TB | D | L | Rhai in `tooncraft-script`: commands through `run(#{cmd: …})` and an object API (the shot, layers and pegs as live handles whose property setters are commands), starting on the user's frame and layer, sandboxed with limits, one undo step per run and a full rollback on failure; run from the Script panel in the app and from `tooncraft-cli run-script` ([scripting.md](scripting.md)) |
 | Control from other programs over a socket | TB | M | M | **Ours:** planned on craft-control with an MCP server for agents |
-| Custom tool buttons that run scripts | TV TB | M | S | |
-| Plugin interface for effects and tools | TV TB CS | M | L | |
+| Custom tool buttons that run scripts | TV TB | D | S | Every `.rhai` in the scripts folder, and every tool of an enabled plugin, is a button in the Script panel's Tools and plugins list; Add to Palette puts it in a tool palette (`script:` ids, kept through the preferences; a missing script leaves a disabled button); one undo step per run (`plugins_ui_tests`) |
+| Plugin interface for effects and tools | TV TB CS | D | L | `plugins/<name>/plugin.json`: tools are sandboxed scripts in the plugin's folder, effects are stacks of the built-in effects as data; off until enabled, checked as hostile input (size, counts, ids, paths inside the folder, effect types); never native code ([scripting.md](scripting.md), `examples/plugins/glow-helpers`). Effects written as new pixel code are not offered: that would need native or GPU plugins, a user decision |
 
 ## UI and workspace
 

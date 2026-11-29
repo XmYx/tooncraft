@@ -33,6 +33,56 @@ Script, Open Script…, Save Script and Save Script As… are commands too (Find
 `⋯` menu); New and Open ask before discarding unsaved changes. A script is at most 1 MiB in the
 editor, on disk and in a run.
 
+## Tool scripts and plugins
+
+Next to the preferences (`TOONCRAFT_CONFIG_DIR` moves them) are two folders the Script panel's
+**Tools and plugins** list reads at start and on Reload:
+
+- `scripts/`: every `.rhai` file is a **tool script**, a button that runs it on the shot (one
+  undo step, from the current frame and layer). **Add to Palette** puts the button in the tool
+  palette shown (palette id `script:user/<file>`).
+- `plugins/<name>/plugin.json`: a **plugin**. It does nothing until it is enabled in the list.
+  Then its tools are buttons too (`script:plugin/<name>/<tool>`), and its effect stacks are offered
+  as "Add … to the Layer" (one undo step).
+  - Enabling is kept for the plugin's content: a fingerprint of its manifest and every tool
+    script. A plugin whose files change is off again, and its row says so, until it is enabled
+    again.
+  - A plugin's scripts are read once, when the plugin is read, so what runs is what was enabled.
+  - The fingerprint tells changes apart; it is not a signature. Whoever can write the plugins
+    folder can also write the preferences.
+
+Any tool can go in one of nine **command slots** from its row in the list. Tool Script 1 to 9
+(`script.slot_1` …) are registry commands, Alt+1 to Alt+9 by default, so a slotted script gets a
+key, a pen button, Find Command, palettes and the radial menu like any command. The menu shows
+the slot with its script's name.
+
+A plugin is data and sandboxed scripts only. ToonCraft never loads native code from a plugin, so a
+plugin can do what a command can and nothing else: no files, network or programs. Its effects are
+stacks of ToonCraft's own effects with their parameters, written as in a shot file's layer
+effects, and sanitized when they are added. An example is `examples/plugins/glow-helpers`:
+
+```json
+{
+  "name": "Glow helpers",
+  "version": "1.0",
+  "description": "…",
+  "tools": [{"id": "name-layer", "label": "Name the layer Glow", "script": "name_layer.rhai", "args": {"name": "Glow"}}],
+  "effects": [{"id": "soft-glow", "label": "Soft glow", "effects": [{"kind": {"type": "glow", "radius": 6, "intensity": 1.5, "colour": [255, 240, 200]}}]}]
+}
+```
+
+The manifest is checked as hostile input:
+- It must be under 256 KiB, with no unknown fields.
+- It may have at most 64 tools and 64 effects. Ids are letters, digits, `-`, `_` and `.`.
+- A script path must stay inside the plugin's folder, also once links are followed.
+- Every effect must be one ToonCraft knows.
+- Names, labels and descriptions lose control and invisible format characters (bidirectional
+  overrides, zero-width characters). A tool or effect whose label is then empty is refused.
+- A plugin's scripts are at most 4 MiB in all.
+
+A plugin that fails any check is listed with the reason and not loaded. At most 64 plugins and 256
+tool scripts are read.
+
 ## Model
 
 - **Changes are commands.** `run(#{cmd: …, …})` applies one `tooncraft_engine::Command`, written
