@@ -790,7 +790,7 @@ mod tests {
         let p = Placement { x: f32::NAN, y: f32::INFINITY, scale_x: 1e30, scale_y: f32::NEG_INFINITY, angle: -1e9 }.sanitized();
         assert_eq!(p, Placement { x: 0.0, y: 0.0, scale_x: 100.0, scale_y: 1.0, angle: -3600.0 });
         let keys = (0..MAX_PLACE_KEYS as u32 + 10).rev().map(|frame| PlaceKey { frame: frame / 2, place: Placement::default() }).collect();
-        let NodeKind::Transform { keys, .. } = (NodeKind::Transform { place: Placement::default(), keys }).sanitized() else { unreachable!() };
+        let NodeKind::Transform { keys, .. } = (NodeKind::Transform { place: Placement::default(), keys }).sanitized() else { panic!("a transform") };
         assert!(keys.len() <= MAX_PLACE_KEYS && keys.windows(2).all(|w| w[0].frame < w[1].frame), "capped, sorted, one key a frame");
         let mut full: Vec<PlaceKey> = (0..MAX_PLACE_KEYS as u32).map(|frame| PlaceKey { frame, place: Placement::default() }).collect();
         assert!(!set_place_key(&mut full, 5000, Placement::default()), "full");
