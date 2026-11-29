@@ -176,6 +176,8 @@ mod top_bar;
 #[cfg(test)]
 mod touch_ui_tests;
 #[cfg(test)]
+mod track_ui_tests;
+#[cfg(test)]
 mod ui_tests;
 mod unsaved;
 #[cfg(test)]

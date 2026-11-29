@@ -47,6 +47,7 @@ pub mod select;
 pub mod shapes;
 pub mod text;
 pub mod touch;
+pub mod track;
 mod undo;
 pub mod vector;
 #[cfg(test)]
@@ -120,6 +121,8 @@ pub enum EngineError {
     Text(String),
     #[error("there is no grain image {0} in this shot")]
     NoGrainImage(u64),
+    #[error("motion tracking: {0}")]
+    Track(String),
 }
 
 pub type Result<T> = std::result::Result<T, EngineError>;

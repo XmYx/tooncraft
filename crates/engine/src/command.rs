@@ -440,6 +440,23 @@ pub enum Command {
         #[serde(default)]
         parent: Option<PegId>,
     },
+    /// Follow the point (`x`, `y`) of `layer`'s pictures from frame `from` to `to` and key `peg`
+    /// (a new peg called `name` when left out) with its move, so drawings hung from the peg
+    /// follow the footage; `options.stabilise` keys the opposite move. Stops where the point is
+    /// lost. One undo step.
+    TrackPoint {
+        layer: usize,
+        from: u32,
+        to: u32,
+        x: f32,
+        y: f32,
+        #[serde(default)]
+        options: crate::track::TrackOptions,
+        #[serde(default)]
+        peg: Option<PegId>,
+        #[serde(default = "track_name")]
+        name: String,
+    },
     /// Add a peg and hang `layer` from it, as one undo step.
     AddPegForLayer {
         layer: usize,
@@ -1309,6 +1326,10 @@ fn cameras(e: &mut Engine, label: &str, edit: impl FnOnce(&mut tooncraft_doc::Pr
 }
 
 /// Run `edit` on the project's pegs as one undo step; on error the pegs are restored.
+fn track_name() -> String {
+    "Track".into()
+}
+
 fn pegs(e: &mut Engine, label: &str, edit: impl FnOnce(&mut tooncraft_doc::Project) -> std::result::Result<(), DocError>) -> Result<()> {
     let before = e.project.pegs.clone();
     match edit(&mut e.project) {
@@ -1672,6 +1693,7 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             Ok(p.camera_cuts.len() != before)
         }),
         Command::AddPeg { name, parent } => pegs(e, "Add peg", |p| p.add_peg(&name, parent).map(|_| ())),
+        Command::TrackPoint { layer, from, to, x, y, options, peg, name } => crate::track::run(e, layer, from, to, x, y, options, peg, &name).map(|_| ()),
         Command::AddPegForLayer { layer, name } => {
             e.project.layer(layer)?;
             let parts = vec![Part::Layers(e.project.layers.clone()), Part::Pegs(e.project.pegs.clone())];

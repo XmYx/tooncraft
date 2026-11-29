@@ -227,6 +227,7 @@ tooncraft	Clear frame / erase selection
 tooncraft	Clear {mouth}	
 tooncraft	Click an area to select the pixels like it	
 tooncraft	Click or drag to move the view there; the arrow keys move it too.	
+tooncraft	Click the Point on the Canvas…	
 tooncraft	Click the canvas to pick a colour (Alt+click with any brush)	
 tooncraft	Click the canvas to place text; Enter places it at the keyboard pen	
 tooncraft	Click to place points; Enter or double-click finishes	
@@ -522,6 +523,7 @@ tooncraft	Folder for the layer sequences
 tooncraft	Folder for the layered OpenEXR frames	
 tooncraft	Folder {name}	
 tooncraft	Folder {n}	
+tooncraft	Follow the point through the current layer from this frame and key a new peg with its move	
 tooncraft	Font	
 tooncraft	For review copies: a bar along the bottom of every frame	
 tooncraft	Format	
@@ -574,6 +576,7 @@ tooncraft	Go
 tooncraft	Go To	
 tooncraft	Go To Frame	
 tooncraft	Go back to just after this step	
+tooncraft	Go to the first frame to track from, before the last one	
 tooncraft	Gradient	
 tooncraft	Gradient added to the palette	
 tooncraft	Gradient map	
@@ -605,6 +608,7 @@ tooncraft	Handle 1 time
 tooncraft	Handle 1 value	
 tooncraft	Handle 2 time	
 tooncraft	Handle 2 value	
+tooncraft	Hang the footage from the peg to hold the tracked point still	
 tooncraft	Hangs from	
 tooncraft	Hard edges	
 tooncraft	Hard eraser	
@@ -1115,6 +1119,7 @@ tooncraft	Perspective, one point
 tooncraft	Perspective, three points	
 tooncraft	Perspective, two points	
 tooncraft	Pick Colour Here	
+tooncraft	Pick Point on Canvas	
 tooncraft	Pick another colour first	
 tooncraft	Pick colour	
 tooncraft	Picked #{hex}	
@@ -1147,6 +1152,9 @@ tooncraft	Playback loops back after this frame
 tooncraft	Playback speed; the sound plays only at 100 %	
 tooncraft	Playback starts here	
 tooncraft	Played {name}: {n} steps as one undo step	
+tooncraft	Point X	
+tooncraft	Point Y	
+tooncraft	Point to track: {x}, {y}	
 tooncraft	Point {n} X	
 tooncraft	Point {n} in	
 tooncraft	Point {n} out	
@@ -1496,6 +1504,7 @@ tooncraft	Spread under lines
 tooncraft	Spreads the line's mouths over the voiced frames of the sound, or holds each for the frames above when the shot has no sound	
 tooncraft	Square	
 tooncraft	Square, 24 fps	
+tooncraft	Stabilise (key the opposite move)	
 tooncraft	Stamp	
 tooncraft	Stand	
 tooncraft	Standard definition, 25 fps	
@@ -1583,6 +1592,7 @@ tooncraft	The layer has no other drawing
 tooncraft	The layer is locked	
 tooncraft	The layers from the side, at their depth; drag one to move it nearer or farther	
 tooncraft	The layers marked Reference layer, and this one	
+tooncraft	The next click on the canvas sets the point to track	
 tooncraft	The other tools of this group	
 tooncraft	The painted area is too detailed to make a selection from	
 tooncraft	The picker in a window of its own	
@@ -1650,7 +1660,12 @@ tooncraft	Top
 tooncraft	Top and bottom	
 tooncraft	Touching only	
 tooncraft	Track	
+tooncraft	Track Point	
+tooncraft	Track a Point	
+tooncraft	Track to frame	
 tooncraft	Track {n}	
+tooncraft	Tracked {n} frames onto a new peg	
+tooncraft	Tracked {n} frames; the point was lost after that	
 tooncraft	Trails	
 tooncraft	Transform	
 tooncraft	Transform Selection	
