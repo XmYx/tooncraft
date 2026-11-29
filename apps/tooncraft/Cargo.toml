@@ -22,6 +22,7 @@ tooncraft-lipsync = { workspace = true }
 tooncraft-format = { workspace = true }
 tooncraft-engine = { workspace = true }
 tooncraft-interop = { workspace = true }
+tooncraft-script = { workspace = true }
 egui = { workspace = true }
 eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit", "wayland", "x11"] }
 rfd = { workspace = true }
