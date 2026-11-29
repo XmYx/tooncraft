@@ -107,7 +107,7 @@ impl Default for Workspace {
             size: SplitSize::Ratio(0.5),
             first: Box::new(tabs(&[Pane::Colour, Pane::Brush, Pane::Library, Pane::Drawings, Pane::Palette, Pane::SecondView, Pane::ToolProperties], 0)),
             second: Box::new(tabs(
-                &[Pane::Layers, Pane::Navigator, Pane::Onion, Pane::Camera, Pane::Pegs, Pane::Effects, Pane::Sound, Pane::LipSync, Pane::Timing, Pane::History],
+                &[Pane::Layers, Pane::Navigator, Pane::Onion, Pane::Camera, Pane::Pegs, Pane::Effects, Pane::Sound, Pane::LipSync, Pane::Timing, Pane::History, Pane::Script],
                 0,
             )),
         };
