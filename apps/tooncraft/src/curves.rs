@@ -198,6 +198,9 @@ pub struct CurveUi {
     boxing: Option<(Pos2, Pos2)>,
     /// A tangent handle being dragged on the graph.
     tangent: Option<TangentDrag>,
+    /// The keys shown, for one version of the project, target and value (reading an effect's
+    /// numbers goes through its serde form: not every frame).
+    shown: Option<((u64, Target, Plot), Vec<(u32, f32)>)>,
     /// Handle values while their number fields are being dragged.
     typed: Option<(f32, f32, f32, f32)>,
     /// Where the graph was drawn last frame, and what it showed.
@@ -222,6 +225,7 @@ impl Default for CurveUi {
             zoom: None,
             boxing: None,
             tangent: None,
+            shown: None,
             typed: None,
             layout: None,
             cache: Cache::default(),
@@ -412,6 +416,48 @@ fn keys(p: &Project, t: Target, plot: Plot) -> Vec<(u32, f32)> {
             .unwrap_or_default(),
         _ => Vec::new(),
     }
+}
+
+/// The target's keys, from the cache while the project is unchanged.
+fn shown_keys(app: &mut ToonApp, t: Target, plot: Plot) -> Vec<(u32, f32)> {
+    let stamp = (app.engine.changes(), t, plot);
+    if let Some((s, k)) = &app.curve_ui.shown
+        && *s == stamp
+    {
+        return k.clone();
+    }
+    let k = keys(&app.engine.project, t, plot);
+    app.curve_ui.shown = Some((stamp, k.clone()));
+    k
+}
+
+/// The Fit View command: fit the Curves panel to the chosen keys (or every key).
+pub fn command_fit(app: &mut ToonApp) {
+    if let Some(t) = target(app) {
+        let p = plot(app);
+        let shown = shown_keys(app, t, p);
+        fit_chosen(app, t, p, &shown);
+    }
+}
+
+/// The Zoom In / Zoom Out commands: `k` below 1 zooms in, around the current frame.
+pub fn command_zoom(app: &mut ToonApp, k: f32) {
+    if let (Some(_), Some((_, view))) = (target(app), app.curve_ui.layout) {
+        let p = plot(app);
+        let at = (app.frame as f32, (view.v0 + view.v1) * 0.5);
+        app.curve_ui.zoom = Some((p, view.zoomed(at, k, k)));
+    }
+}
+
+/// The Curves commands work while the panel is open and shows keys of something.
+pub fn has_curves(app: &ToonApp) -> Result<(), String> {
+    if !app.workspace.is_open(crate::dock::Pane::Curves) {
+        return Err(tl!("Open the Curves panel first").to_string());
+    }
+    if target(app).is_none() {
+        return Err(tl!("The Curves panel has nothing to show").to_string());
+    }
+    Ok(())
 }
 
 /// `count` evenly spaced (time, value) points of `plot` from frame `from` to `to` (at most
@@ -627,7 +673,8 @@ pub fn panel(app: &mut ToonApp, ui: &mut Ui) {
         ui.label(tl!("No pegs yet. Add one in the Pegs panel to see its keys here."));
         return;
     };
-    let shown = keys(&app.engine.project, t, plot(app));
+    let p = plot(app);
+    let shown = shown_keys(app, t, p);
     // forget chosen keys that are gone (undo, another panel)
     let has = |f: &u32| shown.iter().any(|k| k.0 == *f);
     app.curve_ui.chosen.retain(has);
@@ -844,7 +891,7 @@ fn fit_chosen(app: &mut ToonApp, t: Target, plot: Plot, shown: &[(u32, f32)]) {
 
 fn graph(app: &mut ToonApp, ui: &mut Ui, t: Target, size: egui::Vec2) {
     let channel = plot(app);
-    let shown = keys(&app.engine.project, t, channel);
+    let shown = shown_keys(app, t, channel);
     let key_eases = eases(&app.engine.project, t);
     let last = app.engine.project.length().saturating_sub(1);
     let (_, rect) = ui.allocate_space(size);
@@ -1033,7 +1080,7 @@ fn graph(app: &mut ToonApp, ui: &mut Ui, t: Target, size: egui::Vec2) {
     }
 
     // ----- paint -----
-    let shown = keys(&app.engine.project, t, channel);
+    let shown = shown_keys(app, t, channel);
     let key_eases = eases(&app.engine.project, t);
     let view = current_view(app, t, channel, &shown);
     app.curve_ui.layout = Some((rect, view));

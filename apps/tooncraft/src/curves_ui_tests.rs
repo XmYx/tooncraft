@@ -400,3 +400,22 @@ fn effect_keys_of_the_current_layer_edit_in_the_graph() {
     press(&mut h, Modifiers::NONE, Key::Delete);
     assert_eq!(radius(&h).len(), 1);
 }
+
+#[test]
+fn fit_and_zoom_are_commands_too() {
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    let (f0, f1, ..) = h.state().curve_ui.shown().unwrap();
+    assert!(crate::commands::run(h.state_mut(), &ctx, "view.curves_zoom_in"));
+    h.run();
+    let (g0, g1, ..) = h.state().curve_ui.shown().unwrap();
+    assert!(g1 - g0 < f1 - f0 && h.state().curve_ui.zoomed());
+    assert!(crate::commands::run(h.state_mut(), &ctx, "view.curves_zoom_out"));
+    assert!(crate::commands::run(h.state_mut(), &ctx, "view.curves_fit"));
+    h.run();
+    assert!(!h.state().curve_ui.zoomed(), "fit goes back to following every key");
+    // with the panel closed they say why
+    h.state_mut().workspace.close(crate::dock::Pane::Curves);
+    h.run();
+    assert!(!crate::commands::run(h.state_mut(), &ctx, "view.curves_fit"));
+}
