@@ -99,7 +99,7 @@ impl View {
     }
 
     /// The (frame, value) under a screen point.
-    fn from_screen(self, r: Rect, p: Pos2) -> (f32, f32) {
+    fn at_screen(self, r: Rect, p: Pos2) -> (f32, f32) {
         let f = self.f0 + (p.x - r.left()) / self.px_per_frame(r).max(1e-6);
         let v = self.v0 + (r.bottom() - p.y) / self.px_per_value(r).max(1e-9);
         (f, v)
@@ -855,7 +855,7 @@ fn graph(app: &mut ToonApp, ui: &mut Ui, t: Target, size: egui::Vec2) {
     let (alt, shift_held) = ui.input(|i| (i.modifiers.alt, i.modifiers.shift));
     if resp.hovered() && app.curve_ui.drag.is_none() {
         let (scroll, pinch, hover) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.pointer.hover_pos()));
-        let at = hover.map(|h| view.from_screen(rect, h)).unwrap_or(((view.f0 + view.f1) * 0.5, (view.v0 + view.v1) * 0.5));
+        let at = hover.map(|h| view.at_screen(rect, h)).unwrap_or(((view.f0 + view.f1) * 0.5, (view.v0 + view.v1) * 0.5));
         // Ctrl and the wheel (or a pinch) arrive as zoom: values only
         let amount = scroll.y + scroll.x;
         let zoomed = if (pinch - 1.0).abs() > 1e-4 {
@@ -963,7 +963,7 @@ fn graph(app: &mut ToonApp, ui: &mut Ui, t: Target, size: egui::Vec2) {
         if let Some(d) = c.tangent.as_mut()
             && resp.dragged()
         {
-            d.value = drag_tangent(&shown, d.from, d.handle, d.value, view.from_screen(rect, p));
+            d.value = drag_tangent(&shown, d.from, d.handle, d.value, view.at_screen(rect, p));
         }
     }
     let busy = app.curve_ui.drag.is_some() || app.curve_ui.boxing.is_some() || app.curve_ui.tangent.is_some();
