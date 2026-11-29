@@ -36,7 +36,7 @@ pub fn paint_extent(s: &Surface) -> Option<(u32, u32, u32, u32)> {
     let mut out: Option<(u32, u32, u32, u32)> = None;
     for (index, tile) in s.tiles() {
         let (tx, ty) = s.tile_coords(index);
-        for (k, px) in tile.bytes().chunks_exact(4).enumerate() {
+        for (k, px) in tile.bytes().as_chunks::<4>().0.iter().enumerate() {
             if px[3] == 0 {
                 continue;
             }
