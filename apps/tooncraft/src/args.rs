@@ -10,7 +10,7 @@ Options:
   --screenshot <PNG>         render the window once to PNG and quit
   --panel <NAME>             bring a panel to the front (timeline, layers, brush, colour, onion, camera,
                              pegs, library, effects, sound, lipsync, timing, history, drawings,
-                             curves, palette, view2, navigator, tool-properties, script, review,
+                             curves, palette, view2, navigator, tool-properties, script, review, assets,
                              compositing)
   --open <NAME>              open a window: preferences, export, shortcuts, find, new-shot, canvas-size,
                              start, scene, colour-picker, colour, scans, reference, icons, radial, import-video,

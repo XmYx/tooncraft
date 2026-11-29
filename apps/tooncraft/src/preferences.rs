@@ -33,6 +33,8 @@ pub struct Prefs {
     pub allow_control: bool,
     /// Your name, on comments and replies you write (empty: the account's name).
     pub name: String,
+    /// The asset library folder shared between shots (empty: the user's own `assets` folder).
+    pub asset_folder: String,
     // drawing
     pub smoothing: f32,
     pub gap: u8,
@@ -86,6 +88,7 @@ impl Default for Prefs {
             language: String::new(),
             allow_control: false,
             name: String::new(),
+            asset_folder: String::new(),
             undo_megabytes: (tooncraft_engine::DEFAULT_UNDO_BUDGET >> 20) as u32,
             smoothing: 0.3,
             gap: 3,
@@ -142,6 +145,7 @@ impl Prefs {
             script_slots: self.script_slots.iter().take(crate::plugins_ui::SLOTS).map(|k| if k.len() <= 300 { k.clone() } else { String::new() }).collect(),
             language: sanitized_language(&self.language),
             name: self.name.trim().chars().filter(|c| !c.is_control()).take(tooncraft_doc::review::MAX_AUTHOR).collect(),
+            asset_folder: self.asset_folder.trim().chars().filter(|c| !c.is_control()).take(4096).collect(),
             ..self
         }
     }
@@ -367,6 +371,8 @@ pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
                     ui.end_row();
                     let l = ui.label(tl!("Your name"));
                     ui.add(egui::TextEdit::singleline(&mut p.name).hint_text(tl!("On your comments")).desired_width(200.0)).labelled_by(l.id);
+                    let l = ui.label(tl!("Asset library folder"));
+                    ui.add(egui::TextEdit::singleline(&mut p.asset_folder).hint_text(tl!("Your own folder")).desired_width(260.0)).labelled_by(l.id);
                     ui.end_row();
                 }
                 Tab::Drawing => {

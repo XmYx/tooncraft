@@ -105,3 +105,4 @@ are due in the pull request that proposes ToonCraft. Until then every label is p
 | Exposure Sheet to Print (PDF), Frames to Print (PDF), Frames per page | Descriptive | Use |
 | Review Pen, Review Notes, Comment, Reply, Resolved | Descriptive (generic review words) | Use (common) |
 | Record Voice | Descriptive | Use |
+| Asset Library, Shot Templates | Descriptive (generic words) | Use (common) |

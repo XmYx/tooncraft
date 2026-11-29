@@ -377,6 +377,8 @@ pub struct ToonApp {
     pub scan_ui: crate::scan_ui::ScanUi,
     /// The review pen and the Review panel's state.
     pub review: crate::review_ui::ReviewUi,
+    /// The Asset Library panel's state.
+    pub assets: crate::asset_library::Assets,
     /// Colour management on the canvas: the display profile, soft proofing.
     pub colour_view: crate::colour_manage::ColourView,
     /// Paint-bucket clicks fill the point in every drawing of the layer.
@@ -555,6 +557,7 @@ impl ToonApp {
             aids: crate::draw_aids::DrawAids::default(),
             scan_ui: Default::default(),
             review: crate::review_ui::ReviewUi::default(),
+            assets: crate::asset_library::Assets::default(),
             colour_view: Default::default(),
             fill_every_frame: false,
             thumbnails: false,
@@ -1278,6 +1281,17 @@ impl ToonApp {
     pub fn open_dialog(&mut self) {
         if let Some(p) = rfd::FileDialog::new().add_filter(tl!("ToonCraft shot"), &[tooncraft_format::EXTENSION]).pick_file() {
             self.open(&p);
+        }
+    }
+
+    /// Open a copy of the shot at `p` as a new shot that has not been saved anywhere yet.
+    pub fn open_template(&mut self, p: &Path) {
+        match open_checked(p) {
+            Ok(e) => {
+                self.replace_engine(e, None);
+                self.set_status(tlf!("New shot from {file}", file = p.display()));
+            }
+            Err(e) => self.set_status(e),
         }
     }
 
