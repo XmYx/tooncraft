@@ -274,6 +274,8 @@ pub struct Stroke {
     dabs: u64,
     wet: bool,
     load: Option<Load>,
+    /// The wet glaze and the blur's, built once for the stroke (both depend only on the spacing).
+    glazes: Option<Arc<(Glaze, Glaze)>>,
 }
 
 impl Stroke {
@@ -312,6 +314,10 @@ impl Stroke {
             dabs: 0,
             wet,
             load: None,
+            glazes: wet.then(|| {
+                let step = brush.spacing.clamp(0.02, 1.0);
+                Arc::new((Glaze::new(step), Glaze::new((step * 3.0).min(1.0))))
+            }),
         }
     }
 
@@ -323,6 +329,12 @@ impl Stroke {
     /// colour pickup).
     pub fn is_wet(&self) -> bool {
         self.wet
+    }
+
+    /// The stroke's glaze tables (made here if the stroke began without them).
+    fn glazes(&mut self) -> Arc<(Glaze, Glaze)> {
+        let step = self.brush.spacing.clamp(0.02, 1.0);
+        self.glazes.get_or_insert_with(|| Arc::new((Glaze::new(step), Glaze::new((step * 3.0).min(1.0))))).clone()
     }
 
     /// Rasterise dabs into the surface.
@@ -414,13 +426,15 @@ impl Stroke {
         }
         let track = !smudge && (self.brush.wet.edge > 0.0 || self.brush.wet.bleed > 0.0);
         let (sin, cos) = dab.angle.sin_cos();
+        let glazes = self.glazes();
         let ctx = WetDab {
+            track,
             shape: &self.shape,
             load,
             smudge,
             // watery paint goes on as a thin glaze: less of it per brush width of travel
             opacity: self.brush.opacity * if smudge { 1.0 } else { 1.0 - 0.7 * self.brush.wet.dilution },
-            glaze: Glaze::new(step),
+            glaze: &glazes.0,
             salt: self.dabs,
             locked: self.brush.compose == Compose::KeepAlpha,
             cos,
@@ -484,12 +498,13 @@ impl Stroke {
             }
         }
         let (sin, cos) = dab.angle.sin_cos();
+        let glazes = self.glazes();
         let ctx = BlurDab {
             shape: &self.shape,
             blurred: &blurred,
             width: w,
             // softening is much slower than smearing for the same travel: three times the strength
-            glaze: Glaze::new((self.brush.spacing.clamp(0.02, 1.0) * 3.0).min(1.0)),
+            glaze: &glazes.1,
             opacity: self.brush.opacity,
             salt: self.dabs,
             cos,
@@ -818,7 +833,7 @@ type TileJob = (u32, i64, i64, Option<Arc<Tile>>, Vec<u16>, Vec<u8>);
 /// as one thread's (tested). `skip_missing` leaves out tiles that had no pixels before the stroke.
 fn stamp_tiles<F>(surface: &mut Surface, coverage: &mut HashMap<u32, Vec<u16>>, (x0, y0, x1, y1): (i64, i64, i64, i64), track: Track, skip_missing: bool, f: &F)
 where
-    F: Fn((i64, i64), &mut [u8], &mut [u16], Option<&Tile>) + Sync,
+    F: Fn((i64, i64), &mut [u8], &mut Vec<u16>, Option<&Tile>) + Sync,
 {
     let t = TILE as i64;
     let tiles: Vec<(u32, i64, i64)> = (y0 / t..=y1 / t)
@@ -829,14 +844,16 @@ where
         Track::Always => {
             coverage.insert(index, cov);
         }
-        Track::WhereHit if cov.iter().any(|c| *c > 0) => {
+        // the stamp makes the buffer on its first hit: an empty one means nothing was hit
+        Track::WhereHit if !cov.is_empty() => {
             coverage.insert(index, cov);
         }
         Track::WhereHit | Track::Never => {}
     };
     let take = |coverage: &mut HashMap<u32, Vec<u16>>, index: u32| match track {
         Track::Never => Vec::new(),
-        Track::Always | Track::WhereHit => coverage.remove(&index).unwrap_or_else(|| vec![0u16; TILE_PIXELS]),
+        Track::WhereHit => coverage.remove(&index).unwrap_or_default(),
+        Track::Always => coverage.remove(&index).unwrap_or_else(|| vec![0u16; TILE_PIXELS]),
     };
     if tiles.len() < PARALLEL_TILES || serial() {
         for (index, tx, ty) in tiles {
@@ -931,7 +948,9 @@ struct WetDab<'a> {
     load: Load,
     smudge: bool,
     opacity: f32,
-    glaze: Glaze,
+    glaze: &'a Glaze,
+    /// Keep the footprint (watercolour edges): the coverage buffer is made on the first hit.
+    track: bool,
     salt: u64,
     locked: bool,
     cos: f32,
@@ -940,7 +959,7 @@ struct WetDab<'a> {
 
 impl WetDab<'_> {
     /// Lay the load onto tile `(tx, ty)`; `cov` (empty when not tracked) takes the footprint.
-    fn stamp(&self, dab: &Dab, (x0, y0, x1, y1): (i64, i64, i64, i64), (tx, ty): (i64, i64), px: &mut [u8], cov: &mut [u16]) {
+    fn stamp(&self, dab: &Dab, (x0, y0, x1, y1): (i64, i64, i64, i64), (tx, ty): (i64, i64), px: &mut [u8], cov: &mut Vec<u16>) {
         let t = TILE as i64;
         let (bx, by) = (tx * t, ty * t);
         let load = self.load;
@@ -953,6 +972,9 @@ impl WetDab<'_> {
                 let d = self.glaze.at(a);
                 let li = ((y - by) * t + (x - bx)) as usize;
                 // the stroke's footprint, for its edges at the end
+                if self.track && cov.is_empty() {
+                    cov.resize(TILE_PIXELS, 0);
+                }
                 if let Some(c) = cov.get_mut(li) {
                     *c = (*c).max((a.min(1.0) * 65535.0) as u16);
                 }
@@ -990,7 +1012,7 @@ struct BlurDab<'a> {
     shape: &'a Shape,
     blurred: &'a [[f32; 4]],
     width: usize,
-    glaze: Glaze,
+    glaze: &'a Glaze,
     opacity: f32,
     salt: u64,
     cos: f32,
@@ -1205,6 +1227,35 @@ mod tests {
             let mut before = base();
             before.prune();
             assert!(back == before, "{:?}: undo gives back the canvas", brush.kind);
+        }
+    }
+
+    #[test]
+    fn big_wet_dabs_and_edges_are_stamped_here_when_no_thread_can_be_started() {
+        let pts: Vec<Sample> = (0..16).map(|i| Sample::at(300.0 + i as f32 * 50.0, 450.0, 0.8, i as f64 * 0.02)).collect();
+        let wc = Brush::preset(BrushKind::Watercolour);
+        for brush in [
+            Brush { size: 600.0, wet: crate::Wet { edge: 0.6, bleed: 0.5, ..wc.wet }, ..wc },
+            Brush { size: 500.0, ..Brush::preset(BrushKind::Smudge) },
+            Brush { size: 450.0, wet: crate::Wet { pickup: 1.0, ..Default::default() }, ..Brush::preset(BrushKind::Smudge) },
+        ] {
+            // paint under the stroke's path, half covering it, for the smudge and the blur to work on
+            let before = || {
+                let mut s = Surface::new(1600, 900).unwrap();
+                let base: Vec<Sample> = pts.iter().map(|p| Sample { y: p.y + 100.0, ..*p }).collect();
+                paint(&mut s, Brush { size: 200.0, color: [200, 40, 30, 255], ..Brush::preset(BrushKind::Ink) }, &base);
+                s
+            };
+            let run = |no_threads: bool| {
+                let mut s = before();
+                super::NO_THREADS.with(|c| c.set(no_threads));
+                paint(&mut s, brush, &pts);
+                super::NO_THREADS.with(|c| c.set(false));
+                s
+            };
+            let (fallback, threaded) = (run(true), run(false));
+            assert!(fallback == threaded, "{:?}: the stroke is the same when no thread starts", brush.kind);
+            assert!(fallback != before(), "{:?} still painted", brush.kind);
         }
     }
 

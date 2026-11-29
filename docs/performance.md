@@ -69,9 +69,10 @@ end of a stroke (where the edges are made), once per stroke.
 | Chalk 300 px with a dual tip (4 copies) | 5.95 ms | 0.657 ms | 7.1 ms |
 
 In this run the dry brushes took about three times their figures from the lightly loaded run above,
-and the wet ones cost about the same as dry chalk of the same size, so on a machine that is not
-saturated they fall inside the 60 Hz frame as the dry ones do. The idle-machine figures for the wet
-rows are still to be taken (`cargo xtask bench` on an idle machine).
+and the wet ones cost about the same as dry chalk of the same size. That does not show the wet ones
+inside the 60 Hz frame: the idle-machine figures for the wet rows are still to be taken
+(`cargo xtask bench` on an idle machine), and the 50–68 ms pen-up of a big watercolour stroke is
+over a frame either way.
 
 In the app, the status bar shows the time from the first pen sample of a UI frame to the changed
 tiles being queued for upload ("stroke … ms"). Only tiles a stroke touched are re-uploaded

@@ -105,11 +105,17 @@ fn hostile_dual_settings_are_clamped_and_old_brushes_have_none() {
     let b = ink(Some(Dual { mode: DualMode::Subtract, tip: Some(3), ..Dual::default() }));
     let back: Brush = serde_json::from_str(&serde_json::to_string(&b).unwrap()).unwrap();
     assert_eq!(back.dual, b.dual);
-    // a huge brush with the most copies, in every mode, paints without stalling or panicking
-    for mode in DualMode::ALL {
-        let big = Brush { size: 600.0, ..ink(Some(Dual { count: MAX_DUAL_COUNT, mode, scatter: 1.0, ..Dual::default() })) };
+    // a huge brush with the most copies, in every mode, paints without stalling or panicking,
+    // and each mode covers what it should: some of the dab, never more than the plain dab
+    let huge = |dual: Option<Dual>| {
         let mut s = Surface::new(700, 700).unwrap();
-        paint_with(&mut s, big, &[Sample::at(350.0, 350.0, 1.0, 0.0), Sample::at(360.0, 350.0, 1.0, 0.01)], Images::default());
-        assert!(s.pixel(350, 350)[3] > 0 || mode == DualMode::Subtract);
+        let b = Brush { size: 600.0, ..ink(dual) };
+        paint_with(&mut s, b, &[Sample::at(350.0, 350.0, 1.0, 0.0), Sample::at(360.0, 350.0, 1.0, 0.01)], Images::default());
+        (0..700).flat_map(|y| (0..700).map(move |x| (x, y))).filter(|(x, y)| s.pixel(*x, *y)[3] > 0).count()
+    };
+    let plain = huge(None);
+    for mode in DualMode::ALL {
+        let painted = huge(Some(Dual { count: MAX_DUAL_COUNT, mode, scatter: 1.0, ..Dual::default() }));
+        assert!(painted > 5_000 && painted < plain, "{mode:?}: {painted} of {plain} pixels");
     }
 }
