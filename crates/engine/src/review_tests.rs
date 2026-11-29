@@ -108,3 +108,45 @@ fn review_commands_read_from_command_files() {
     assert!(e.project.review.comments[0].resolved);
     assert_eq!(e.project.review.comments[0].replies[0].text, "Slowed");
 }
+
+#[test]
+fn exports_leave_review_notes_out() {
+    struct Rm(std::path::PathBuf);
+    impl Drop for Rm {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let dir = Rm(std::env::temp_dir().join(format!("tooncraft-review-export-{}", std::process::id())));
+    let mut e = engine();
+    e.apply(Command::Fill { layer: 0, frame: 0, x: 4, y: 4, color: [20, 120, 200, 255], options: Default::default(), reference: Default::default() }).unwrap();
+    let clean = e.project.clone();
+    e.apply(Command::AddReviewNote { frame: 0, points: vec![(0.0, 0.0), (31.0, 31.0), (0.0, 31.0)], colour: [255, 0, 0, 255], width: 12.0 }).unwrap();
+    e.apply(Command::AddComment { frame: 0, author: "Lead".into(), text: "Redo".into() }).unwrap();
+    let o = crate::export::ExportOptions { start: 0, end: 2, ..Default::default() };
+    let with = crate::export::png_sequence(&e.project, &dir.0.join("with"), "f", o, |_| {}).unwrap();
+    let without = crate::export::png_sequence(&clean, &dir.0.join("without"), "f", o, |_| {}).unwrap();
+    assert_eq!(with.len(), without.len());
+    for (a, b) in with.iter().zip(&without) {
+        assert_eq!(std::fs::read(a).unwrap(), std::fs::read(b).unwrap(), "{} has no review notes", a.display());
+    }
+    crate::export::ora_frame(&e.project, 0, &dir.0.join("with.ora")).unwrap();
+    crate::export::ora_frame(&clean, 0, &dir.0.join("without.ora")).unwrap();
+    let layers = |p: &str| tooncraft_interop::ora::import(&std::fs::read(dir.0.join(p)).unwrap()).unwrap();
+    let (a, b) = (layers("with.ora"), layers("without.ora"));
+    assert_eq!(a.len(), b.len(), "no extra layer for the notes");
+    assert!(a.iter().zip(&b).all(|(x, y)| x.image == y.image), "the same pictures");
+}
+
+#[test]
+fn comment_text_is_capped_in_total() {
+    let mut e = engine();
+    let big = "z".repeat(tooncraft_doc::review::MAX_TEXT);
+    let mut added = 0;
+    while e.apply(Command::AddComment { frame: 0, author: "A".into(), text: big.clone() }).is_ok() {
+        added += 1;
+        assert!(added < 5000, "the total cap stops it");
+    }
+    assert!(e.project.review.text_bytes() <= tooncraft_doc::review::MAX_TEXT_TOTAL);
+    assert!(matches!(e.apply(Command::ReplyToComment { id: 0, author: "B".into(), text: big.clone() }), Err(EngineError::Limit(_))));
+}

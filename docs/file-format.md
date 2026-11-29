@@ -45,8 +45,9 @@ cells, cuts names to 80 characters, turns keys to missing drawings into blanks a
 "resolved", "replies": [{"author", "at", "text"}]}]`, frames 0-based, `at` an RFC 3339 UTC time),
 drawn `notes` (`[{"frame", "colour", "width", "points": [[x, y], …]}]` in canvas pixels) and `next_id`.
 Review notes are never rendered or exported. On load, comments and notes past the shot's end are
-dropped, texts and counts are capped (4096 comments, 256 replies each, 4000 characters, 8192 notes,
-one million note points in all) and duplicate ids are renumbered.
+dropped, texts and counts are capped (4096 comments, 256 replies each, 4000 characters, 4 MB of text
+in all, 8192 notes, one million note points in all), duplicate ids are renumbered, and a missing or
+malformed `at` reads as the start of 1970 instead of failing the load.
 
 ## Drawing files
 

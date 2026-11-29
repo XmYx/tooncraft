@@ -17,6 +17,8 @@ pub const MAX_REPLIES: usize = 256;
 pub const MAX_TEXT: usize = 4000;
 /// Longest author name, in characters.
 pub const MAX_AUTHOR: usize = 80;
+/// Most bytes of comment and reply text in a shot, all together (authors included).
+pub const MAX_TEXT_TOTAL: usize = 4 << 20;
 /// Most drawn note strokes in a shot.
 pub const MAX_NOTES: usize = 8192;
 /// Most points in one note stroke.
@@ -26,10 +28,32 @@ pub const MAX_NOTE_POINTS_TOTAL: usize = 1_000_000;
 /// Widest note stroke, in canvas pixels.
 pub const MAX_NOTE_WIDTH: f32 = 200.0;
 
+/// A time read leniently: a missing or malformed time is the start of 1970 rather than an error,
+/// so one bad comment cannot stop the shot from opening.
+mod lenient_time {
+    use chrono::{DateTime, Utc};
+    use serde::{Deserialize, Deserializer};
+
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Raw {
+        Text(String),
+        Other(serde::de::IgnoredAny),
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<DateTime<Utc>, D::Error> {
+        Ok(match Raw::deserialize(d)? {
+            Raw::Text(t) => DateTime::parse_from_rfc3339(t.trim()).map(|t| t.with_timezone(&Utc)).unwrap_or_default(),
+            Raw::Other(_) => DateTime::<Utc>::default(),
+        })
+    }
+}
+
 /// An answer to a comment.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Reply {
     pub author: String,
+    #[serde(default, deserialize_with = "lenient_time::deserialize")]
     pub at: DateTime<Utc>,
     pub text: String,
 }
@@ -42,6 +66,7 @@ pub struct Comment {
     /// 0-based shot frame.
     pub frame: u32,
     pub author: String,
+    #[serde(default, deserialize_with = "lenient_time::deserialize")]
     pub at: DateTime<Utc>,
     pub text: String,
     /// Dealt with; kept so the history stays.
@@ -117,6 +142,19 @@ impl Review {
         self.comments.retain(|c| c.frame < length);
         self.comments.truncate(MAX_COMMENTS);
         self.comments = self.comments.into_iter().map(Comment::sanitized).collect();
+        // all text together within MAX_TEXT_TOTAL: later replies, then later comments, are dropped
+        let mut total = 0usize;
+        self.comments.retain_mut(|c| {
+            total += c.text.len() + c.author.len();
+            if total > MAX_TEXT_TOTAL {
+                return false;
+            }
+            c.replies.retain(|r| {
+                total += r.text.len() + r.author.len();
+                total <= MAX_TEXT_TOTAL
+            });
+            true
+        });
         let mut seen = std::collections::BTreeSet::new();
         let mut next = self.next_id;
         for c in &mut self.comments {
@@ -139,6 +177,11 @@ impl Review {
             total <= MAX_NOTE_POINTS_TOTAL
         });
         self
+    }
+
+    /// Bytes of comment and reply text, authors included (capped by [`MAX_TEXT_TOTAL`]).
+    pub fn text_bytes(&self) -> usize {
+        self.comments.iter().map(|c| c.text.len() + c.author.len() + c.replies.iter().map(|r| r.text.len() + r.author.len()).sum::<usize>()).sum()
     }
 
     /// Note points in the shot, all strokes together.
@@ -218,6 +261,18 @@ mod tests {
         assert_eq!(r.notes.len(), 1, "empty and out-of-shot notes are dropped");
         assert_eq!(r.notes[0].points, vec![(1.0, 2.0), (3.0, 4.0)]);
         assert_eq!(r.notes[0].width, 4.0);
+    }
+
+    #[test]
+    fn all_text_together_is_capped_and_bad_times_do_not_fail_the_load() {
+        let big = "y".repeat(MAX_TEXT);
+        let r = Review { comments: (0..2000).map(|i| comment(i, 0, &big)).collect(), notes: Vec::new(), next_id: 2000 }.sanitized(10);
+        assert!(r.text_bytes() <= MAX_TEXT_TOTAL);
+        assert!(r.comments.len() < 2000 && !r.comments.is_empty());
+        let json = r#"{"comments":[{"id":1,"frame":0,"author":"A","at":"not a time","text":"t"},{"id":2,"frame":0,"author":"B","at":5,"text":"u"},{"id":3,"frame":0,"author":"C","text":"v"}]}"#;
+        let back: Review = serde_json::from_str(json).unwrap_or_default();
+        assert_eq!(back.comments.len(), 3, "the comments load with a default time");
+        assert_eq!(back.comments[0].at, DateTime::<Utc>::default());
     }
 
     #[test]

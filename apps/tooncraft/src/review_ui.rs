@@ -14,8 +14,9 @@ pub struct ReviewUi {
     pub show: bool,
     pub colour: [u8; 4],
     pub width: f32,
-    /// The note being drawn (canvas pixels).
+    /// The note being drawn (canvas pixels) and the frame it is over.
     path: Vec<(f32, f32)>,
+    path_frame: u32,
     /// The new comment being written.
     pub draft: String,
     /// Replies being written, by comment id.
@@ -34,6 +35,7 @@ impl Default for ReviewUi {
             colour: [235, 40, 60, 255],
             width: 3.0,
             path: Vec::new(),
+            path_frame: 0,
             draft: String::new(),
             replies: Default::default(),
             every_frame: false,
@@ -54,9 +56,14 @@ pub fn author(app: &ToonApp) -> String {
 /// The review pen on the canvas: drag to draw a note, click to put a dot. `at` is the pointer
 /// in canvas pixels.
 pub fn input(app: &mut ToonApp, at: Option<(f32, f32)>, resp: &egui::Response) {
+    // a stroke left over from a frame change or the pen switched off is dropped
+    if !app.review.path.is_empty() && app.review.path_frame != app.frame {
+        app.review.path.clear();
+    }
     if let Some(p) = at {
         if resp.drag_started() {
             app.review.path = vec![p];
+            app.review.path_frame = app.frame;
         } else if resp.dragged()
             && app.review.path.last().is_none_or(|l| (l.0 - p.0).hypot(l.1 - p.1) > 1.0 / app.view.zoom.max(0.01))
             && app.review.path.len() < tooncraft_doc::review::MAX_NOTE_POINTS
@@ -65,12 +72,13 @@ pub fn input(app: &mut ToonApp, at: Option<(f32, f32)>, resp: &egui::Response) {
         }
         if resp.clicked() {
             app.review.path = vec![p];
+            app.review.path_frame = app.frame;
         }
     }
     if resp.drag_stopped() || resp.clicked() {
         let points = std::mem::take(&mut app.review.path);
         if !points.is_empty() {
-            let (frame, colour, width) = (app.frame, app.review.colour, app.review.width);
+            let (frame, colour, width) = (app.review.path_frame, app.review.colour, app.review.width);
             app.run(Command::AddReviewNote { frame, points, colour, width });
         }
     }
@@ -94,7 +102,7 @@ pub fn overlay(painter: &egui::Painter, app: &ToonApp, to_screen: &dyn Fn(f32, f
     for n in app.engine.project.review.notes_on(app.frame) {
         draw(&n.points, n.colour, n.width);
     }
-    if !app.review.path.is_empty() {
+    if !app.review.path.is_empty() && app.review.pen && app.review.path_frame == app.frame {
         draw(&app.review.path, app.review.colour, app.review.width);
     }
 }

@@ -2,7 +2,7 @@
 //! over frames. Each is one undo step. Review notes are kept out of every render and export
 //! because the renderer never reads [`tooncraft_doc::review`].
 
-use tooncraft_doc::review::{self, Comment, MAX_COMMENTS, MAX_NOTE_POINTS_TOTAL, MAX_NOTES, MAX_REPLIES, MAX_TEXT, Note, Reply};
+use tooncraft_doc::review::{self, Comment, MAX_COMMENTS, MAX_NOTE_POINTS_TOTAL, MAX_NOTES, MAX_REPLIES, MAX_TEXT, MAX_TEXT_TOTAL, Note, Reply};
 
 use crate::undo::{Entry, Part};
 use crate::{Engine, EngineError, Result};
@@ -27,7 +27,7 @@ pub(crate) fn add_comment(e: &mut Engine, frame: u32, author: &str, t: &str) -> 
     let t = text(t)?;
     let author = review::clean_author(author);
     change(e, "Comment", |r| {
-        if r.comments.len() >= MAX_COMMENTS {
+        if r.comments.len() >= MAX_COMMENTS || r.text_bytes() + t.len() + author.len() > MAX_TEXT_TOTAL {
             return Err(EngineError::Limit("comments"));
         }
         let id = r.next_id;
@@ -41,6 +41,9 @@ pub(crate) fn reply(e: &mut Engine, id: u64, author: &str, t: &str) -> Result<()
     let t = text(t)?;
     let author = review::clean_author(author);
     change(e, "Reply", |r| {
+        if r.text_bytes() + t.len() + author.len() > MAX_TEXT_TOTAL {
+            return Err(EngineError::Limit("comment text"));
+        }
         let c = r.comment_mut(id).ok_or(EngineError::NoComment(id))?;
         if c.replies.len() >= MAX_REPLIES {
             return Err(EngineError::Limit("replies"));
@@ -53,6 +56,10 @@ pub(crate) fn reply(e: &mut Engine, id: u64, author: &str, t: &str) -> Result<()
 pub(crate) fn edit(e: &mut Engine, id: u64, t: &str) -> Result<()> {
     let t = text(t)?;
     change(e, "Edit comment", |r| {
+        let old = r.comment(id).ok_or(EngineError::NoComment(id))?.text.len();
+        if r.text_bytes() - old + t.len() > MAX_TEXT_TOTAL {
+            return Err(EngineError::Limit("comment text"));
+        }
         r.comment_mut(id).ok_or(EngineError::NoComment(id))?.text = t;
         Ok(())
     })

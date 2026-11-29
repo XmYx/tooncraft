@@ -387,3 +387,36 @@ fn scripts_run_and_batch() {
     let (ok, out) = cli(&["batch-script", &ex("mark_seconds.rhai"), missing.to_str().unwrap(), b]);
     assert!(!ok && out.contains("1 of 2 shots failed"), "{out}");
 }
+
+#[test]
+fn exported_frames_leave_review_notes_out() {
+    struct Rm(std::path::PathBuf);
+    impl Drop for Rm {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let dir = Rm(std::env::temp_dir().join(format!("tooncraft-cli-review-{}", std::process::id())));
+    std::fs::create_dir_all(&dir.0).unwrap();
+    let d = |n: &str| dir.0.join(n).to_string_lossy().into_owned();
+    for name in ["plain.toon", "noted.toon"] {
+        assert!(cli(&["demo", &d(name), "--size", "160x120"]).0);
+    }
+    std::fs::write(
+        dir.0.join("notes.jsonl"),
+        "{\"cmd\":\"add_review_note\",\"frame\":0,\"points\":[[0,0],[159,119]],\"colour\":[255,0,0,255],\"width\":30}\n{\"cmd\":\"add_comment\",\"frame\":0,\"author\":\"Lead\",\"text\":\"Hold longer\"}\n",
+    )
+    .unwrap();
+    let (ok, out) = cli(&["run", &d("noted.toon"), &d("notes.jsonl")]);
+    assert!(ok, "{out}");
+    for (shot, out_dir) in [("plain.toon", "plain"), ("noted.toon", "noted")] {
+        let (ok, out) = cli(&["export", &d(shot), "--png", &d(out_dir), "--range", "1..3"]);
+        assert!(ok, "{out}");
+    }
+    let mut files: Vec<_> = std::fs::read_dir(dir.0.join("plain")).unwrap().filter_map(|e| e.ok().map(|e| e.file_name())).collect();
+    files.sort();
+    assert_eq!(files.len(), 3);
+    for f in files {
+        assert_eq!(std::fs::read(dir.0.join("plain").join(&f)).unwrap(), std::fs::read(dir.0.join("noted").join(&f)).unwrap(), "{f:?}");
+    }
+}
