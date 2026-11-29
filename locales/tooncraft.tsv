@@ -154,6 +154,8 @@ tooncraft	Bloat
 tooncraft	Blue	
 tooncraft	BoardCraft Board or Animatic…	
 tooncraft	Body	
+tooncraft	Both tips	
+tooncraft	Both tips: paint only where both cover. The fainter tip: the lesser of the two. Cut out: the second tip makes holes	
 tooncraft	Breakdown	
 tooncraft	Brightness	
 tooncraft	Brightness jitter	
@@ -315,6 +317,7 @@ tooncraft	Cut
 tooncraft	Cut Frames	
 tooncraft	Cut Here	
 tooncraft	Cut Pixels	
+tooncraft	Cut out by the second tip	
 tooncraft	Cut the clip in two at the current frame	
 tooncraft	Cut to “{name}” at frame {n}	
 tooncraft	Dabs per step	
@@ -397,6 +400,7 @@ tooncraft	Drop the text (Escape)
 tooncraft	Dry chalk	
 tooncraft	Dry wash	
 tooncraft	Drying	
+tooncraft	Dual tip	
 tooncraft	Duplicate	
 tooncraft	Duplicate Brush	
 tooncraft	Duplicate Current Layer	
@@ -850,6 +854,7 @@ tooncraft	Marker at frame {n}: {text}
 tooncraft	Marker removed from frame {n}	
 tooncraft	Markers	
 tooncraft	Mask shape	
+tooncraft	Masking	
 tooncraft	Matte	
 tooncraft	Matte layer	
 tooncraft	Matte: keep inside	
@@ -1390,6 +1395,12 @@ tooncraft	Search
 tooncraft	Search brushes	
 tooncraft	Search commands	
 tooncraft	Second View	
+tooncraft	Second tip	
+tooncraft	Second tip copies	
+tooncraft	Second tip hardness	
+tooncraft	Second tip image	
+tooncraft	Second tip scatter	
+tooncraft	Second tip size	
 tooncraft	Second view	
 tooncraft	Second view: {layer}, frame {frame}	
 tooncraft	Select	
@@ -1522,6 +1533,7 @@ tooncraft	Spreads the line's mouths over the voiced frames of the sound, or hold
 tooncraft	Square	
 tooncraft	Square, 24 fps	
 tooncraft	Stamp	
+tooncraft	Stamp a second tip with every dab, scattered and turned on its own, that masks the first: dry-brush and sponge textures	
 tooncraft	Stand	
 tooncraft	Standard definition, 25 fps	
 tooncraft	Standard definition, 30 fps	
@@ -1598,6 +1610,7 @@ tooncraft	The display profile could not be read ({error}); showing sRGB
 tooncraft	The display profile is not an RGB profile; showing sRGB	
 tooncraft	The drawing's own shape	
 tooncraft	The drawings' own colours	
+tooncraft	The fainter tip	
 tooncraft	The fill bucket and the magic wand look at this layer when set to look at reference layers	
 tooncraft	The flip set holds at most {n} frames	
 tooncraft	The frame as the camera films it	
@@ -1692,6 +1705,7 @@ tooncraft	Transition
 tooncraft	Trim start	
 tooncraft	Turbulence	
 tooncraft	Turn	
+tooncraft	Turn each copy at random	
 tooncraft	Twirl left	
 tooncraft	Twirl right	
 tooncraft	Two Colours	
