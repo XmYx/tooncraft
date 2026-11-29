@@ -4691,9 +4691,11 @@ version = "0.2.0"
 dependencies = [
  "proptest",
  "rhai",
+ "serde",
  "serde_json",
  "tooncraft-doc",
  "tooncraft-engine",
+ "tooncraft-fx",
 ]
 
 [[package]]
