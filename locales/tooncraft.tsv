@@ -53,6 +53,7 @@ tooncraft	Add Area
 tooncraft	Add Camera	
 tooncraft	Add Colour Layer	
 tooncraft	Add Comment	
+tooncraft	Add Compositing Node…	
 tooncraft	Add Concentric Ruler	
 tooncraft	Add Current Brush	
 tooncraft	Add Current Colour	
@@ -81,6 +82,7 @@ tooncraft	Add a look
 tooncraft	Add another kind of layer: a reference image or a sound	
 tooncraft	Add effect	
 tooncraft	Add light	
+tooncraft	Add node	
 tooncraft	Add or remove a marker on this frame	
 tooncraft	Add or remove this frame from the flip set	
 tooncraft	Add point	
@@ -143,9 +145,11 @@ tooncraft	At most (0: as many as fit)
 tooncraft	At most {n} offsets	
 tooncraft	Audio tracks	
 tooncraft	Autosave every	
+tooncraft	Back	
 tooncraft	Back to its first layout	
 tooncraft	Back to the current colour and white or transparent	
 tooncraft	Back to the previous colour	
+tooncraft	Background	
 tooncraft	Basic	
 tooncraft	Basics	
 tooncraft	Before	
@@ -160,6 +164,7 @@ tooncraft	Black point compensation
 tooncraft	Blank frame: drawing here starts a new drawing.	
 tooncraft	Bleeding	
 tooncraft	Blend	
+tooncraft	Blend mode	
 tooncraft	Bloat	
 tooncraft	Blue	
 tooncraft	BoardCraft Board or Animatic…	
@@ -185,6 +190,10 @@ tooncraft	Brush saved
 tooncraft	Brush settings reverted	
 tooncraft	Brush {name} loaded	
 tooncraft	Brushes	
+tooncraft	Build Compositing Graph From Layers	
+tooncraft	Build From Layers	
+tooncraft	Build the frame from the graph instead of stacking the layers	
+tooncraft	Build the graph from the layers or add nodes first	
 tooncraft	Built-in brushes cannot be changed; duplicate one to make your own	
 tooncraft	Burn in the shot, frame and timecode	
 tooncraft	By	
@@ -253,6 +262,7 @@ tooncraft	Clear Recent Shots
 tooncraft	Clear frame	
 tooncraft	Clear frame / erase selection	
 tooncraft	Clear {mouth}	
+tooncraft	Click a node in the Compositing panel first	
 tooncraft	Click an area to select the pixels like it	
 tooncraft	Click or drag to move the view there; the arrow keys move it too.	
 tooncraft	Click the canvas to pick a colour (Alt+click with any brush)	
@@ -294,10 +304,14 @@ tooncraft	Colour to replace
 tooncraft	Colours	
 tooncraft	Colours already premultiplied	
 tooncraft	Colours you paint with show up here	
+tooncraft	Combine	
 tooncraft	Comic	
 tooncraft	Command	
 tooncraft	Command slot for {tool}	
 tooncraft	Comment on frame {n}	
+tooncraft	Composite	
+tooncraft	Compositing	
+tooncraft	Compositing: the canvas as the viewer, the compositing graph and effects beside it	
 tooncraft	Concentric ruler	
 tooncraft	Contour	
 tooncraft	Convert every colour of the shot into an ICC profile from a file	
@@ -360,6 +374,7 @@ tooncraft	Delete Frame in All Layers
 tooncraft	Delete Item	
 tooncraft	Delete Layer	
 tooncraft	Delete Line	
+tooncraft	Delete Node	
 tooncraft	Delete Palette	
 tooncraft	Delete Peg	
 tooncraft	Delete Pose	
@@ -376,6 +391,8 @@ tooncraft	Direction
 tooncraft	Director	
 tooncraft	Discard	
 tooncraft	Discard Changes	
+tooncraft	Disconnect Node	
+tooncraft	Disconnect node	
 tooncraft	Displace by layer	
 tooncraft	Display	
 tooncraft	Display P3	
@@ -468,6 +485,7 @@ tooncraft	Edit palette
 tooncraft	Edit swatch	
 tooncraft	Edit the curve of {source}	
 tooncraft	Editing	
+tooncraft	Effect	
 tooncraft	Effect stack	
 tooncraft	Effects	
 tooncraft	Effects on {layer}, frame {frame}	
@@ -615,6 +633,7 @@ tooncraft	Frames {a}–{b}, {px} px
 tooncraft	From	
 tooncraft	From frame {frame}, scaled to fit the canvas	
 tooncraft	From this frame on, film through “{name}”	
+tooncraft	Front	
 tooncraft	Full HD, 24 fps	
 tooncraft	Full HD, 25 fps	
 tooncraft	Full HD, 30 fps	
@@ -797,6 +816,7 @@ tooncraft	Keep this layer's drawings, but stop following the line layer's timing
 tooncraft	Kept inside the shot; save it to My Drawings to have it as a file	
 tooncraft	Key	
 tooncraft	Key Here	
+tooncraft	Key Transform Here	
 tooncraft	Key at frame {n}	
 tooncraft	Key clip {n} volume here	
 tooncraft	Key colour	
@@ -912,6 +932,7 @@ tooncraft	Magic wand
 tooncraft	Main camera	
 tooncraft	Make a new peg and hang the current layer from it	
 tooncraft	Make the paper transparent	
+tooncraft	Map	
 tooncraft	Map layer	
 tooncraft	Mark As	
 tooncraft	Marker	
@@ -919,6 +940,8 @@ tooncraft	Marker added at frame {n}
 tooncraft	Marker at frame {n}: {text}	
 tooncraft	Marker removed from frame {n}	
 tooncraft	Markers	
+tooncraft	Mask	
+tooncraft	Mask by brightness	
 tooncraft	Mask shape	
 tooncraft	Masking	
 tooncraft	Matte	
@@ -942,6 +965,7 @@ tooncraft	Mirror four ways
 tooncraft	Mirror left and right	
 tooncraft	Mirror top and bottom	
 tooncraft	Mirror view	
+tooncraft	Missing layer	
 tooncraft	Mix of the next frame	
 tooncraft	More	
 tooncraft	More Onion Settings…	
@@ -955,6 +979,7 @@ tooncraft	Mouth sheet
 tooncraft	Mouths from the Typed Line	
 tooncraft	Mouths keyed from the line; edit them in the exposure sheet	
 tooncraft	Mouths keyed from the sound; edit them in the exposure sheet	
+tooncraft	Move	
 tooncraft	Move / scale / rotate the selection	
 tooncraft	Move Item Down	
 tooncraft	Move Item Up	
@@ -963,6 +988,8 @@ tooncraft	Move Layer Up
 tooncraft	Move To	
 tooncraft	Move X	
 tooncraft	Move Y	
+tooncraft	Move across	
+tooncraft	Move down	
 tooncraft	Move the layer down	
 tooncraft	Move the layer up	
 tooncraft	Move {command} earlier	
@@ -1023,6 +1050,7 @@ tooncraft	No Mark
 tooncraft	No command matches	
 tooncraft	No comments in this shot.	
 tooncraft	No comments on this frame.	
+tooncraft	No compositing node called {id}	
 tooncraft	No cuts: the main camera films the whole shot	
 tooncraft	No drawing files yet: save an item here to use it in other shots.	
 tooncraft	No drawing here to swap	
@@ -1046,6 +1074,7 @@ tooncraft	No markers yet
 tooncraft	No microphone found	
 tooncraft	No more open comments	
 tooncraft	No next drawing	
+tooncraft	No nodes yet. Build the graph from the layers, or add nodes.	
 tooncraft	No other key drawing on this layer; mark keys from a cell's right-click menu	
 tooncraft	No peg holes	
 tooncraft	No pegs yet. Add one in the Pegs panel to see its keys here.	
@@ -1066,6 +1095,7 @@ tooncraft	No such layer
 tooncraft	No symmetry	
 tooncraft	No tool {key}: its script or plugin is gone or turned off	
 tooncraft	No video chosen	
+tooncraft	Node {node} at frame {frame}	
 tooncraft	None	
 tooncraft	Normal	
 tooncraft	Normals	
@@ -1075,7 +1105,9 @@ tooncraft	Note colour
 tooncraft	Note for frame {n}	
 tooncraft	Note width	
 tooncraft	Notes	
+tooncraft	Nothing	
 tooncraft	Nothing copied yet	
+tooncraft	Nothing is linked to the output, so the layer stack is shown.	
 tooncraft	Nothing is selected	
 tooncraft	Nothing moved: no motion recorded	
 tooncraft	Nothing to paint: no enclosed areas match this drawing's colours	
@@ -1089,6 +1121,7 @@ tooncraft	Nudge the selection (Shift: 10 px)
 tooncraft	OK	
 tooncraft	Off	
 tooncraft	Off: that colour everywhere in the picture	
+tooncraft	Off: the layers are stacked as usual.	
 tooncraft	Offset X	
 tooncraft	Offset Y	
 tooncraft	Offset {n} is out of range: use −{max} to +{max}, not 0	
@@ -1234,6 +1267,7 @@ tooncraft	Picked #{hex}
 tooncraft	Picked #{hex} from the reference	
 tooncraft	Picker	
 tooncraft	Picker Window	
+tooncraft	Picture	
 tooncraft	Pigment gathers along the inside of the stroke's edge as it dries	
 tooncraft	Pin This Frame	
 tooncraft	Pin frame to the light table	
@@ -1394,6 +1428,7 @@ tooncraft	Remove Layer Mask
 tooncraft	Remove Marker	
 tooncraft	Remove Marker Here	
 tooncraft	Remove Sound	
+tooncraft	Remove Transform Key	
 tooncraft	Remove Unused Drawings	
 tooncraft	Remove clip {n}	
 tooncraft	Remove clip {n} volume key	
@@ -1420,6 +1455,7 @@ tooncraft	Rename Swatch…
 tooncraft	Rendering intent	
 tooncraft	Repaint	
 tooncraft	Repeat Selected Frames	
+tooncraft	Replace the graph with one that stacks the layers as they are	
 tooncraft	Reply	
 tooncraft	Reply added	
 tooncraft	Reply to comment {n}	
@@ -1506,6 +1542,8 @@ tooncraft	Scale 200 %
 tooncraft	Scale 50 %	
 tooncraft	Scale X	
 tooncraft	Scale Y	
+tooncraft	Scale across	
+tooncraft	Scale down	
 tooncraft	Scans cleaned up (Undo brings them back)	
 tooncraft	Scatter	
 tooncraft	Scene	
@@ -1658,6 +1696,7 @@ tooncraft	Sound
 tooncraft	Sound {file} added	
 tooncraft	Sound {name}, starts at frame {frame}	
 tooncraft	Sound…	
+tooncraft	Sources	
 tooncraft	Spacing	
 tooncraft	Spacing chart: no next drawing	
 tooncraft	Spacing chart: {n} drawings between frames {a} and {b}	
@@ -1758,6 +1797,7 @@ tooncraft	The fainter tip
 tooncraft	The fill bucket and the magic wand look at this layer when set to look at reference layers	
 tooncraft	The flip set holds at most {n} frames	
 tooncraft	The frame as the camera films it	
+tooncraft	The frame: what is linked here is what the shot shows and exports.	
 tooncraft	The last palette stays	
 tooncraft	The last save of this shot was interrupted and there is no backup.	
 tooncraft	The last save was interrupted and the backup does not open: {error}	
@@ -1772,6 +1812,7 @@ tooncraft	The microphone gives an unsupported sample format ({format})
 tooncraft	The microphone gives only silence: check it is on, and that ToonCraft may use it (on macOS: System Settings, Privacy & Security, Microphone)	
 tooncraft	The microphone stopped: {error}	
 tooncraft	The microphone {name} is not connected	
+tooncraft	The node has no links	
 tooncraft	The other tools of this group	
 tooncraft	The paint stands up from the paper, thicker where it is laid over and over, and is lit from one side when the stroke ends	
 tooncraft	The painted area is too detailed to make a selection from	
@@ -1796,11 +1837,13 @@ tooncraft	Thicken lines
 tooncraft	Thins the paint: watery paint goes on as a pale glaze	
 tooncraft	This drawing's vector lines are pixels now (Undo brings the lines back)	
 tooncraft	This frame	
+tooncraft	This graph needs too much memory at this canvas size, so the layer stack is shown.	
 tooncraft	This layer	
 tooncraft	This layer already has a colour layer; another one follows it too	
 tooncraft	This layer gets its own steps, opacity and colours; the others keep the shot's	
 tooncraft	This layer hangs from no peg: add one from the tool options	
 tooncraft	This layer's effects change everything below it, where its drawing has paint (everywhere when it has none)	
+tooncraft	This node's picture needs too much memory to show.	
 tooncraft	This palette is empty: Edit adds commands to it.	
 tooncraft	This peg hangs from no other peg: IK has nothing to turn	
 tooncraft	This tool has no brush settings	
@@ -1899,6 +1942,7 @@ tooncraft	Use brush {name}
 tooncraft	Use for This Shot	
 tooncraft	Use for {mouth}	
 tooncraft	Use in the radial menu	
+tooncraft	Use the Compositing Graph	
 tooncraft	Use the Selection as the Shape	
 tooncraft	Use thick paint	
 tooncraft	Vector Lines	
@@ -1913,7 +1957,10 @@ tooncraft	Video (MP4, H.265)
 tooncraft	Video (QuickTime MOV, H.264)	
 tooncraft	Video in Other Codecs	
 tooncraft	View	
+tooncraft	View Node	
+tooncraft	View node	
 tooncraft	View rotation; click to set it back to 0°	
+tooncraft	View {name}	
 tooncraft	Vignette	
 tooncraft	Violet	
 tooncraft	Vivid light	
@@ -1997,6 +2044,7 @@ tooncraft	{fps} fps playback · {ms} ms/frame
 tooncraft	{f} frames, {v} (Escape cancels)	
 tooncraft	{hint} (changed; right-click to reset)	
 tooncraft	{icon}, on	
+tooncraft	{input} of {node}	
 tooncraft	{key} was taken from “{command}”	
 tooncraft	{layer}, frame {frame}	
 tooncraft	{layer}, frame {frame}: {cell}	
@@ -2015,6 +2063,7 @@ tooncraft	{name} ran: {n} commands
 tooncraft	{name} · {n} pegs	
 tooncraft	{name}, {category}	
 tooncraft	{name}, {category}, favourite	
+tooncraft	{nodes} nodes, {links} links	
 tooncraft	{n} brushes	
 tooncraft	{n} brushes imported	
 tooncraft	{n} brushes imported ({w} problems: {first})	
