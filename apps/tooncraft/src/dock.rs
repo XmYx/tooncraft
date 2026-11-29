@@ -33,12 +33,13 @@ pub enum Pane {
     Navigator,
     ToolProperties,
     Script,
+    Review,
     Assets,
 }
 
 impl Pane {
     /// Every panel, in the Window menu's order.
-    pub const ALL: [Pane; 22] = [
+    pub const ALL: [Pane; 23] = [
         Pane::Canvas,
         Pane::Timeline,
         Pane::Colour,
@@ -60,6 +61,7 @@ impl Pane {
         Pane::Navigator,
         Pane::ToolProperties,
         Pane::Script,
+        Pane::Review,
         Pane::Assets,
     ];
 
@@ -124,6 +126,7 @@ impl Default for Workspace {
                     Pane::Timing,
                     Pane::History,
                     Pane::Script,
+                    Pane::Review,
                 ],
                 0,
             )),

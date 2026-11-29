@@ -125,6 +125,9 @@ mod pegs;
 #[cfg(test)]
 mod pen_ui_tests;
 mod pipeline;
+mod plugins_ui;
+#[cfg(test)]
+mod plugins_ui_tests;
 #[cfg(test)]
 mod poses_ui_tests;
 mod preferences;
@@ -134,6 +137,9 @@ mod quick_mask_ui_tests;
 mod reference_viewer;
 #[cfg(test)]
 mod reference_viewer_ui_tests;
+mod review_ui;
+#[cfg(test)]
+mod review_ui_tests;
 mod rulers_ui;
 #[cfg(test)]
 mod rulers_ui_tests;

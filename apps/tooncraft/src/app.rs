@@ -266,6 +266,8 @@ pub struct ToonApp {
     pub recent_files: crate::start_screen::Recent,
     /// The Script panel: the editor, its arguments and the log.
     pub script: crate::script_panel::State,
+    /// Tool scripts and plugins from the user's folders.
+    pub plugins: crate::plugins_ui::State,
     pub start: crate::start_screen::Start,
     /// The Scene Settings window, while open.
     pub scene_form: Option<crate::scene_menus::SceneForm>,
@@ -363,6 +365,8 @@ pub struct ToonApp {
     pub shape_drag: Option<((f32, f32), (f32, f32))>,
     /// Shape modes, lasso fill, gradient, symmetry, hold to straighten, grid snapping.
     pub aids: crate::draw_aids::DrawAids,
+    /// The review pen and the Review panel's state.
+    pub review: crate::review_ui::ReviewUi,
     /// The Asset Library panel's state.
     pub assets: crate::asset_library::Assets,
     /// Colour management on the canvas: the display profile, soft proofing.
@@ -486,6 +490,8 @@ impl ToonApp {
             export_memory: Default::default(),
             find: Default::default(),
             script: Default::default(),
+            // screenshots read the folders only from a settings folder given on purpose
+            plugins: crate::plugins_ui::State::new(!cfg!(test) && (cli.screenshot.is_none() || std::env::var_os("TOONCRAFT_CONFIG_DIR").is_some())),
             import_dialog: None,
             video_dialog: None,
             scene_presets: crate::scene_presets::State::new(!cfg!(test) && cli.screenshot.is_none()),
@@ -535,6 +541,7 @@ impl ToonApp {
             shape: tooncraft_engine::shapes::ShapeKind::Line,
             shape_drag: None,
             aids: crate::draw_aids::DrawAids::default(),
+            review: crate::review_ui::ReviewUi::default(),
             assets: crate::asset_library::Assets::default(),
             colour_view: Default::default(),
             fill_every_frame: false,
@@ -571,6 +578,10 @@ impl ToonApp {
             }
             Some("export") => crate::export_dialog::open(&mut app, "mp4"),
             Some("print-frames") => crate::export_dialog::open(&mut app, "frames-pdf"),
+            Some("script-tools") => {
+                app.workspace.raise(Pane::Script);
+                app.plugins.open_at_start = true;
+            }
             Some("shortcuts") => app.show_shortcuts = true,
             Some("find") => app.find.open = true,
             Some("new-shot") => app.new_shot = Some(app.new_shot_defaults()),
@@ -614,6 +625,28 @@ impl ToonApp {
             && let Some(name) = &cli.panel
         {
             app.workspace.raise(Pane::from_name(name));
+        }
+        if cli.review {
+            let f = app.frame;
+            let (w, h) = (app.engine.project.width() as f32, app.engine.project.height() as f32);
+            let ring: Vec<(f32, f32)> = (0..=40)
+                .map(|i| {
+                    let a = i as f32 / 40.0 * std::f32::consts::TAU;
+                    (w * 0.5 + a.cos() * w * 0.12, h * 0.45 + a.sin() * h * 0.16)
+                })
+                .collect();
+            app.run(Command::AddReviewNote { frame: f, points: ring, colour: [235, 40, 60, 255], width: 4.0 });
+            app.run(Command::AddReviewNote { frame: f, points: vec![(w * 0.62, h * 0.3), (w * 0.75, h * 0.2)], colour: [235, 40, 60, 255], width: 4.0 });
+            app.run(Command::AddComment {
+                frame: f,
+                author: tl!("Director").to_owned(),
+                text: tl!("Hold the blink two frames longer, and open the eyes wider here.").to_owned(),
+            });
+            if let Some(id) = app.engine.project.review.comments.last().map(|c| c.id) {
+                app.run(Command::ReplyToComment { id, author: tl!("Animator").to_owned(), text: tl!("Done in the next take.").to_owned() });
+            }
+            app.run(Command::AddComment { frame: f, author: tl!("Lead").to_owned(), text: tl!("The arc of the hand looks good.").to_owned() });
+            app.workspace.raise(Pane::Review);
         }
         if cli.poses {
             let layer = app.layer;
@@ -681,6 +714,15 @@ impl ToonApp {
                 app.frame = half;
             }
             app.workspace.raise(Pane::Camera);
+        }
+        if cli.camera_curves {
+            let (w, h) = (app.engine.project.width() as f32, app.engine.project.height() as f32);
+            let last = app.engine.project.length().saturating_sub(1);
+            for (frame, x, zoom) in [(0, 0.4, 1.0), (last / 3, 0.55, 1.6), (last, 0.45, 1.2)] {
+                app.run(Command::SetCameraKey { frame, x: w * x, y: h * 0.5, zoom, angle: 0.0, camera: 0 });
+            }
+            app.curve_ui.source = crate::curves::Source::Camera;
+            app.workspace.raise(Pane::Curves);
         }
         if cli.light_table {
             let layer = app.layer;

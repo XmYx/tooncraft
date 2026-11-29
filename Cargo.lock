@@ -4555,6 +4555,7 @@ dependencies = [
 name = "tooncraft-doc"
 version = "0.2.0"
 dependencies = [
+ "chrono",
  "craft-cms",
  "log",
  "proptest",
@@ -4572,6 +4573,7 @@ dependencies = [
 name = "tooncraft-engine"
 version = "0.2.0"
 dependencies = [
+ "chrono",
  "craft-atomic",
  "craft-audio",
  "craft-exr",
@@ -4691,9 +4693,11 @@ version = "0.2.0"
 dependencies = [
  "proptest",
  "rhai",
+ "serde",
  "serde_json",
  "tooncraft-doc",
  "tooncraft-engine",
+ "tooncraft-fx",
 ]
 
 [[package]]
