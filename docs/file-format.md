@@ -8,7 +8,10 @@ A ZIP archive (PKWARE APPNOTE), written and read with craft-zip.
 | `project.json` | `{"format":"tooncraft","version":1,"app","saved_at","project":{name,width,height,fps,length,paper,layers,onion,light_table},"drawings":[{id,tiles}]}` |
 | `drawings/<id>.tiles` | `TCT1`, u32 LE tile count, then per tile u32 LE tile index (row-major, 64 px tiles) and 16384 bytes of premultiplied RGBA8 |
 | `audio/sound-<n>` | a sound file as imported (any format craft-audio decodes), once per file |
+| `profiles/working.icc`, `profiles/proof.icc` | an ICC profile loaded from a file for the working space or the soft proof (only when `project.colour` names no built-in `id`), at most 4 MB |
 | `preview.png` | frame 1, at most 256 px |
+
+`project` may hold `colour`: the working space and proof profile (`working`, `proof`, each a built-in `id` such as `srgb`, `display-p3`, `coated-fogra39`, or a loaded profile's `name`), `intent` (`perceptual`, `relative`, `saturation`, `absolute`), `black_point`, `paper_white` and `gamut_warning`. Drawing colours are in the working space (sRGB when absent). A profile that is missing or does not parse is replaced by sRGB (working) or the default press (proof); the shot still opens.
 
 `project` may also hold `pegs` (`id`, `name`, `parent`, `pivot`, `keys` with `frame`, `x`, `y`,
 `angle`, `scale_x`, `scale_y`, `skew`, `ease`) and `camera.shakes`; a layer may name its `peg` and its

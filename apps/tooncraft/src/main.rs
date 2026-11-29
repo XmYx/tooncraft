@@ -30,6 +30,9 @@ mod color;
 mod colour_layers_ui;
 #[cfg(test)]
 mod colour_layers_ui_tests;
+mod colour_manage;
+#[cfg(test)]
+mod colour_manage_ui_tests;
 mod colour_tools;
 #[cfg(test)]
 mod colour_ui_tests;
@@ -77,6 +80,7 @@ mod keyboard_reach_ui_tests;
 mod keys;
 #[cfg(test)]
 mod language_ui_tests;
+mod latency;
 mod layer_fx;
 mod layer_ops;
 mod layer_tree;
@@ -97,6 +101,9 @@ mod menus;
 mod menus_ui_tests;
 #[cfg(test)]
 mod mesh_warp_ui_tests;
+mod mic;
+#[cfg(test)]
+mod mic_ui_tests;
 mod motion_record;
 #[cfg(test)]
 mod motion_record_ui_tests;
@@ -134,6 +141,9 @@ mod scene_menus;
 mod scene_presets;
 #[cfg(test)]
 mod scene_ui_tests;
+mod script_panel;
+#[cfg(test)]
+mod script_ui_tests;
 mod selection_tools;
 #[cfg(test)]
 mod selection_ui_tests;

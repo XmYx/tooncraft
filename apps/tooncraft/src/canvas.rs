@@ -152,6 +152,7 @@ fn end(app: &mut ToonApp) {
     }
     app.note_lines_to_pixels();
     app.stroke_start = None;
+    app.ink_touch = None;
 }
 
 /// Feed the frame's touch events to the gesture recogniser: a quick two-finger tap undoes, a
@@ -161,15 +162,17 @@ fn end(app: &mut ToonApp) {
 fn touch_gestures(app: &mut ToonApp, ui: &egui::Ui, events: &[Event], rect: Rect) -> Vec<usize> {
     use tooncraft_engine::touch::{Gesture, Phase};
     let now = ui.input(|i| i.time);
-    // only a real tablet reading: with Windows Ink the pen itself arrives as touches, and the
-    // pointer hooks do not say which touch is the pen, so those touches must still draw
-    if app.tablet.pen().is_some() {
+    // the pen is near: from a tablet reading, or on Windows from the pointer hooks
+    if app.tablet.pen_near() {
         app.touch.pen_seen(now);
     }
+    // with Windows Ink (no tablet reading) the pen itself arrives as touches: the one with pen
+    // pressure is the pen, every other touch a palm
+    let ink = app.tablet.pen().is_none();
     let mut rejected = Vec::new();
     let mut began = false;
     for (i, ev) in events.iter().enumerate() {
-        let Event::Touch { id, phase, pos, .. } = ev else { continue };
+        let Event::Touch { id, phase, pos, force, .. } = ev else { continue };
         let phase = match phase {
             TouchPhase::Start => Phase::Start,
             TouchPhase::Move => Phase::Move,
@@ -180,7 +183,7 @@ fn touch_gestures(app: &mut ToonApp, ui: &egui::Ui, events: &[Event], rect: Rect
         if phase == Phase::Start && !rect.contains(*pos) {
             continue;
         }
-        let v = app.touch.event(now, id.0, phase, (pos.x, pos.y));
+        let v = app.touch.event_from(now, id.0, phase, (pos.x, pos.y), ink && force.is_some_and(|f| f > 0.0));
         if v.rejected {
             rejected.push(i);
         }
@@ -189,6 +192,7 @@ fn touch_gestures(app: &mut ToonApp, ui: &egui::Ui, events: &[Event], rect: Rect
             if app.engine.is_stroking() {
                 app.engine.cancel_stroke();
                 app.stroke_start = None;
+                app.ink_touch = None;
             }
         }
         match v.gesture {
@@ -273,6 +277,7 @@ fn handle_input(app: &mut ToonApp, ui: &egui::Ui, rect: Rect, resp: &egui::Respo
     if app.engine.is_stroking() && ui.input(|i| i.key_pressed(Key::Escape)) {
         app.engine.cancel_stroke();
         app.stroke_start = None;
+        app.ink_touch = None;
         app.set_status(tl!("Stroke cancelled"));
         return;
     }
@@ -381,6 +386,10 @@ fn handle_input(app: &mut ToonApp, ui: &egui::Ui, rect: Rect, resp: &egui::Respo
             }
             let t0 = Instant::now();
             let mut fed = false;
+            // a pen-touch stroke that ended some other way (cancelled, a gesture) lets go
+            if !app.engine.is_stroking() {
+                app.ink_touch = None;
+            }
             let mut force: Option<f32> = None;
             // a press that lands on a menu, a popup or a floating window above the canvas is
             // that widget's click, not a stroke
@@ -402,14 +411,28 @@ fn handle_input(app: &mut ToonApp, ui: &egui::Ui, rect: Rect, resp: &egui::Respo
                     continue;
                 }
                 match ev {
-                    Event::Touch { pos, force: f, phase, .. } => {
+                    Event::Touch { id, pos, force: f, phase, .. } => {
                         force = f.filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0));
                         if phase == TouchPhase::Start && !app.engine.is_stroking() && rect.contains(pos) {
                             let s = sample(app, rect, pos, force);
                             begin(app, s);
+                            if app.engine.is_stroking() && app.touch.is_pen(id.0) {
+                                app.ink_touch = Some(id.0);
+                            }
+                            fed = true;
+                        } else if app.ink_touch == Some(id.0) && app.engine.is_stroking() {
+                            // the pen arriving as a touch: its own moves draw
+                            let s = sample(app, rect, pos, force);
+                            let _ = app.engine.stroke_to(s);
+                            if matches!(phase, TouchPhase::End | TouchPhase::Cancel) {
+                                end(app);
+                            }
                             fed = true;
                         }
                     }
+                    // a stroke drawn by a pen touch ignores the pointer, which follows the first
+                    // touch down (often the palm) and would repeat the pen's own samples
+                    Event::PointerButton { .. } | Event::PointerMoved(_) if app.ink_touch.is_some() => {}
                     Event::PointerButton { pos, button: PointerButton::Primary, pressed: true, modifiers, .. }
                         if !app.engine.is_stroking() && rect.contains(pos) && modifiers.shift && app.last_stroke_end.is_some() =>
                     {
@@ -448,6 +471,13 @@ fn handle_input(app: &mut ToonApp, ui: &egui::Ui, rect: Rect, resp: &egui::Respo
             }
             if fed {
                 app.stats.stroke_ms = t0.elapsed().as_secs_f64() * 1000.0;
+                // when the input arrived: the tablet reader's time for a pen reading this frame,
+                // otherwise the moment this frame began handling its input
+                let arrived = app.tablet.pen().and(app.tablet.arrived()).filter(|a| *a <= t0 && t0.duration_since(*a).as_secs_f64() < 0.5);
+                app.latency.input(arrived.unwrap_or(t0));
+                // one more frame right away, so the frame that shows these samples is measured
+                // even if no further input comes (a pen held still stops the redraws)
+                ui.ctx().request_repaint();
             }
         }
     }
@@ -1087,7 +1117,7 @@ fn paint_layers(app: &mut ToonApp, ctx: &egui::Context, c: &Ctx, only: Option<us
     let corners = [c.screen(0.0, 0.0), c.screen(size.x, 0.0), c.screen(size.x, size.y), c.screen(0.0, size.y)];
     let shadow: Vec<Pos2> = corners.iter().map(|p| *p + vec2(3.0, 4.0)).collect();
     c.painter.add(Shape::convex_polygon(shadow, Color32::from_black_alpha(90), Stroke::NONE));
-    let pc = app.engine.project.paper.color;
+    let pc = crate::colour_manage::shown_rgb(app, app.engine.project.paper.color);
     c.painter.add(Shape::convex_polygon(corners.to_vec(), Color32::from_rgb(pc[0], pc[1], pc[2]), Stroke::NONE));
     // the paper's texture, one repeating tile stretched over the paper with wrapping UVs
     if let Some(tex) = app.textures.paper(ctx, &app.engine.project) {
