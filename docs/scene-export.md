@@ -5,6 +5,7 @@ writes everything a compositing application needs to rebuild the shot from its p
 
 ```text
 <dir>/scene.json             how the parts go together (below)
+<dir>/scene.otio             the same as an OpenTimelineIO timeline (below)
 <dir>/<Layer>/<Layer>_0001.png one picture per frame for every visible layer
 <dir>/sound/<n>-<clip>       each sound file once, as it was imported
 ```
@@ -38,7 +39,33 @@ Each layer:
 | `exposures` | The timing: `frame`, `length` and `drawing` (its name, or `D<id>`) for every exposure |
 | `transforms` | While a camera moves, one entry per frame: `matrix` `[a, b, c, d, tx, ty]` maps canvas pixels to output pixels (`x' = a·x + b·y + tx`, `y' = c·x + d·y + ty`); `x`, `y`, `scale` and `rotation` are the same map as the output position of the canvas centre, a uniform scale and a rotation in degrees; `hidden` marks a frame where the layer is behind the camera |
 
+| `limitations` | What the scene does not reproduce in this shot (see below), in words |
+
 Placing each layer's picture through its `transforms` (or untransformed when there are none) and
-compositing the layers bottom first with their blend modes gives the picture ToonCraft's camera
-films. Layers deeper than the drawing plane move less than the camera, as in ToonCraft's
-multiplane view.
+compositing the layers bottom first with their blend modes rebuilds the shot's layer stack as
+ToonCraft's camera films it. Layers deeper than the drawing plane move less than the camera, as in
+ToonCraft's multiplane view. A frame filmed by a camera that is switched off has no camera move.
+
+## What the scene leaves out
+
+Each layer is rendered on its own, so the scene does not reproduce:
+
+- a compositing graph (when the shot builds its picture with one);
+- an adjustment layer's effect on the layers below it;
+- mattes, layer masks and clipping to the layer below (each layer's own, unmasked picture is
+  exported).
+
+`limitations` lists each of these that the shot uses. A layer may not be named `sound`,
+`scene.json` or `scene.otio` (the export refuses before writing anything). A failed export leaves
+the pictures written so far and no `scene.json`.
+
+## `scene.otio`
+
+The same scene as an [OpenTimelineIO](https://opentimeline.io/) timeline, written from OTIO's
+published JSON schema, so editing and compositing applications that read OTIO can open it: one video
+track per layer, bottom first, whose clip is the layer's picture sequence
+(`ImageSequenceReference`: `<folder>/<folder>_####.png`), one audio track per sound clip
+(`ExternalReference` to the file in `sound/`, placed and trimmed), and the markers on the stack.
+Each layer clip's `metadata.tooncraft` carries its blend mode, depth and per-frame `transforms`
+(matrix and hidden flag); the timeline's carries the picture size and the limitations. The test
+suite reads it back with craft-timeline's OTIO reader.

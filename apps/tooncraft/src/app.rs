@@ -1577,6 +1577,9 @@ impl ToonApp {
                     if ui.button(tl!("PNG Sequence per Layer…")).clicked() {
                         crate::export_dialog::open(self, "layers");
                     }
+                    if ui.button(tl!("Scene for Compositing…")).clicked() {
+                        crate::export_dialog::open(self, "scene");
+                    }
                     if ui.button(tl!("Layered PSD, Current Frame…")).clicked() {
                         crate::export_dialog::open(self, "psd");
                     }
