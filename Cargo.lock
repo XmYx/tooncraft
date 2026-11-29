@@ -4442,6 +4442,7 @@ dependencies = [
  "tooncraft-interop",
  "tooncraft-lipsync",
  "tooncraft-raster",
+ "tooncraft-script",
  "tooncraft-vector",
  "winit",
  "winresource",
@@ -4547,6 +4548,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
  "tooncraft-brush",
  "tooncraft-raster",
 ]
