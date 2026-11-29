@@ -586,6 +586,32 @@ pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
     }
 }
 
+/// A source fed by a test: pictures in, then the "unplug".
+#[cfg(test)]
+pub(crate) struct FakeFeed(Arc<Mutex<Shared>>, u64);
+
+#[cfg(test)]
+impl FakeFeed {
+    pub(crate) fn new(label: &str) -> (Live, FakeFeed) {
+        let (live, shared, _) = Live::new(label.to_string());
+        (live, FakeFeed(shared, 0))
+    }
+    pub(crate) fn frame(&mut self, img: RgbaImage) {
+        self.1 += 1;
+        if let Ok(mut s) = self.0.lock() {
+            s.latest = Some((self.1, Arc::new(img)));
+        }
+    }
+    /// What the camera thread does when the device goes away.
+    pub(crate) fn unplug(&self, why: &str) {
+        if let Ok(mut s) = self.0.lock() {
+            s.error = Some(why.to_string());
+            s.latest = None;
+            s.dead = true;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -653,31 +679,5 @@ mod tests {
         assert!(live.error().is_some());
         assert!(live.take_new_file().is_none());
         assert!(Live::folder(&dir.join("missing")).is_err());
-    }
-}
-
-/// A source fed by a test: pictures in, then the "unplug".
-#[cfg(test)]
-pub(crate) struct FakeFeed(Arc<Mutex<Shared>>, u64);
-
-#[cfg(test)]
-impl FakeFeed {
-    pub(crate) fn new(label: &str) -> (Live, FakeFeed) {
-        let (live, shared, _) = Live::new(label.to_string());
-        (live, FakeFeed(shared, 0))
-    }
-    pub(crate) fn frame(&mut self, img: RgbaImage) {
-        self.1 += 1;
-        if let Ok(mut s) = self.0.lock() {
-            s.latest = Some((self.1, Arc::new(img)));
-        }
-    }
-    /// What the camera thread does when the device goes away.
-    pub(crate) fn unplug(&self, why: &str) {
-        if let Ok(mut s) = self.0.lock() {
-            s.error = Some(why.to_string());
-            s.latest = None;
-            s.dead = true;
-        }
     }
 }
