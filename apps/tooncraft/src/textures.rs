@@ -35,6 +35,8 @@ pub struct TileTextures {
     pub budget: usize,
     /// Uploads in the current frame (statistics).
     pub uploads: usize,
+    /// The (picture, tile) pairs drawn in the current frame: what the canvas shows (tests).
+    pub drawn: Vec<(DrawingId, u32)>,
 }
 
 const OPTIONS: TextureOptions = TextureOptions {
@@ -46,7 +48,7 @@ const OPTIONS: TextureOptions = TextureOptions {
 
 impl Default for TileTextures {
     fn default() -> Self {
-        Self { map: HashMap::new(), paper: None, frame: 0, budget: 768 << 20, uploads: 0 }
+        Self { map: HashMap::new(), paper: None, frame: 0, budget: 768 << 20, uploads: 0, drawn: Vec::new() }
     }
 }
 
@@ -54,6 +56,7 @@ impl TileTextures {
     pub fn begin_frame(&mut self) {
         self.frame += 1;
         self.uploads = 0;
+        self.drawn.clear();
     }
 
     pub fn bytes(&self) -> usize {
@@ -64,6 +67,9 @@ impl TileTextures {
     /// With `outline`, the texture shows only the outline of the tile's paint (onion skin).
     pub fn get(&mut self, ctx: &egui::Context, drawing: DrawingId, index: u32, tile: &Tile, tint: Option<[u8; 3]>, outline: bool) -> TextureId {
         let key = Key { drawing, tile: index, tint, outline };
+        if self.drawn.len() < 65_536 {
+            self.drawn.push((drawing, index));
+        }
         let img = |t: &Tile| if outline { image(&tooncraft_raster::reframe::outline(t), tint) } else { image(t, tint) };
         let frame = self.frame;
         if let Some(e) = self.map.get_mut(&key) {

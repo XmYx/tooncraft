@@ -98,9 +98,9 @@ pub fn render_region(p: &Project, frame: u32, rect: (u32, u32, u32, u32), o: Ren
     if o.light_table && p.light_table.enabled {
         for pin in &p.light_table.pins {
             let Some(li) = p.layer_index(pin.layer) else { continue };
-            if let Some(s) = p.drawing_at(li, pin.frame).and_then(|d| p.drawing(d)) {
+            if let Some(s) = p.shown_drawing(li, pin.frame) {
                 let t = p.pin_transform(li, pin).then(&space);
-                draw(s, &mut img, (x, y), non_identity(t).as_ref(), p.light_table.opacity, Some(p.light_table.tint));
+                draw(&s, &mut img, (x, y), non_identity(t).as_ref(), p.light_table.opacity, Some(p.light_table.tint));
             }
         }
     }
@@ -121,8 +121,10 @@ pub fn render_region(p: &Project, frame: u32, rect: (u32, u32, u32, u32), o: Ren
             // furthest first, so nearer steps sit on top
             let mut n = p.onion_drawings(li, frame);
             n.sort_by_key(|(_, off)| std::cmp::Reverse(off.unsigned_abs()));
+            // neighbours are bent as the layer is bent now, as they are placed by its transform now
             for (d, off) in n {
-                let Some(s) = p.drawing(d) else { continue };
+                let Some(bent) = p.bent_drawing(li, d, frame) else { continue };
+                let s: &Surface = &bent;
                 let tint = if !lo.tinted {
                     None
                 } else if off < 0 {

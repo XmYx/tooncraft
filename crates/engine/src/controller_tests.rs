@@ -97,3 +97,74 @@ fn a_controller_whose_rig_is_gone_is_refused_cleanly() {
     assert_eq!(e.undo_len(), depth);
     assert!(e.project.controllers[0].keys.is_empty(), "the refused value is not kept");
 }
+
+/// The rig with a controller from "Rest" (body x 0) at 0 to "Reach" (body x 40) at 1.
+fn driven() -> (Engine, PegId) {
+    let (mut e, body, arm) = rig();
+    key(&mut e, body, 0.0, 0.0);
+    key(&mut e, arm, 0.0, 0.0);
+    e.apply(Command::SavePose { peg: body, frame: 0, name: "Rest".into() }).unwrap();
+    key(&mut e, body, 40.0, 0.0);
+    e.apply(Command::SavePose { peg: body, frame: 0, name: "Reach".into() }).unwrap();
+    e.apply(Command::AddController { name: "C".into() }).unwrap();
+    e.apply(Command::SetControllerStop { index: 0, at: 0.0, pose: 0 }).unwrap();
+    e.apply(Command::SetControllerStop { index: 0, at: 1.0, pose: 1 }).unwrap();
+    (e, body)
+}
+
+#[test]
+fn changing_a_stop_keys_the_controllers_frames_again() {
+    let (mut e, body) = driven();
+    e.apply(Command::SetControllerValue { index: 0, frame: 4, value: 0.5 }).unwrap();
+    e.apply(Command::SetControllerValue { index: 0, frame: 8, value: 1.0 }).unwrap();
+    let x = |e: &Engine, f| e.project.peg(body).unwrap().at(f).x;
+    assert_eq!((x(&e, 4), x(&e, 8)), (20.0, 40.0));
+    // a new far stop: Rest again at 1 (body x 0); every keyed frame follows, in one step
+    let depth = e.undo_len();
+    e.apply(Command::SetControllerStop { index: 0, at: 1.0, pose: 0 }).unwrap();
+    assert_eq!(e.undo_len(), depth + 1);
+    assert_eq!((x(&e, 4), x(&e, 8)), (0.0, 0.0), "no stale keys from the old stop");
+    e.undo().unwrap();
+    assert_eq!((x(&e, 4), x(&e, 8)), (20.0, 40.0));
+    // removing the far stop: the near stop alone holds everywhere
+    e.apply(Command::RemoveControllerStop { index: 0, stop: 1 }).unwrap();
+    assert_eq!((x(&e, 4), x(&e, 8)), (0.0, 0.0));
+}
+
+#[test]
+fn taking_a_value_off_a_frame_takes_its_keys_too() {
+    let (mut e, body) = driven();
+    e.apply(Command::SetControllerValue { index: 0, frame: 6, value: 0.75 }).unwrap();
+    assert!(e.project.peg(body).unwrap().keys.iter().any(|k| k.frame == 6));
+    let depth = e.undo_len();
+    e.apply(Command::RemoveControllerKey { index: 0, frame: 6 }).unwrap();
+    assert_eq!((e.undo_len(), e.undo_label()), (depth + 1, Some("Remove controller key")));
+    assert!(e.project.controllers[0].keys.is_empty());
+    assert!(!e.project.peg(body).unwrap().keys.iter().any(|k| k.frame == 6), "the baked key went with it");
+    assert!(!e.project.layers[0].deformers[0].keys.iter().any(|k| k.frame == 6));
+    assert!(e.apply(Command::RemoveControllerKey { index: 0, frame: 6 }).is_err(), "nothing there now");
+    e.undo().unwrap();
+    assert_eq!(e.project.peg(body).unwrap().at(6).x, 30.0);
+}
+
+#[test]
+fn a_pose_names_its_deformers_by_id_so_removing_one_does_not_move_it_to_another() {
+    let (mut e, body, _) = rig();
+    // a second bone with the same point count as the first
+    e.apply(Command::AddDeformer { layer: 0, kind: DeformKind::Bone, points: vec![(0.0, 90.0), (50.0, 90.0), (100.0, 90.0)], name: None, reach: None })
+        .unwrap();
+    let ids: Vec<u64> = e.project.layers[0].deformers.iter().map(|d| d.id).collect();
+    assert_eq!(ids.len(), 2);
+    assert_ne!(ids[0], ids[1]);
+    e.apply(Command::SetDeformerKey { layer: 0, index: 0, frame: 0, points: vec![(0.0, 0.0), (50.0, 0.0), (50.0, 50.0)], ease: Ease::Linear }).unwrap();
+    e.apply(Command::SavePose { peg: body, frame: 0, name: "P".into() }).unwrap();
+    // the first bone goes; the second is now first in the list
+    e.apply(Command::RemoveDeformer { layer: 0, index: 0 }).unwrap();
+    e.apply(Command::ApplyPose { index: 0, frame: 5 }).unwrap();
+    let left = &e.project.layers[0].deformers[0];
+    assert_eq!(left.id, ids[1]);
+    assert_eq!(left.points_at(5)[2], (100.0, 90.0), "the removed bone's pose was not put on the other one");
+    // a new deformer never reuses a live id
+    e.apply(Command::AddDeformer { layer: 0, kind: DeformKind::Bone, points: vec![(0.0, 0.0), (1.0, 0.0)], name: None, reach: None }).unwrap();
+    assert_ne!(e.project.layers[0].deformers[1].id, ids[1]);
+}

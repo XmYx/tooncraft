@@ -84,3 +84,36 @@ fn a_controller_is_built_from_poses_and_its_slider_keys_the_blend() {
     press(&mut h, "Delete Controller");
     assert!(h.state().engine.project.controllers.is_empty());
 }
+
+#[test]
+fn dragging_the_slider_keys_once_when_the_drag_ends() {
+    let mut h = harness();
+    {
+        let s = h.state_mut();
+        s.run(Command::AddController { name: "Controller 1".into() });
+        s.run(Command::SetControllerStop { index: 0, at: 0.0, pose: 0 });
+        s.run(Command::SetControllerStop { index: 0, at: 1.0, pose: 1 });
+        s.frame = 3;
+    }
+    h.run();
+    h.run();
+    let slider = h.get(By::new().role(egui::Role::Slider).label("Controller 1")).rect();
+    let depth = h.state().engine.undo_len();
+    let (a, b) = (slider.left_center() + egui::vec2(4.0, 0.0), slider.center());
+    h.hover_at(a);
+    h.run();
+    h.drag_at(a);
+    h.run();
+    for k in 1..=5 {
+        h.hover_at(a + (b - a) * (k as f32 / 5.0));
+        h.run();
+        assert_eq!(h.state().engine.undo_len(), depth, "nothing is keyed while the drag goes on");
+    }
+    h.drop_at(b);
+    h.run();
+    assert_eq!(h.state().engine.undo_len(), depth + 1, "one key when the drag ends");
+    let v = h.state().engine.project.controllers[0].value_at(3);
+    assert!(v > 0.2 && v < 0.8, "about half way: {v}");
+    let x = h.state().engine.project.peg(PegId(1)).map(|p| p.at(3).x).unwrap_or(f32::NAN);
+    assert!((x - v * 100.0).abs() < 1e-2);
+}

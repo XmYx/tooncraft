@@ -571,6 +571,12 @@ pub enum Command {
         index: usize,
         stop: usize,
     },
+    /// Take controller `index`'s value off `frame`, with the keys it made there on every peg and
+    /// deformer its stops name (one undo step).
+    RemoveControllerKey {
+        index: usize,
+        frame: u32,
+    },
     /// Set controller `index` to `value` (0…1) at `frame`: keys every peg and deformer its stops
     /// name with the blend of the stops either side, as one undo step.
     SetControllerValue {
@@ -1392,6 +1398,40 @@ fn put_pose(e: &mut Engine, label: &str, pose: &tooncraft_doc::pose::Pose, frame
     Ok(())
 }
 
+/// Change controller `index`'s stops with `edit`, then key every frame the controller has a value
+/// on again with the new blend, so no key made from the old stops is left behind. One undo step;
+/// nothing changes on an error.
+fn edit_stops(
+    e: &mut Engine,
+    label: &str,
+    index: usize,
+    edit: impl FnOnce(&mut tooncraft_doc::controller::Controller) -> std::result::Result<(), DocError>,
+) -> Result<()> {
+    let before = vec![Part::Pegs(e.project.pegs.clone()), Part::Layers(e.project.layers.clone()), Part::Controllers(e.project.controllers.clone())];
+    let done = (|| -> Result<()> {
+        let c = e.project.controllers.get_mut(index).ok_or(DocError::NoSuchController(index))?;
+        edit(c)?;
+        let c = c.clone();
+        for (frame, value) in &c.keys {
+            if let Some(pose) = c.blend(*value) {
+                pose.apply(&mut e.project.pegs, *frame);
+                pose.apply_deformers(&mut e.project.layers, *frame);
+            }
+        }
+        Ok(())
+    })();
+    match done {
+        Ok(()) => {
+            e.push(Entry { label: label.into(), parts: before });
+            Ok(())
+        }
+        Err(err) => {
+            Entry { label: String::new(), parts: before }.swap(&mut e.project);
+            Err(err)
+        }
+    }
+}
+
 fn controllers(
     e: &mut Engine,
     label: &str,
@@ -1800,6 +1840,7 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             let mut d = tooncraft_doc::deform::Deformer::new(&label, kind, points).ok_or(DocError::DeformerPoints(kind.label(), n))?;
             d.reach = reach.unwrap_or(0.0);
             l.deformers.push(d.sanitized());
+            tooncraft_doc::deform::give_ids(&mut l.deformers);
             Ok(())
         }),
         Command::RemoveDeformer { layer, index } => edit_layers(e, "Remove deformer", |e| {
@@ -1879,19 +1920,39 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
         }),
         Command::SetControllerStop { index, at, pose } => {
             let p = e.project.poses.get(pose).cloned().ok_or(DocError::NoSuchPose(pose))?;
-            controllers(e, "Controller stop", |c| {
-                let k = c.get_mut(index).ok_or(DocError::NoSuchController(index))?;
-                if k.set_stop(at, p) { Ok(()) } else { Err(DocError::TooManyStops) }
-            })
+            edit_stops(e, "Controller stop", index, |k| if k.set_stop(at, p) { Ok(()) } else { Err(DocError::TooManyStops) })
         }
-        Command::RemoveControllerStop { index, stop } => controllers(e, "Remove controller stop", |c| {
-            let k = c.get_mut(index).ok_or(DocError::NoSuchController(index))?;
+        Command::RemoveControllerStop { index, stop } => edit_stops(e, "Remove controller stop", index, |k| {
             if stop >= k.stops.len() {
                 return Err(DocError::NoSuchStop(stop));
             }
             k.stops.remove(stop);
             Ok(())
         }),
+        Command::RemoveControllerKey { index, frame } => {
+            let before = vec![Part::Pegs(e.project.pegs.clone()), Part::Layers(e.project.layers.clone()), Part::Controllers(e.project.controllers.clone())];
+            let c = e.project.controllers.get_mut(index).ok_or(DocError::NoSuchController(index))?;
+            let n = c.keys.len();
+            c.keys.retain(|k| k.0 != frame);
+            if c.keys.len() == n {
+                return Err(DocError::NoKey(frame).into());
+            }
+            let driven = c.stops.clone();
+            for s in &driven {
+                for (id, _) in &s.pose.keys {
+                    if let Some(p) = e.project.peg_mut(*id) {
+                        p.keys.retain(|k| k.frame != frame);
+                    }
+                }
+                for d in &s.pose.deformers {
+                    if let Some(def) = e.project.layers.iter_mut().find(|l| l.id == d.layer).and_then(|l| l.deformers.iter_mut().find(|x| x.id == d.deformer)) {
+                        def.remove_key(frame);
+                    }
+                }
+            }
+            e.push(Entry { label: "Remove controller key".into(), parts: before });
+            Ok(())
+        }
         Command::SetControllerValue { index, frame, value } => {
             frame_ok(e, frame)?;
             let c = e.project.controllers.get(index).ok_or(DocError::NoSuchController(index))?;

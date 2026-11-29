@@ -80,6 +80,11 @@ pub struct DeformKey {
 /// One deformer on a layer.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Deformer {
+    /// Unique among the layer's deformers and kept for the deformer's life (poses name it by
+    /// this, so removing or reordering others never points them at the wrong one). 0 until the
+    /// layer gives it one ([`sanitize_stack`], `add_deformer`).
+    #[serde(default)]
+    pub id: u64,
     pub name: String,
     pub kind: DeformKind,
     /// The control points as laid on the drawing (drawing pixels).
@@ -114,7 +119,7 @@ impl Deformer {
         if !kind.fits(points.len()) {
             return None;
         }
-        Some(Deformer { name: name.to_owned(), kind, rest: points, keys: Vec::new(), reach: 0.0, enabled: true }.sanitized())
+        Some(Deformer { id: 0, name: name.to_owned(), kind, rest: points, keys: Vec::new(), reach: 0.0, enabled: true }.sanitized())
     }
 
     /// Hostile-input repair: points finite and bounded, keys sorted and unique with the rest's
@@ -256,7 +261,8 @@ impl PointMap {
                 } else if *reach <= 0.0 {
                     0.0
                 } else {
-                    falloff(outline_distance(rest, (x, y)) + reach * 0.5, *reach)
+                    // falloff is full to half its span and gone at its end: span 2R starting R in
+                    falloff(outline_distance(rest, (x, y)) + reach, reach * 2.0)
                 };
                 (to, w)
             }
@@ -473,6 +479,99 @@ fn outline_distance(poly: &[(f32, f32)], q: (f32, f32)) -> f32 {
         .fold(f32::MAX, f32::min)
 }
 
+/// A fingerprint of what the deformers of `stack` do at `frame` (kinds, reaches and posed and
+/// rest points), or `None` when none moves anything: two frames with the same fingerprint bend
+/// a drawing the same way.
+pub fn signature(stack: &[Deformer], frame: u32) -> Option<u64> {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let mut any = false;
+    for d in stack.iter().take(MAX_DEFORMERS).filter(|d| d.is_active(frame)) {
+        any = true;
+        d.kind.hash(&mut h);
+        d.reach.to_bits().hash(&mut h);
+        for p in d.rest.iter().chain(d.points_at(frame).iter()) {
+            (p.0.to_bits(), p.1.to_bits()).hash(&mut h);
+        }
+    }
+    any.then(|| h.finish())
+}
+
+/// A drawing's revision: changes whenever any of its tiles is painted, added or removed.
+pub fn revision(s: &tooncraft_raster::Surface) -> u64 {
+    s.tiles().map(|(i, t)| t.revision() ^ (i as u64).rotate_left(48)).fold(s.tile_count() as u64, |a, r| a.wrapping_mul(31).wrapping_add(r))
+}
+
+/// What a cached bend was made from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BendKey {
+    pub layer: u64,
+    pub drawing: u64,
+    pub revision: u64,
+    pub pose: u64,
+}
+
+/// Most bent drawings kept, and most bytes of tiles they may hold.
+const BEND_ENTRIES: usize = 24;
+const BEND_BYTES: u64 = 384 << 20;
+
+/// A small cache of bent drawings, newest last. Cloning a project gives the clone an empty cache
+/// (bends are cheap to remake and a clone may change). A poisoned lock just skips the cache.
+#[derive(Default)]
+pub struct BendCache {
+    entries: std::sync::Mutex<Vec<(BendKey, tooncraft_raster::Surface)>>,
+    failures: std::sync::atomic::AtomicU64,
+}
+
+impl Clone for BendCache {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+impl std::fmt::Debug for BendCache {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("BendCache")
+    }
+}
+
+impl BendCache {
+    pub fn get(&self, key: &BendKey) -> Option<tooncraft_raster::Surface> {
+        let mut e = self.entries.lock().ok()?;
+        let i = e.iter().position(|(k, _)| k == key)?;
+        let hit = e.remove(i);
+        let s = hit.1.clone();
+        e.push(hit);
+        Some(s)
+    }
+
+    pub fn put(&self, key: BendKey, s: tooncraft_raster::Surface) {
+        let Ok(mut e) = self.entries.lock() else { return };
+        e.retain(|(k, _)| !(k.layer == key.layer && k.drawing == key.drawing && k.pose == key.pose));
+        e.push((key, s));
+        while e.len() > BEND_ENTRIES || (e.len() > 1 && e.iter().map(|(_, s)| s.memory_bytes()).sum::<u64>() > BEND_BYTES) {
+            e.remove(0);
+        }
+    }
+
+    pub fn failed(&self) {
+        self.failures.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn failures(&self) -> u64 {
+        self.failures.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// How many bends are kept (tests).
+    pub fn len(&self) -> usize {
+        self.entries.lock().map(|e| e.len()).unwrap_or(0)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
 /// Every active deformer of `stack` at `frame`, applied in order, as one map; `None` when none
 /// moves anything.
 pub fn stack_map(stack: &[Deformer], frame: u32) -> Option<impl Fn(f32, f32) -> (f32, f32) + use<>> {
@@ -483,9 +582,25 @@ pub fn stack_map(stack: &[Deformer], frame: u32) -> Option<impl Fn(f32, f32) -> 
     Some(move |x: f32, y: f32| maps.iter().fold((x, y), |p, m| m.apply(p.0, p.1)))
 }
 
-/// Repair a layer's deformer stack (file loading).
+/// Repair a layer's deformer stack (file loading): bounded, each repaired, and every deformer
+/// with a unique id (the first holder of an id keeps it; others get new ones).
 pub fn sanitize_stack(stack: Vec<Deformer>) -> Vec<Deformer> {
-    stack.into_iter().take(MAX_DEFORMERS).map(Deformer::sanitized).collect()
+    let mut out: Vec<Deformer> = stack.into_iter().take(MAX_DEFORMERS).map(Deformer::sanitized).collect();
+    give_ids(&mut out);
+    out
+}
+
+/// Give every deformer of a stack without a unique id a new one, past the largest in use.
+pub fn give_ids(stack: &mut [Deformer]) {
+    let mut seen: Vec<u64> = Vec::new();
+    let mut next = stack.iter().map(|d| d.id).max().unwrap_or(0);
+    for d in stack.iter_mut() {
+        if d.id == 0 || seen.contains(&d.id) {
+            next = next.saturating_add(1);
+            d.id = next;
+        }
+        seen.push(d.id);
+    }
 }
 
 #[cfg(test)]
@@ -563,6 +678,7 @@ mod tests {
     #[test]
     fn hostile_deformers_are_repaired() {
         let d = Deformer {
+            id: 0,
             name: "\u{7}n".repeat(500),
             kind: DeformKind::Curve,
             rest: vec![(f32::NAN, f32::INFINITY); 6],
@@ -585,6 +701,10 @@ mod tests {
         assert!(stack_map(&[d], 0).is_none(), "a switched-off deformer moves nothing");
         let many = sanitize_stack(vec![Deformer::new("b", DeformKind::Bone, vec![(0.0, 0.0), (1.0, 0.0)]).unwrap(); MAX_DEFORMERS * 3]);
         assert_eq!(many.len(), MAX_DEFORMERS);
+        let mut ids: Vec<u64> = many.iter().map(|d| d.id).collect();
+        ids.dedup();
+        assert_eq!(ids.len(), MAX_DEFORMERS, "every deformer gets its own id");
+        assert!(ids.iter().all(|i| *i > 0));
         // a bone of no length is skipped, not divided by
         let mut z = Deformer::new("z", DeformKind::Bone, vec![(5.0, 5.0), (5.0, 5.0)]).unwrap();
         z.set_key(0, vec![(5.0, 5.0), (50.0, 5.0)], Ease::Linear);

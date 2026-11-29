@@ -396,6 +396,17 @@ fn controllers(app: &mut ToonApp, ui: &mut egui::Ui) {
             app.run(Command::RemoveController { index });
         }
     });
+    let frame = app.frame;
+    ui.horizontal(|ui| {
+        let keyed = c.keys.iter().any(|k| k.0 == frame);
+        if ui
+            .add_enabled(keyed, egui::Button::new(tl!("Remove Value Here")))
+            .on_hover_text(tl!("Take the controller's value off this frame, with the keys it made"))
+            .clicked()
+        {
+            app.run(Command::RemoveControllerKey { index, frame });
+        }
+    });
 }
 
 /// The current layer's peg and multiplane depth.

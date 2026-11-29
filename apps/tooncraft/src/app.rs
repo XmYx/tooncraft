@@ -340,6 +340,8 @@ pub struct ToonApp {
     pub peg_ui: crate::pegs::PegUi,
     /// The rig library folder and its templates (Pegs panel).
     pub rigs: crate::rig_library::RigLibrary,
+    /// Bend failures already reported (see `Project::bend_failures`).
+    pub bend_failures_seen: u64,
     pub transform_ui: crate::peg_transform::TransformUi,
     /// Record motion: armed, and the take in progress.
     pub recorder: crate::motion_record::Recorder,
@@ -506,6 +508,7 @@ impl ToonApp {
             camera_edit: 0,
             peg_ui: Default::default(),
             rigs: Default::default(),
+            bend_failures_seen: 0,
             transform_ui: Default::default(),
             recorder: Default::default(),
             curve_ui: Default::default(),
@@ -1415,6 +1418,12 @@ impl ToonApp {
         // WinTab's queued pen packets (Windows, WinTab mode); nothing elsewhere
         let focused = ctx.input(|i| i.focused);
         self.tablet.poll(focused);
+        // a deformer pose that cannot be bent shows its drawing straight: say so once per failure
+        let bends = self.engine.project.bend_failures();
+        if bends > self.bend_failures_seen {
+            self.bend_failures_seen = bends;
+            self.set_status(tl!("A deformer could not bend this drawing (its points are too far out): it is shown straight"));
+        }
         // long shots: drawings far from the playhead go to the page file
         if !self.engine.is_stroking()
             && let Err(e) = self.engine.page(self.frame)

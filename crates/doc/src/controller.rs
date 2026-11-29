@@ -2,10 +2,16 @@
 //!
 //! A controller holds stops: a value and a pose (pegs and deformer points, from the pose library).
 //! Setting the controller's value at a frame blends the two stops either side of it and keys
-//! every peg and deformer they name at that frame, as one undo step; between the controller's keys
-//! the pegs ease from key to key, which for a linear blend is the same motion as easing the value.
-//! Keying through ordinary peg and deformer keys keeps the result editable in the Curves panel and
-//! needs nothing special at render time.
+//! every peg and deformer they name at that frame, as one undo step (the controller *bakes*
+//! ordinary keys, so the result is editable in the Curves panel and needs nothing at render
+//! time). Changing or removing a stop keys every frame the controller has a value on again, and
+//! taking a value off a frame takes the keys it made there too, so no stale keys are left.
+//!
+//! Between two of the controller's keys each peg and deformer eases from one baked key to the next
+//! with its own ease; it does not pass through the stops between them. With two stops and linear
+//! eases that is the same motion as easing the value; with more stops, set the value on the
+//! frames where the motion should pass through a middle stop. A peg or deformer that only one
+//! stop names keeps that stop's value across the whole slider.
 //!
 //! Bounded: [`MAX_CONTROLLERS`] per shot, [`MAX_STOPS`] stops, names cut, values clamped.
 
@@ -134,7 +140,7 @@ mod tests {
         Pose {
             name: "p".into(),
             keys: vec![(PegId(1), PegKey { x, angle: x / 10.0, ..PegKey::rest(0) })],
-            deformers: vec![crate::pose::DeformPose { layer: crate::LayerId(1), index: 0, points: vec![(pts, 0.0), (pts + 10.0, 0.0)] }],
+            deformers: vec![crate::pose::DeformPose { layer: crate::LayerId(1), deformer: 1, points: vec![(pts, 0.0), (pts + 10.0, 0.0)] }],
         }
     }
 
