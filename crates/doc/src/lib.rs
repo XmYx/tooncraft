@@ -28,7 +28,7 @@ pub mod sound;
 pub mod symmetry;
 pub mod timing;
 
-pub use camera::{Camera, CameraCut, CameraKey, Shake, ShotCamera, TurnKey, View3d};
+pub use camera::{Camera, CameraCut, CameraKey, Defocus, FocusKey, Shake, ShotCamera, TurnKey, View3d};
 pub use exposure::{Cell, ExposureError, reverse_cells};
 pub use markers::{MAX_MARKER_TEXT, MAX_MARKERS, MAX_NAME, parse_timecode, timecode};
 pub use onion::{

@@ -29,11 +29,14 @@ pub struct RenderOptions {
     /// A map applied to the whole canvas before compositing (canvas pixels → output pixels);
     /// the fill uses it to see the picture in a pegged layer's own space.
     pub space: Option<Affine>,
+    /// Depth of field: blur each layer by its distance from the focus (the camera's render sets
+    /// it; `None` keeps every layer sharp).
+    pub defocus: Option<crate::camera::Defocus>,
 }
 
 impl Default for RenderOptions {
     fn default() -> Self {
-        Self { paper: true, onion_layer: None, light_table: false, only_layer: None, references_with: None, space: None, effects: true }
+        Self { paper: true, onion_layer: None, light_table: false, only_layer: None, references_with: None, space: None, effects: true, defocus: None }
     }
 }
 
@@ -251,6 +254,8 @@ fn draw_layer(
     let drawing = layer.drawing_at(frame).and_then(|d| p.drawing(d));
     let Some(t) = map(li, frame) else { return };
     let fx = o.effects && tooncraft_fx::is_active(&layer.effects);
+    // depth of field: a gaussian of about half the circle of confusion
+    let soft = o.defocus.map(|d| d.radius(layer.depth) / 2.0).filter(|s| *s >= 0.3).unwrap_or(0.0);
     let mask = layer.mask.filter(|m| m.enabled).and_then(|m| p.drawing(m.drawing).map(|s| (m, s)));
     let time = if fx { tooncraft_fx::time_effects(&layer.effects, frame) } else { Vec::new() };
     // a lens flare lights the picture even where its layer has no drawing; time effects draw
@@ -258,7 +263,7 @@ fn draw_layer(
     if drawing.is_none() && time.is_empty() && !(fx && tooncraft_fx::generates(&layer.effects)) {
         return;
     }
-    if fx || mask.is_some() {
+    if fx || mask.is_some() || soft > 0.0 {
         // the whole canvas here (see the top of `render_region`); the effects run on the drawn
         // part plus the stack's reach, which gives the same pixels for far less work
         let (w, h) = (dst.width, dst.height);
@@ -272,6 +277,7 @@ fn draw_layer(
             time_picture(p, li, frame, origin, (w, h), &time, map)
         };
         let reach = if fx { tooncraft_fx::stack_reach(&layer.effects, frame) } else { Some(0) };
+        let reach = reach.map(|r| r.saturating_add((soft * 3.0).ceil() as u32));
         let (cx, cy, cx1, cy1) = match (reach, top.opaque_bounds()) {
             (Some(r), Some((x0, y0, x1, y1))) => (x0.saturating_sub(r), y0.saturating_sub(r), x1.saturating_add(r).min(w), y1.saturating_add(r).min(h)),
             (Some(_), None) => return,
@@ -283,6 +289,9 @@ fn draw_layer(
             let sources = source_images(p, li, frame, origin, (w, h), (cx, cy, cx1 - cx, cy1 - cy), map);
             let inputs = tooncraft_fx::Inputs { below: below.as_ref(), layers: &sources };
             tooncraft_fx::apply_stack_with(&mut part, (origin.0 + cx, origin.1 + cy), &layer.effects, frame, inputs);
+        }
+        if soft > 0.0 {
+            tooncraft_fx::apply(&mut part, &tooncraft_fx::EffectKind::Blur { radius: soft }, frame, None);
         }
         if let Some((m, ms)) = mask {
             let mut shape = RgbaImage::transparent(w, h);
@@ -557,6 +566,7 @@ pub fn render_camera(p: &Project, frame: u32, o: RenderOptions) -> RgbaImage {
     }
     let (w, h) = (p.width(), p.height());
     let mut out = background(p, (0, 0), w, h, o.paper);
+    let o = RenderOptions { defocus: camera.defocus(frame, w, h), ..o };
     if uses_graph(p, o) {
         // the compositing graph builds the frame from each layer filmed on its own
         let layer = |id: u64| p.layer_index(crate::LayerId(id)).map(|li| render_camera(p, frame, layer_alone(o, li)));
@@ -759,6 +769,27 @@ mod tests {
         // hostile sizes give an empty picture, not a huge one
         assert_eq!(render_space(&p, 0, &rest, (0, 10)).width, 0);
         assert!(render_space(&p, 0, &rest, (100_000, 100_000)).data.len() <= 4);
+    }
+
+    #[test]
+    fn depth_of_field_softens_layers_away_from_the_focus() {
+        let (mut p, _) = dot_project();
+        // a second layer with the same dot, farther back
+        let far = p.add_layer("Far", 1).unwrap();
+        assert_eq!(far, 1);
+        p.layers[1].cells = p.layers[0].cells.clone();
+        p.layers[1].depth = 2.0;
+        // partly transparent pixels in the picture: soft edges
+        let soft = |img: &RgbaImage| img.data.chunks(4).filter(|px| px[3] > 10 && px[3] < 245).count();
+        let alone = |p: &Project, li: usize| render_camera(p, 0, RenderOptions { paper: false, only_layer: Some(li), ..Default::default() });
+        p.camera.enabled = true;
+        p.camera.set_focus(crate::FocusKey { frame: 0, depth: 0.0, blur: 4.0 });
+        assert_eq!(soft(&alone(&p, 0)), 0, "in focus: hard edges");
+        assert!(soft(&alone(&p, 1)) > 10, "the far dot is soft");
+        // focusing on the far layer swaps them
+        p.camera.set_focus(crate::FocusKey { frame: 0, depth: 2.0, blur: 4.0 });
+        assert!(soft(&alone(&p, 0)) > 10);
+        assert_eq!(soft(&alone(&p, 1)), 0);
     }
 
     #[test]

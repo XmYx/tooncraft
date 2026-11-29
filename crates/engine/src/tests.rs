@@ -560,6 +560,31 @@ fn camera_turns_film_layers_as_cards_and_undo() {
 }
 
 #[test]
+fn camera_focus_keys_blur_exports_and_undo() {
+    let mut e = engine();
+    e.apply(Command::Stroke { layer: 0, frame: 0, brush: Brush { size: 30.0, ..ink() }, samples: circle(160.0, 120.0, 20.0) }).unwrap();
+    e.apply(Command::SetLayerDepth { layer: 0, depth: 3.0 }).unwrap();
+    // the camera on with a key at rest: the same picture as the flat frame, sharp
+    e.apply(Command::SetCameraFocus { frame: 0, depth: 3.0, blur: 16.0, camera: 0 }).unwrap();
+    assert!(e.project.camera.enabled);
+    let sharp = tooncraft_doc::render_camera(&e.project, 0, RenderOptions::default());
+    e.apply(Command::SetCameraFocus { frame: 0, depth: 0.0, blur: 16.0, camera: 0 }).unwrap();
+    let soft = tooncraft_doc::render_camera(&e.project, 0, RenderOptions::default());
+    let grey = |img: &tooncraft_raster::RgbaImage| img.data.chunks(4).filter(|p| p[0] > 40 && p[0] < 200).count();
+    assert!(grey(&soft) > grey(&sharp) + 50, "{} {}", grey(&sharp), grey(&soft));
+    let c: Command = serde_json::from_str(r#"{"cmd":"set_camera_focus","frame":0,"depth":1}"#).unwrap();
+    assert_eq!(c, Command::SetCameraFocus { frame: 0, depth: 1.0, blur: 0.0, camera: 0 });
+    e.apply(Command::SetCameraFocus { frame: 0, depth: f32::NAN, blur: f32::INFINITY, camera: 0 }).unwrap();
+    assert_eq!(e.project.camera.focus[0].blur, 0.0, "a non-finite blur is no blur");
+    e.apply(Command::RemoveCameraFocus { frame: 0, camera: 0 }).unwrap();
+    assert!(e.project.camera.focus.is_empty());
+    for _ in 0..4 {
+        e.undo().unwrap();
+    }
+    assert!(e.project.camera.focus.is_empty() && !e.project.camera.enabled);
+}
+
+#[test]
 fn shapes_and_fill_all_frames() {
     let mut e = engine();
     for f in [0u32, 2, 4] {

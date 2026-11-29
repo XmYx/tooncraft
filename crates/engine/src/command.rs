@@ -418,6 +418,24 @@ pub enum Command {
         #[serde(default)]
         camera: usize,
     },
+    /// Set (or replace) the camera's depth of field at `frame`: layers at `depth` are sharp and
+    /// the rest blur with their distance from it, up to `blur` pixels for the far distance (0:
+    /// sharp). The camera is switched on.
+    SetCameraFocus {
+        frame: u32,
+        #[serde(default)]
+        depth: f32,
+        #[serde(default)]
+        blur: f32,
+        #[serde(default)]
+        camera: usize,
+    },
+    /// Remove the camera's focus key at `frame`.
+    RemoveCameraFocus {
+        frame: u32,
+        #[serde(default)]
+        camera: usize,
+    },
     /// Remove the camera's turn key at `frame`.
     RemoveCameraTurn {
         frame: u32,
@@ -1611,6 +1629,18 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
                 c.enabled = true;
                 Ok(true)
             })
+        }
+        Command::SetCameraFocus { frame, depth, blur, camera } => {
+            frame_ok(e, frame)?;
+            cameras(e, "Camera focus", |p| {
+                let c = p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?;
+                c.set_focus(tooncraft_doc::FocusKey { frame, depth, blur }.sanitized());
+                c.enabled = true;
+                Ok(true)
+            })
+        }
+        Command::RemoveCameraFocus { frame, camera } => {
+            cameras(e, "Remove camera focus", |p| Ok(p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?.remove_focus(frame)))
         }
         Command::RemoveCameraTurn { frame, camera } => {
             cameras(e, "Remove camera turn", |p| Ok(p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?.remove_turn(frame)))

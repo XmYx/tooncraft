@@ -121,3 +121,33 @@ fn the_space_look_orbits_shows_the_scene_and_films_from_here() {
     crate::views::film_from_here(h.state_mut());
     assert_eq!(h.state().engine.undo_len(), undo);
 }
+
+#[test]
+fn the_camera_panel_focuses_on_the_current_layer() {
+    let mut h = harness(vec2(1500.0, 1400.0));
+    let layer = h.state().layer;
+    h.state_mut().run(tooncraft_engine::Command::SetLayerDepth { layer, depth: 1.5 });
+    h.state_mut().workspace.raise(Pane::Camera);
+    h.run();
+    h.run();
+    let undo = h.state().engine.undo_len();
+    h.get(By::new().role(egui::Role::Button).label("Focus on Current Layer")).focus();
+    h.run();
+    press(&mut h, Key::Enter);
+    assert_eq!(h.state().engine.undo_len(), undo + 1);
+    let f = h.state().engine.project.camera.focus_at(0).unwrap();
+    assert_eq!(f.depth, 1.5);
+    assert!(f.blur > 0.0, "a starting blur so the focus shows");
+    // the blur is typed from the keyboard
+    h.get_by_label("Blur").focus();
+    h.run();
+    for _ in 0..10 {
+        press(&mut h, Key::ArrowUp);
+    }
+    press(&mut h, Key::Enter);
+    assert!(h.state().engine.project.camera.focus_at(0).unwrap().blur > f.blur);
+    h.get(By::new().role(egui::Role::Button).label("Remove Focus Key")).focus();
+    h.run();
+    press(&mut h, Key::Enter);
+    assert!(h.state().engine.project.camera.focus.is_empty());
+}

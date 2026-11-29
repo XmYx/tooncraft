@@ -29,7 +29,7 @@ Options:
   --shift-trace              as --light-table, with the pin shifted and turned (shift and trace)
   --rulers                   start with a straight ruler and two-point perspective rulers on
   --vector-lines             show View ▸ Vector Lines (the centre lines of vector drawings)
-  --camera-3d                spread the layers in depth and turn the camera in 3D
+  --camera-3d                spread the layers in depth, turn the camera in 3D, focus near
   --thumbnails               start with drawing thumbnails in the timeline
   --light                    light theme
   --fx <IDS>                 add effects to the current layer (comma-separated ids such as lens_flare,
