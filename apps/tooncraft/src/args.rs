@@ -18,6 +18,8 @@ Options:
   --vertical                 show the exposure sheet down the page
   --tool <NAME>              start with a tool (pencil, ink, fill, gradient, select, shape …)
   --bench-playback <SECONDS> play the shot for SECONDS, print frame timing and quit
+  --bench-latency <SECONDS>  draw a stroke for SECONDS, one sample a frame, print the time from each
+                             sample to the GPU finishing the frame that shows it, and quit
   --select <A..B>            start with frames A to B (1-based) of the top layer selected
   --loop <A..B>              start with the loop range on frames A to B (1-based)
   --poses                    a peg rig with two saved poses, the Pegs panel raised (the pose library)
@@ -48,6 +50,8 @@ pub struct Cli {
     /// The second view's look at start (`--second-view side`), with the panel in front.
     pub second_view: Option<String>,
     pub bench_playback: Option<f64>,
+    /// `--bench-latency`: seconds, when it began, samples fed.
+    pub bench_latency: Option<(f64, Option<std::time::Instant>, u64)>,
     pub light: bool,
     pub light_table: bool,
     pub ik: bool,
@@ -193,6 +197,11 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Launch, String> {
                 let s: f64 = v.parse().map_err(|_| format!("--bench-playback: not a number: {v}"))?;
                 cli.bench_playback = Some(s.clamp(1.0, 600.0));
             }
+            "--bench-latency" => {
+                let v = it.next().ok_or("--bench-latency needs seconds")?;
+                let s: f64 = v.parse().map_err(|_| format!("--bench-latency: not a number: {v}"))?;
+                cli.bench_latency = Some((s.clamp(1.0, 600.0), None, 0));
+            }
             s if s.starts_with('-') => return Err(format!("unknown option {s}")),
             _ => {
                 if cli.file.is_some() {
@@ -221,6 +230,8 @@ mod tests {
             Ok(Launch::Run(Box::new(Cli { open: Some("preferences".into()), layout: Some("sheet".into()), vertical: true, ..Default::default() })))
         );
         assert!(s(&["--open", "nope"]).is_err());
+        assert_eq!(s(&["--bench-latency", "4"]), Ok(Launch::Run(Box::new(Cli { bench_latency: Some((4.0, None, 0)), ..Default::default() }))));
+        assert!(s(&["--bench-latency", "x"]).is_err());
         assert_eq!(s(&["--loop", "3..9"]), Ok(Launch::Run(Box::new(Cli { loop_range: Some((2, 8)), ..Default::default() }))));
         assert!(s(&["--loop", "x"]).is_err());
         assert!(s(&["--layout", "nope"]).is_err());

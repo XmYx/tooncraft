@@ -52,8 +52,24 @@ brushes are still stamped on one thread.
 
 In the app, the status bar shows the time from the first pen sample of a UI frame to the changed
 tiles being queued for upload ("stroke … ms"). Only tiles a stroke touched are re-uploaded
-(16 KB each). The input-to-photon latency is then one display refresh plus the compositor, which
-we have not measured with a camera yet (see [gaps.md](gaps.md)).
+(16 KB each).
+
+## Stroke latency (input to screen)
+
+While drawing, the status bar also shows "on screen in … ms": from the input reaching the app (the
+tablet reader's own time for a pen reading, otherwise the moment the frame began handling its
+input) to the GPU finishing the frame that shows it, timed by a GPU "work done" callback that a
+small thread waits for. `tooncraft --demo --bench-latency 6` draws a stroke by itself, one sample a
+frame in a real window, and prints the same measure.
+
+| Run (2026-11-29, 60 Hz display, Wayland, vsync, load average about 45 on 24 threads) | Mean | Median | 99th percentile |
+|---|---|---|---|
+| `--bench-latency 6`, 356 samples | 16.96 ms | 16.75 ms | 26.60 ms |
+
+About one refresh: with vsync the frame's GPU work waits for a free swapchain image, so the input of
+a frame shows when the next refresh is ready. After that come the display's scan-out (up to one
+more refresh) and the compositor; the light leaving the screen can only be timed with a camera,
+which this measure does not replace.
 
 ## Playback (app, GPU compositing)
 

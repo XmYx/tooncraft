@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use tooncraft_brush::{Brush, BrushKind};
+use tooncraft_brush::{Brush, BrushKind, Sample};
 use tooncraft_doc::Project;
 use tooncraft_engine::playback::Playback;
 use tooncraft_engine::{Command, Engine, FillReference};
@@ -252,6 +252,9 @@ pub struct ToonApp {
     pub stats: Stats,
     pub keyboard_pen: Option<KeyboardPen>,
     pub stroke_start: Option<Instant>,
+    /// The touch drawing the current stroke when the pen arrives as touches (Windows Ink): the
+    /// stroke follows that touch's own events, not the pointer (which may be following a palm).
+    pub ink_touch: Option<u64>,
     pub light_theme: bool,
     pub renaming: Option<(usize, String)>,
     /// What the open right-click menu acts on, and a rename typed from a menu.
@@ -301,6 +304,13 @@ pub struct ToonApp {
     shot_done: Arc<AtomicBool>,
     bench: Option<(f64, f64)>,
     bench_done: bool,
+    /// End-to-end stroke latency (input to the GPU finishing the frame that shows it).
+    pub latency: crate::latency::Latency,
+    /// Waits on the GPU device so the latency callbacks run when its work is done.
+    /// `Some(None)` once starting it failed (not tried again).
+    latency_poller: Option<Option<crate::latency::Poller>>,
+    /// `--bench-latency`: its length in seconds, when it began and the samples fed so far.
+    bench_latency: Option<(f64, Option<Instant>, u64)>,
     pub canvas_focus_request: bool,
     /// Timeline scroll offset (frames, layers).
     pub timeline_scroll: egui::Vec2,
@@ -452,13 +462,16 @@ impl ToonApp {
             stats: Stats::default(),
             keyboard_pen: None,
             stroke_start: None,
+            ink_touch: None,
             light_theme: cli.light,
             renaming: None,
             menus: Default::default(),
             new_shot: None,
             scene_form: None,
             preferences: crate::preferences::State::new(!cfg!(test) && cli.screenshot.is_none()),
-            recent_files: crate::start_screen::Recent::new(!cfg!(test) && cli.screenshot.is_none() && cli.bench_playback.is_none()),
+            recent_files: crate::start_screen::Recent::new(
+                !cfg!(test) && cli.screenshot.is_none() && cli.bench_playback.is_none() && cli.bench_latency.is_none(),
+            ),
             start: Default::default(),
             export_dialog: None,
             print: (tooncraft_interop::sheet_pdf::Paper::A4, 4),
@@ -477,7 +490,7 @@ impl ToonApp {
             replace_focus: false,
             close_confirmed: false,
             recovery: None,
-            autosave_dir: if cli.screenshot.is_some() || cli.bench_playback.is_some() { None } else { autosave_dir() },
+            autosave_dir: if cli.screenshot.is_some() || cli.bench_playback.is_some() || cli.bench_latency.is_some() { None } else { autosave_dir() },
             autosave_busy: Arc::new(AtomicBool::new(false)),
             autosave_at: Instant::now(),
             autosaved_changes: 0,
@@ -486,6 +499,9 @@ impl ToonApp {
             shot_done: Arc::new(AtomicBool::new(false)),
             bench: cli.bench_playback.map(|s| (s, 0.0)),
             bench_done: false,
+            latency: Default::default(),
+            latency_poller: None,
+            bench_latency: cli.bench_latency,
             canvas_focus_request: false,
             timeline_scroll: egui::Vec2::ZERO,
             tl: Default::default(),
@@ -1478,6 +1494,55 @@ impl ToonApp {
         }
     }
 
+    /// `--bench-latency`: one stroke sample a frame along a circle on the current layer, timed
+    /// like pen input, then the figures and quit.
+    fn bench_latency_step(&mut self, ctx: &egui::Context) {
+        let Some((secs, started, fed)) = self.bench_latency else { return };
+        ctx.request_repaint();
+        let now = Instant::now();
+        let started = match started {
+            Some(t) => t,
+            None => {
+                self.latency.clear();
+                now
+            }
+        };
+        if now.duration_since(started).as_secs_f64() > secs {
+            if self.engine.is_stroking() {
+                let _ = self.engine.end_stroke();
+            }
+            let s = self.latency.summary().unwrap_or_default();
+            println!(
+                "latency: {} stroke samples in {secs:.1} s, each from reaching the app to the GPU finishing the frame that shows it: mean {:.2} ms, median {:.2} ms, 99th percentile {:.2} ms",
+                s.count, s.mean, s.median, s.p99
+            );
+            self.bench_latency = None;
+            // the bench's strokes are not the user's work: quit without asking to save
+            self.close_confirmed = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
+        let (w, h) = (self.engine.project.width() as f32, self.engine.project.height() as f32);
+        let t = fed as f32 * 0.05;
+        let sample = Sample {
+            x: w * 0.5 + (t.cos() * 0.3 * w),
+            y: h * 0.5 + (t.sin() * 0.3 * h),
+            pressure: 0.6 + 0.3 * (t * 3.0).sin(),
+            time: fed as f64 / 60.0,
+            ..Sample::default()
+        };
+        // a new stroke every two seconds, so each stays an ordinary size
+        if fed % 120 == 0 && self.engine.is_stroking() {
+            let _ = self.engine.end_stroke();
+        }
+        if !self.engine.is_stroking() && self.engine.begin_stroke(self.layer, self.frame, self.brush()).is_err() {
+            return;
+        }
+        self.latency.input(now);
+        let _ = self.engine.stroke_to(sample);
+        self.bench_latency = Some((secs, Some(started), fed + 1));
+    }
+
     pub fn draw(&mut self, ui: &mut egui::Ui) {
         let t0 = Instant::now();
         let ctx = ui.ctx().clone();
@@ -2183,7 +2248,25 @@ impl eframe::App for ToonApp {
         self.tick(ctx);
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        // the frame before this one has been submitted: time its stroke input to the GPU's done
+        let gpu = frame.wgpu_render_state().map(|r| (r.queue.clone(), r.device.clone()));
+        let register = gpu.as_ref().map(|(q, _)| {
+            let q = q.clone();
+            move |f: crate::latency::Done| q.on_submitted_work_done(f)
+        });
+        let registered = self.latency.frame(register.as_ref().map(|r| r as &dyn Fn(crate::latency::Done)));
+        if registered && let Some((_, device)) = gpu {
+            let poller = self.latency_poller.get_or_insert_with(|| {
+                crate::latency::Poller::start(move || {
+                    let _ = device.poll(eframe::wgpu::PollType::Wait { submission_index: None, timeout: Some(std::time::Duration::from_secs(1)) });
+                })
+            });
+            if let Some(p) = poller {
+                p.wake();
+            }
+        }
+        self.bench_latency_step(ui.ctx());
         self.draw(ui);
     }
 
