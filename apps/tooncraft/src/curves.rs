@@ -6,7 +6,13 @@
 //! - Left / Right choose the previous or next key (Shift adds it to the chosen keys);
 //! - Alt+Left / Alt+Right move the chosen keys a frame (Shift: ten);
 //! - Up / Down change the value (Shift: ten steps);
-//! - Ctrl+A chooses every key, Delete removes the chosen keys, Enter goes to the key's frame.
+//! - Ctrl+A chooses every key, Delete removes the chosen keys, Enter goes to the key's frame;
+//! - F fits the view to the chosen keys (or to every key), `+` / `-` zoom in and out.
+//!
+//! The view zooms with the scroll wheel around the pointer (Shift: frames only, Ctrl: values
+//! only) and pans with the middle button or Alt and a drag; a drag on empty graph chooses the keys
+//! in its box. A peg key's tangents (the ease handles of the segments either side of it) are drawn
+//! on the curve and dragged there.
 
 use std::collections::BTreeSet;
 
@@ -37,6 +43,29 @@ struct Drag {
     view: View,
 }
 
+/// A tangent drag on the graph: the segment that starts at key `from`, which of its two handles,
+/// and the handles while dragging. Applied on release as the segment's ease.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct TangentDrag {
+    from: u32,
+    handle: usize,
+    value: (f32, f32, f32, f32),
+}
+
+/// One tangent handle drawn on the graph: the segment starting at key `from`, which handle, and
+/// where it sits in (frame, value).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Tangent {
+    from: u32,
+    handle: usize,
+    anchor: (f32, f32),
+    at: (f32, f32),
+}
+
+/// The smallest and largest zoom: frames and values shown across the graph.
+const MIN_FRAMES: f32 = 2.0;
+const MAX_FRAMES_SHOWN: f32 = tooncraft_doc::MAX_FRAMES as f32 * 1.2;
+
 /// A handle drag in the ease box, kept until release.
 #[derive(Clone, Copy, Debug)]
 struct HandleDrag {
@@ -66,6 +95,36 @@ impl View {
 
     fn px_per_value(self, r: Rect) -> f32 {
         r.height() / (self.v1 - self.v0).max(1e-6)
+    }
+
+    /// The (frame, value) under a screen point.
+    fn from_screen(self, r: Rect, p: Pos2) -> (f32, f32) {
+        let f = self.f0 + (p.x - r.left()) / self.px_per_frame(r).max(1e-6);
+        let v = self.v0 + (r.bottom() - p.y) / self.px_per_value(r).max(1e-9);
+        (f, v)
+    }
+
+    /// Zoomed by `kf` in frames and `kv` in values (below 1: in) around (frame, value) `at`, kept
+    /// within sane spans; a non-finite input leaves the view as it is.
+    fn zoomed(self, at: (f32, f32), kf: f32, kv: f32) -> View {
+        let ok = |k: f32| if k.is_finite() && k > 0.0 { k } else { 1.0 };
+        let (kf, kv) = (ok(kf), ok(kv));
+        let (f, v) = if at.0.is_finite() && at.1.is_finite() { at } else { ((self.f0 + self.f1) * 0.5, (self.v0 + self.v1) * 0.5) };
+        let fs = ((self.f1 - self.f0) * kf).clamp(MIN_FRAMES, MAX_FRAMES_SHOWN) / (self.f1 - self.f0).max(1e-3);
+        let span_v = (self.v1 - self.v0).max(1e-6);
+        let vs = (span_v * kv).clamp(1e-3, 1e7) / span_v;
+        let out = View { f0: f - (f - self.f0) * fs, f1: f + (self.f1 - f) * fs, v0: v - (v - self.v0) * vs, v1: v + (self.v1 - v) * vs };
+        if [out.f0, out.f1, out.v0, out.v1].iter().all(|x| x.is_finite()) { out } else { self }
+    }
+
+    /// Moved by (frames, value).
+    fn panned(self, df: f32, dv: f32) -> View {
+        if !(df.is_finite() && dv.is_finite()) {
+            return self;
+        }
+        let df = df.clamp(-MAX_FRAMES_SHOWN, MAX_FRAMES_SHOWN);
+        let out = View { f0: self.f0 + df, f1: self.f1 + df, v0: self.v0 + dv, v1: self.v1 + dv };
+        if [out.f0, out.f1, out.v0, out.v1].iter().all(|x| x.is_finite() && x.abs() < 1e9) { out } else { self }
     }
 }
 
@@ -122,6 +181,13 @@ pub struct CurveUi {
     target: Option<Target>,
     drag: Option<Drag>,
     handle_drag: Option<HandleDrag>,
+    /// The view the user zoomed or panned to, for the value it was set on (`None`: fit to the
+    /// keys, following the frame).
+    zoom: Option<(Plot, View)>,
+    /// A box being dragged on empty graph to choose keys: its two corners.
+    boxing: Option<(Pos2, Pos2)>,
+    /// A tangent handle being dragged on the graph.
+    tangent: Option<TangentDrag>,
     /// Handle values while their number fields are being dragged.
     typed: Option<(f32, f32, f32, f32)>,
     /// Where the graph was drawn last frame, and what it showed.
@@ -141,6 +207,9 @@ impl Default for CurveUi {
             target: None,
             drag: None,
             handle_drag: None,
+            zoom: None,
+            boxing: None,
+            tangent: None,
             typed: None,
             layout: None,
             cache: Cache::default(),
@@ -152,7 +221,17 @@ impl Default for CurveUi {
 impl CurveUi {
     /// Whether a drag is waiting for release (tests check that cancelling leaves none).
     pub fn dragging(&self) -> bool {
-        self.drag.is_some() || self.handle_drag.is_some() || self.typed.is_some()
+        self.drag.is_some() || self.handle_drag.is_some() || self.typed.is_some() || self.boxing.is_some() || self.tangent.is_some()
+    }
+
+    /// Whether the user has zoomed or panned away from the fitted view.
+    pub fn zoomed(&self) -> bool {
+        self.zoom.is_some()
+    }
+
+    /// The frames and values shown last frame: (first frame, last frame, low value, high value).
+    pub fn shown(&self) -> Option<(f32, f32, f32, f32)> {
+        self.layout.map(|(_, v)| (v.f0, v.f1, v.v0, v.v1))
     }
 
     /// Where a key at `frame` with `value` was drawn last frame.
@@ -330,6 +409,61 @@ fn nearest(keys: &[(u32, f32)], view: &View, r: Rect, p: Pos2) -> Option<u32> {
     keys.iter().map(|(f, v)| (*f, view.to_screen(r, *f as f32, *v).distance(p))).filter(|(_, d)| *d <= PICK).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(f, _)| f)
 }
 
+/// The handles an ease is drawn and dragged with on the graph: an even ease has its handles a
+/// third of the way along (the same straight timing) rather than on its keys, so they can be
+/// picked up.
+fn graph_handles(e: Ease) -> Option<(f32, f32, f32, f32)> {
+    match e {
+        Ease::Linear => Some((1.0 / 3.0, 1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0)),
+        e => e.handles(),
+    }
+}
+
+/// The tangent handles of the key at `current` on a peg: the second handle of the segment
+/// coming in from the key before, and the first of the segment going out to the key after. A
+/// held segment has none.
+fn tangents(keys: &[(u32, f32)], eases: &[Ease], current: u32, drag: Option<TangentDrag>) -> Vec<Tangent> {
+    let Some(i) = keys.iter().position(|k| k.0 == current) else { return Vec::new() };
+    let mut out = Vec::new();
+    let mut segment = |a: usize, handle: usize| {
+        let (Some(&(fa, va)), Some(&(fb, vb)), Some(ease)) = (keys.get(a), keys.get(a + 1), eases.get(a)) else { return };
+        let h = match drag {
+            Some(d) if d.from == fa => Some(d.value),
+            _ => graph_handles(*ease),
+        };
+        let Some(h) = h else { return };
+        let (fa, fb) = (fa as f32, fb as f32);
+        let (x, y) = if handle == 0 { (h.0, h.1) } else { (h.2, h.3) };
+        let anchor = if handle == 0 { (fa, va) } else { (fb, vb) };
+        out.push(Tangent { from: fa as u32, handle, anchor, at: (fa + x * (fb - fa), va + y * (vb - va)) });
+    };
+    if i > 0 {
+        segment(i - 1, 1);
+    }
+    segment(i, 0);
+    out
+}
+
+/// The segment's handles after its `handle` is dragged to (frame, value) `to`: time stays in the
+/// segment; on a flat segment (both keys the same value) the value part cannot be read from the
+/// graph and is kept.
+fn drag_tangent(keys: &[(u32, f32)], from: u32, handle: usize, start: (f32, f32, f32, f32), to: (f32, f32)) -> (f32, f32, f32, f32) {
+    let Some(i) = keys.iter().position(|k| k.0 == from) else { return start };
+    let (Some(&(fa, va)), Some(&(fb, vb))) = (keys.get(i), keys.get(i + 1)) else { return start };
+    let (fa, fb) = (fa as f32, fb as f32);
+    let x = (to.0 - fa) / (fb - fa).max(1e-3);
+    let old_y = if handle == 0 { start.1 } else { start.3 };
+    let y = if (vb - va).abs() > 1e-6 { (to.1 - va) / (vb - va) } else { old_y };
+    let mut h = start;
+    if handle == 0 {
+        (h.0, h.1) = (x, y);
+    } else {
+        (h.2, h.3) = (x, y);
+    }
+    // clamped the way the key will be
+    (Ease::Curve { x1: h.0, y1: h.1, x2: h.2, y2: h.3 }).handles().unwrap_or(start)
+}
+
 /// Round a value change to a tenth of the value's keyboard step.
 fn round_value(plot: Plot, v: f32) -> f32 {
     let q = step(plot) * 0.1;
@@ -394,6 +528,9 @@ pub fn panel(app: &mut ToonApp, ui: &mut Ui) {
         app.curve_ui.drag = None;
         app.curve_ui.handle_drag = None;
         app.curve_ui.typed = None;
+        app.curve_ui.zoom = None;
+        app.curve_ui.boxing = None;
+        app.curve_ui.tangent = None;
     }
     toolbar(app, ui);
     let Some(t) = t else {
@@ -407,6 +544,17 @@ pub fn panel(app: &mut ToonApp, ui: &mut Ui) {
     if app.curve_ui.current.is_some_and(|f| !has(&f)) {
         app.curve_ui.current = None;
     }
+    ui.horizontal(|ui| {
+        if ui.button(tl!("Fit View")).on_hover_text(tl!("Fit the view to the chosen keys, or to every key (F)")).clicked() {
+            let p = plot(app);
+            fit_chosen(app, t, p, &shown);
+        }
+        ui.weak(if app.curve_ui.zoom.is_some() {
+            tl!("The wheel zooms (Shift: frames, Ctrl: values), the middle button or Alt pans")
+        } else {
+            tl!("Following every key; the wheel zooms, a drag on empty graph chooses keys")
+        });
+    });
     ui.horizontal_top(|ui| {
         let side = 170.0;
         let w = (ui.available_width() - side - 12.0).max(160.0);
@@ -516,69 +664,222 @@ fn peg_toolbar(app: &mut ToonApp, ui: &mut Ui) {
     }
 }
 
+/// Each key's ease on a peg (the ease of the segment it starts), by key; empty for other targets.
+fn eases(p: &Project, t: Target) -> Vec<Ease> {
+    match t {
+        Target::Peg(id) => p.peg(id).map(|g| g.keys.iter().map(|k| k.ease).collect()).unwrap_or_default(),
+        _ => Vec::new(),
+    }
+}
+
+/// The view to draw: the one a key drag froze, the one the user zoomed to, or the fitted one.
+fn current_view(app: &ToonApp, t: Target, plot: Plot, shown: &[(u32, f32)]) -> View {
+    if let Some(d) = app.curve_ui.drag {
+        return d.view;
+    }
+    match app.curve_ui.zoom {
+        Some((p, v)) if p == plot => v,
+        _ => fit_view(&app.engine.project, t, plot, shown, app.frame),
+    }
+}
+
+/// Fit the view to the chosen keys, or (none chosen) go back to following every key.
+fn fit_chosen(app: &mut ToonApp, t: Target, plot: Plot, shown: &[(u32, f32)]) {
+    let picked: Vec<(u32, f32)> = shown.iter().copied().filter(|k| app.curve_ui.chosen.contains(&k.0)).collect();
+    app.curve_ui.zoom = match picked.first() {
+        Some(&(frame, _)) if picked.len() < shown.len() => {
+            let p = &app.engine.project;
+            let last = p.length().saturating_sub(1);
+            let rough = fit(&picked, &[], plot, rest(p, plot), frame, last);
+            let curve = sample(p, t, plot, rough.f0, rough.f1, 256);
+            Some((plot, fit(&picked, &curve, plot, rest(p, plot), frame, last)))
+        }
+        _ => None,
+    };
+}
+
 fn graph(app: &mut ToonApp, ui: &mut Ui, t: Target, size: egui::Vec2) {
     let channel = plot(app);
     let shown = keys(&app.engine.project, t, channel);
+    let key_eases = eases(&app.engine.project, t);
     let last = app.engine.project.length().saturating_sub(1);
     let (_, rect) = ui.allocate_space(size);
     let resp = ui.interact(rect, graph_id(), Sense::click_and_drag());
-    let view = app.curve_ui.drag.map(|d| d.view).unwrap_or_else(|| fit_view(&app.engine.project, t, channel, &shown, app.frame));
+    let mut view = current_view(app, t, channel, &shown);
+
+    // ----- zoom and pan -----
+    let (alt, shift_held) = ui.input(|i| (i.modifiers.alt, i.modifiers.shift));
+    if resp.hovered() && app.curve_ui.drag.is_none() {
+        let (scroll, pinch, hover) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.pointer.hover_pos()));
+        let at = hover.map(|h| view.from_screen(rect, h)).unwrap_or(((view.f0 + view.f1) * 0.5, (view.v0 + view.v1) * 0.5));
+        // Ctrl and the wheel (or a pinch) arrive as zoom: values only
+        let amount = scroll.y + scroll.x;
+        let zoomed = if (pinch - 1.0).abs() > 1e-4 {
+            Some(view.zoomed(at, 1.0, 1.0 / pinch))
+        } else if amount.abs() > 0.0 {
+            let k = (-amount / 200.0).exp();
+            // with Shift the wheel arrives sideways: frames only
+            Some(if shift_held { view.zoomed(at, k, 1.0) } else { view.zoomed(at, k, k) })
+        } else {
+            None
+        };
+        if let Some(z) = zoomed
+            && z != view
+        {
+            view = z;
+            app.curve_ui.zoom = Some((channel, z));
+        }
+    }
+    let panning = resp.dragged_by(egui::PointerButton::Middle)
+        || (alt
+            && resp.dragged_by(egui::PointerButton::Primary)
+            && app.curve_ui.drag.is_none()
+            && app.curve_ui.boxing.is_none()
+            && app.curve_ui.tangent.is_none());
+    if panning {
+        let d = resp.drag_delta();
+        let moved = view.panned(-d.x / view.px_per_frame(rect).max(1e-6), d.y / view.px_per_value(rect).max(1e-9));
+        if moved != view {
+            view = moved;
+            app.curve_ui.zoom = Some((channel, moved));
+        }
+    }
 
     // ----- pointer -----
     // a drag picks the key where the button went down, not where the pointer is now
-    let origin = if resp.drag_started() { ui.input(|i| i.pointer.press_origin()) } else { None };
-    if (resp.clicked() || resp.drag_started())
+    let primary_start = resp.drag_started_by(egui::PointerButton::Primary) && !alt;
+    let origin = if primary_start { ui.input(|i| i.pointer.press_origin()) } else { None };
+    if (resp.clicked() || primary_start)
+        && !alt
         && let Some(p) = origin.or(resp.interact_pointer_pos())
     {
         resp.request_focus();
         let shift = ui.input(|i| i.modifiers.shift);
+        // a tangent handle of the current key comes first: it sits on top of the curve
+        let handle = match (t, app.curve_ui.current) {
+            (Target::Peg(_), Some(cur)) if primary_start => {
+                // a key under the pointer wins a tie: a handle that sits on its key stays put
+                let key = shown.iter().map(|(f, v)| view.to_screen(rect, *f as f32, *v).distance(p)).fold(f32::INFINITY, f32::min);
+                tangents(&shown, &key_eases, cur, None)
+                    .into_iter()
+                    .map(|h| (h, view.to_screen(rect, h.at.0, h.at.1).distance(p)))
+                    .filter(|(_, d)| *d <= PICK && *d < key)
+                    .min_by(|a, b| a.1.total_cmp(&b.1))
+                    .map(|(h, _)| h)
+            }
+            _ => None,
+        };
         let c = &mut app.curve_ui;
-        match nearest(&shown, &view, rect, p) {
-            Some(f) => {
-                if shift && resp.clicked() {
-                    if !c.chosen.remove(&f) {
+        if let Some(h) = handle {
+            let i = shown.iter().position(|k| k.0 == h.from);
+            if let Some(value) = i.and_then(|i| key_eases.get(i)).and_then(|e| graph_handles(*e)) {
+                c.tangent = Some(TangentDrag { from: h.from, handle: h.handle, value });
+            }
+        } else {
+            match nearest(&shown, &view, rect, p) {
+                Some(f) => {
+                    if shift && resp.clicked() {
+                        if !c.chosen.remove(&f) {
+                            c.chosen.insert(f);
+                        }
+                    } else if !c.chosen.contains(&f) {
+                        if !shift {
+                            c.chosen.clear();
+                        }
                         c.chosen.insert(f);
                     }
-                } else if !c.chosen.contains(&f) {
+                    c.current = Some(f);
+                    if primary_start {
+                        c.drag = Some(Drag { start: p, now: p, view });
+                    }
+                }
+                None if resp.clicked() => {
                     if !shift {
                         c.chosen.clear();
                     }
-                    c.chosen.insert(f);
+                    // a click on the graph goes to that frame
+                    let f = view.f0 + (p.x - rect.left()) / view.px_per_frame(rect).max(1e-3);
+                    if f.is_finite() {
+                        app.frame = (f.round().max(0.0) as u32).min(last);
+                    }
                 }
-                c.current = Some(f);
-                if resp.drag_started() {
-                    c.drag = Some(Drag { start: p, now: p, view });
-                }
+                // a drag on empty graph draws a box to choose keys with
+                None => c.boxing = Some((p, p)),
             }
-            None if resp.clicked() => {
-                if !shift {
-                    c.chosen.clear();
-                }
-                // a click on the graph goes to that frame
-                let f = view.f0 + (p.x - rect.left()) / view.px_per_frame(rect).max(1e-3);
-                if f.is_finite() {
-                    app.frame = (f.round().max(0.0) as u32).min(last);
-                }
-            }
-            None => {}
         }
     }
-    if let Some(d) = app.curve_ui.drag.as_mut()
-        && let Some(p) = resp.interact_pointer_pos()
-    {
-        d.now = p;
+    if let Some(p) = resp.interact_pointer_pos() {
+        let c = &mut app.curve_ui;
+        if let Some(d) = c.drag.as_mut() {
+            d.now = p;
+        }
+        if let Some(b) = c.boxing.as_mut() {
+            b.1 = p;
+        }
+        if let Some(d) = c.tangent.as_mut()
+            && resp.dragged()
+        {
+            d.value = drag_tangent(&shown, d.from, d.handle, d.value, view.from_screen(rect, p));
+        }
     }
-    if app.curve_ui.drag.is_some() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, egui::Key::Escape)) {
+    let busy = app.curve_ui.drag.is_some() || app.curve_ui.boxing.is_some() || app.curve_ui.tangent.is_some();
+    if busy && ui.input_mut(|i| i.consume_key(Modifiers::NONE, egui::Key::Escape)) {
         app.curve_ui.drag = None;
+        app.curve_ui.boxing = None;
+        app.curve_ui.tangent = None;
     }
-    if resp.drag_stopped()
-        && let Some(d) = app.curve_ui.drag.take()
-    {
-        let (df, dv) = drag_delta(&d, rect, channel);
-        move_chosen(app, t, df, dv);
-    } else if app.curve_ui.drag.is_some() && !resp.dragged() && !ui.input(|i| i.pointer.any_down()) {
+    if resp.drag_stopped() {
+        if let Some(d) = app.curve_ui.drag.take() {
+            let (df, dv) = drag_delta(&d, rect, channel);
+            move_chosen(app, t, df, dv);
+        }
+        if let Some((a, b)) = app.curve_ui.boxing.take() {
+            let area = Rect::from_two_pos(a, b);
+            let inside: Vec<u32> = shown.iter().filter(|(f, v)| area.contains(view.to_screen(rect, *f as f32, *v))).map(|k| k.0).collect();
+            let c = &mut app.curve_ui;
+            if !ui.input(|i| i.modifiers.shift) {
+                c.chosen.clear();
+            }
+            c.chosen.extend(inside.iter().copied());
+            if let Some(f) = inside.first() {
+                c.current = Some(*f);
+            }
+        }
+        if let Some(d) = app.curve_ui.tangent.take()
+            && let Target::Peg(peg) = t
+        {
+            let ease = Ease::Curve { x1: d.value.0, y1: d.value.1, x2: d.value.2, y2: d.value.3 };
+            app.run(Command::SetPegEases { peg, frames: vec![d.from], ease });
+        }
+    } else if busy && !resp.dragged() && !ui.input(|i| i.pointer.any_down()) {
         // the pointer was let go somewhere this widget did not see: drop the preview
         app.curve_ui.drag = None;
+        app.curve_ui.boxing = None;
+        app.curve_ui.tangent = None;
+    }
+
+    // ----- view keys -----
+    if resp.has_focus() {
+        let (fit_key, zoom_in, zoom_out) = ui.input_mut(|i| {
+            let fit_key = i.consume_key(Modifiers::NONE, egui::Key::F);
+            let zoom_in = i.consume_key(Modifiers::NONE, egui::Key::Plus) | i.consume_key(Modifiers::NONE, egui::Key::Equals);
+            let zoom_out = i.consume_key(Modifiers::NONE, egui::Key::Minus);
+            (fit_key, zoom_in, zoom_out)
+        });
+        if fit_key {
+            fit_chosen(app, t, channel, &shown);
+        }
+        let k = if zoom_in {
+            0.8
+        } else if zoom_out {
+            1.25
+        } else {
+            1.0
+        };
+        if k != 1.0 {
+            let at = (app.frame as f32, (view.v0 + view.v1) * 0.5);
+            app.curve_ui.zoom = Some((channel, view.zoomed(at, k, k)));
+        }
     }
 
     // ----- keyboard -----
@@ -589,7 +890,8 @@ fn graph(app: &mut ToonApp, ui: &mut Ui, t: Target, size: egui::Vec2) {
 
     // ----- paint -----
     let shown = keys(&app.engine.project, t, channel);
-    let view = app.curve_ui.drag.map(|d| d.view).unwrap_or_else(|| fit_view(&app.engine.project, t, channel, &shown, app.frame));
+    let key_eases = eases(&app.engine.project, t);
+    let view = current_view(app, t, channel, &shown);
     app.curve_ui.layout = Some((rect, view));
     let visuals = ui.visuals().clone();
     let painter = ui.painter_at(rect);
@@ -662,6 +964,31 @@ fn graph(app: &mut ToonApp, ui: &mut Ui, t: Target, size: egui::Vec2) {
             let q = view.to_screen(rect, frame as f32 + df as f32, value + dv);
             diamond(&painter, q, 5.0, accent.gamma_multiply(0.6), accent);
         }
+    }
+    // the current peg key's tangents
+    if let (Target::Peg(_), Some(cur)) = (t, app.curve_ui.current) {
+        let weak = Stroke::new(1.0, visuals.weak_text_color());
+        for h in tangents(&shown, &key_eases, cur, app.curve_ui.tangent) {
+            let a = view.to_screen(rect, h.anchor.0, h.anchor.1);
+            let b = view.to_screen(rect, h.at.0, h.at.1);
+            painter.line_segment([a, b], weak);
+            let live = app.curve_ui.tangent.is_some_and(|d| d.from == h.from && d.handle == h.handle);
+            painter.circle_filled(b, if live { 5.0 } else { 4.0 }, if live { accent } else { Color32::WHITE });
+        }
+    }
+    if let Some((a, b)) = app.curve_ui.boxing {
+        let area = Rect::from_two_pos(a, b);
+        painter.rect_filled(area, 0.0, visuals.selection.bg_fill.gamma_multiply(0.15));
+        painter.rect_stroke(area, 0.0, Stroke::new(1.0, visuals.selection.stroke.color), egui::StrokeKind::Inside);
+    }
+    if app.curve_ui.tangent.is_some() {
+        painter.text(
+            rect.right_top() + vec2(-6.0, 4.0),
+            egui::Align2::RIGHT_TOP,
+            tl!("Tangent: the ease of this key, for every value of the peg (Escape cancels)"),
+            egui::FontId::proportional(12.0),
+            visuals.text_color(),
+        );
     }
     if app.curve_ui.drag.is_some() {
         painter.text(

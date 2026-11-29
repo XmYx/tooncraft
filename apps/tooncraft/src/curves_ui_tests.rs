@@ -231,3 +231,139 @@ fn opacity_keys_of_the_current_layer_edit_in_the_graph() {
     press(&mut h, Modifiers::NONE, Key::Delete);
     assert_eq!(ok(&h), [(0, 100.0)]);
 }
+
+fn wheel(h: &mut Harness<'static, ToonApp>, at: egui::Pos2, dy: f32) {
+    h.hover_at(at);
+    h.run();
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, dy),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
+        modifiers: Modifiers::NONE,
+    });
+    for _ in 0..12 {
+        h.run();
+    }
+}
+
+#[test]
+fn the_wheel_zooms_around_the_pointer_and_fit_view_goes_back() {
+    let mut h = harness();
+    let (f0, f1, ..) = h.state().curve_ui.shown().unwrap();
+    let at = h.state().curve_ui.screen_pos(10, 50.0).unwrap();
+    wheel(&mut h, at, 240.0);
+    assert!(h.state().curve_ui.zoomed());
+    let (g0, g1, ..) = h.state().curve_ui.shown().unwrap();
+    assert!(g1 - g0 < (f1 - f0) * 0.6, "zoomed in: {g0}..{g1} from {f0}..{f1}");
+    assert!(g0 < 10.0 && g1 > 10.0, "around the pointer's frame: {g0}..{g1}");
+    let near = h.state().curve_ui.screen_pos(10, 50.0).unwrap();
+    assert!(near.distance(at) < 2.0, "the key under the pointer stays there: {near:?} {at:?}");
+    // the zoom changes nothing in the shot
+    assert_eq!(keys(&h), [(0, 0.0), (10, 50.0), (20, 20.0)]);
+    h.get(By::new().role(egui::Role::Button).label("Fit View")).click();
+    h.run();
+    h.run();
+    assert!(!h.state().curve_ui.zoomed());
+    assert_eq!(h.state().curve_ui.shown().map(|s| (s.0, s.1)), Some((f0, f1)));
+}
+
+#[test]
+fn f_fits_the_chosen_keys_and_plus_and_minus_zoom() {
+    let mut h = harness();
+    h.ctx.memory_mut(|m| m.request_focus(crate::curves::graph_id()));
+    h.run();
+    // choose the last key from the keyboard and fit to it
+    press(&mut h, Modifiers::NONE, Key::ArrowLeft);
+    assert_eq!(h.state().curve_ui.current, Some(20));
+    press(&mut h, Modifiers::NONE, Key::F);
+    h.run();
+    let (f0, f1, ..) = h.state().curve_ui.shown().unwrap();
+    assert!(f0 > 10.0 && f1 >= 20.0, "only the chosen key's frames: {f0}..{f1}");
+    press(&mut h, Modifiers::NONE, Key::Minus);
+    let (g0, g1, ..) = h.state().curve_ui.shown().unwrap();
+    assert!(g1 - g0 > f1 - f0, "zoomed out: {g0}..{g1}");
+    press(&mut h, Modifiers::NONE, Key::Plus);
+    press(&mut h, Modifiers::NONE, Key::Plus);
+    let (k0, k1, ..) = h.state().curve_ui.shown().unwrap();
+    assert!(k1 - k0 < g1 - g0, "zoomed in: {k0}..{k1}");
+    // with every key chosen, F follows every key again
+    press(&mut h, Modifiers::COMMAND, Key::A);
+    press(&mut h, Modifiers::NONE, Key::F);
+    assert!(!h.state().curve_ui.zoomed());
+}
+
+#[test]
+fn a_box_on_empty_graph_chooses_the_keys_inside() {
+    let mut h = harness();
+    let a = h.state().curve_ui.screen_pos(10, 50.0).unwrap();
+    let b = h.state().curve_ui.screen_pos(20, 20.0).unwrap();
+    // just off the top key (more than the pick distance), inside the graph
+    let from = egui::pos2(a.x - 12.0, a.y - 8.0);
+    let to = egui::pos2(b.x + 12.0, b.y + 12.0);
+    h.drag_at(from);
+    h.run();
+    h.hover_at(from + egui::vec2(10.0, 10.0));
+    h.run();
+    h.hover_at(to);
+    h.run();
+    assert!(h.state().curve_ui.dragging(), "a box is being drawn");
+    h.drop_at(to);
+    h.run();
+    h.run();
+    assert_eq!(h.state().curve_ui.chosen.iter().copied().collect::<Vec<_>>(), [10, 20]);
+    assert!(!h.state().curve_ui.dragging());
+    assert_eq!(keys(&h), [(0, 0.0), (10, 50.0), (20, 20.0)], "a box moves nothing");
+}
+
+#[test]
+fn a_tangent_dragged_on_the_curve_sets_the_keys_ease_in_one_undo_step() {
+    let mut h = harness();
+    // choose the middle key: its tangents show
+    let k = h.state().curve_ui.screen_pos(10, 50.0).unwrap();
+    h.hover_at(k);
+    h.run();
+    h.event(egui::Event::PointerButton { pos: k, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.event(egui::Event::PointerButton { pos: k, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.run();
+    h.run();
+    assert_eq!(h.state().curve_ui.current, Some(10));
+    // the even ease's outgoing handle sits a third of the way to the next key
+    let at = {
+        let ui = &h.state().curve_ui;
+        let (ppf, ppv) = ui.scale().unwrap();
+        k + egui::vec2(10.0 / 3.0 * ppf, 30.0 / 3.0 * ppv)
+    };
+    let to = h.state().curve_ui.screen_pos(15, 50.0).unwrap();
+    let depth = h.state().engine.undo_len();
+    h.drag_at(at);
+    h.run();
+    h.hover_at(at + egui::vec2(3.0, 0.0));
+    h.run();
+    h.hover_at(to);
+    h.run();
+    assert_eq!(keys(&h), [(0, 0.0), (10, 50.0), (20, 20.0)], "the key does not move");
+    h.drop_at(to);
+    h.run();
+    h.run();
+    let ease = h.state().engine.project.peg(PegId(1)).map(|p| p.keys[1].ease);
+    match ease {
+        Some(Ease::Curve { x1, y1, x2, y2 }) => {
+            assert!((x1 - 0.5).abs() < 0.03 && y1.abs() < 0.03, "{ease:?}");
+            assert!((x2 - 2.0 / 3.0).abs() < 1e-3 && (y2 - 2.0 / 3.0).abs() < 1e-3, "the other handle stays: {ease:?}");
+        }
+        e => panic!("not a curve: {e:?}"),
+    }
+    assert_eq!(h.state().engine.undo_len(), depth + 1);
+    // and Escape cancels a tangent drag
+    let at = h.state().curve_ui.screen_pos(15, 50.0).unwrap();
+    h.drag_at(at);
+    h.run();
+    h.hover_at(at + egui::vec2(20.0, 20.0));
+    h.run();
+    press(&mut h, Modifiers::NONE, Key::Escape);
+    h.drop_at(at + egui::vec2(20.0, 20.0));
+    h.run();
+    assert_eq!(h.state().engine.project.peg(PegId(1)).map(|p| p.keys[1].ease), ease);
+    assert!(!h.state().curve_ui.dragging());
+}
