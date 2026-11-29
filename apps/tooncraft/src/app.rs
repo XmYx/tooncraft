@@ -266,6 +266,12 @@ pub struct ToonApp {
     pub recent_files: crate::start_screen::Recent,
     /// The Script panel: the editor, its arguments and the log.
     pub script: crate::script_panel::State,
+    /// The control channel, while other programs may control ToonCraft.
+    pub control: Option<crate::control::Channel>,
+    /// What the channel was last started for (`None`: off).
+    pub control_wanted: Option<craft_control::auth::Listen>,
+    /// `--control`: a port, or 0 for the usual one.
+    pub control_port: Option<u16>,
     /// Tool scripts and plugins from the user's folders.
     pub plugins: crate::plugins_ui::State,
     pub start: crate::start_screen::Start,
@@ -492,6 +498,9 @@ impl ToonApp {
             export_memory: Default::default(),
             find: Default::default(),
             script: Default::default(),
+            control: None,
+            control_wanted: None,
+            control_port: cli.control,
             // screenshots read the folders only from a settings folder given on purpose
             plugins: crate::plugins_ui::State::new(!cfg!(test) && (cli.screenshot.is_none() || std::env::var_os("TOONCRAFT_CONFIG_DIR").is_some())),
             import_dialog: None,
@@ -1472,6 +1481,8 @@ impl ToonApp {
 
     /// Per-frame logic outside drawing: playback clock, autosave.
     pub fn tick(&mut self, ctx: &egui::Context) {
+        crate::control::sync(self, ctx);
+        crate::control::serve(self, ctx);
         // WinTab's queued pen packets (Windows, WinTab mode); nothing elsewhere
         let focused = ctx.input(|i| i.focused);
         self.tablet.poll(focused);

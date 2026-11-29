@@ -29,6 +29,8 @@ pub struct Prefs {
     pub start_screen: bool,
     /// The interface language's code (`de`, `pt-br`); empty follows the system.
     pub language: String,
+    /// Let other programs control ToonCraft over the loopback control channel.
+    pub allow_control: bool,
     /// Your name, on comments and replies you write (empty: the account's name).
     pub name: String,
     // drawing
@@ -82,6 +84,7 @@ impl Default for Prefs {
             autosave_seconds: 45,
             start_screen: true,
             language: String::new(),
+            allow_control: false,
             name: String::new(),
             undo_megabytes: (tooncraft_engine::DEFAULT_UNDO_BUDGET >> 20) as u32,
             smoothing: 0.3,
@@ -174,6 +177,7 @@ impl Prefs {
                 self.undo_megabytes = d.undo_megabytes;
                 self.start_screen = d.start_screen;
                 self.language = d.language;
+                self.allow_control = d.allow_control;
             }
             Tab::Drawing => {
                 self.smoothing = d.smoothing;
@@ -355,6 +359,9 @@ pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
                     num(ui, tl!("Autosave every"), &mut p.autosave_seconds, AUTOSAVE_RANGE.0, AUTOSAVE_RANGE.1, tl!(" s"));
                     num(ui, tl!("Undo memory"), &mut p.undo_megabytes, UNDO_RANGE.0, UNDO_RANGE.1, tl!(" MB"));
                     ui.checkbox(&mut p.start_screen, tl!("Show the start window when opening with no shot"));
+                    ui.end_row();
+                    ui.checkbox(&mut p.allow_control, tl!("Let other programs control ToonCraft"))
+                        .on_hover_text(tl!("Scripts and agents on this computer can drive the open shot over 127.0.0.1, with a token only you can read"));
                     ui.end_row();
                     language_picker(ui, &mut p.language);
                     ui.end_row();
