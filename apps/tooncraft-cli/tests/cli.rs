@@ -393,6 +393,85 @@ fn scripts_run_and_batch() {
 }
 
 #[test]
+fn control_without_a_window_says_so() {
+    // a port nothing listens on: bind one, then let it go
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let dir = std::env::temp_dir().join(format!("tooncraft-cli-control-none-{}", std::process::id()));
+    let out = Command::new(env!("CARGO_BIN_EXE_tooncraft-cli"))
+        .args(["control", "shot.info", "--port", &port.to_string()])
+        // never the user's settings folder
+        .env("TOONCRAFT_CONFIG_DIR", &dir)
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(!out.status.success(), "{text}");
+    assert!(text.contains("ToonCraft"), "the message names the app to start: {text}");
+}
+
+/// A stand-in window: craft-control's server on a loopback port, answering `shot.info` and
+/// refusing everything else, so the CLI's whole round trip runs (token, request, reply, exit code).
+#[test]
+fn control_round_trip_with_a_listening_window() {
+    use craft_control::server::{Hub, Protocol, Summary};
+    use serde_json::{Value, json};
+    struct Fake;
+    impl Protocol for Fake {
+        fn summary(&self, method: &str, _: &Value) -> Summary {
+            Summary { what: method.to_string(), effect: craft_control::Effect::ReadsOnly, command: None, steps: None, long: false }
+        }
+        fn document(&self) -> &'static str {
+            "shot"
+        }
+        fn change_event(&self) -> &'static str {
+            "shot.changed"
+        }
+        fn revision_method(&self) -> &'static str {
+            "shot.revision"
+        }
+        fn docs(&self) -> &'static str {
+            "docs/control-protocol.md"
+        }
+        fn capabilities(&self) -> Value {
+            json!({})
+        }
+    }
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let token = "ab".repeat(32);
+    let (tx, rx) = std::sync::mpsc::channel::<craft_control::ControlRequest>();
+    let hub = std::sync::Arc::new(Hub::new(Fake, || {}, 1 << 20));
+    let stop = hub.listen_stoppable(listener, token.clone(), tx, false).unwrap();
+    std::thread::spawn(move || {
+        for req in rx {
+            let reply = if req.method == "shot.info" {
+                json!({"ok": true, "result": {"name": "Fake", "params": req.params}})
+            } else {
+                json!({"ok": false, "error": format!("unknown method {}", req.method)})
+            };
+            let _ = req.reply.send(reply);
+        }
+    });
+    let dir = std::env::temp_dir().join(format!("tooncraft-cli-control-trip-{}", std::process::id()));
+    let run = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_tooncraft-cli"))
+            .args(args)
+            .env("TOONCRAFT_CONFIG_DIR", &dir)
+            .env("TOONCRAFT_CONTROL_TOKEN", &token)
+            .output()
+            .unwrap();
+        (out.status.success(), format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
+    };
+    let p = port.to_string();
+    let (ok, out) = run(&["control", "shot.info", r#"{"x": 1}"#, "--port", &p]);
+    assert!(ok && out.contains("\"Fake\"") && out.contains("\"x\": 1"), "{out}");
+    let (ok, out) = run(&["control", "no.such", "--port", &p]);
+    assert!(!ok && out.contains("unknown method"), "{out}");
+    stop.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn exported_frames_leave_review_notes_out() {
     struct Rm(std::path::PathBuf);
     impl Drop for Rm {

@@ -58,6 +58,10 @@ impl PageFile {
             blob.extend_from_slice(&index.to_le_bytes());
             blob.extend_from_slice(tile.bytes());
         }
+        // 16-bit residuals follow the tiles
+        if let Some(fine) = tooncraft_raster::deep::fine_blob(s) {
+            blob.extend_from_slice(&fine);
+        }
         let mut g = self.file.lock().map_err(|_| std::io::Error::other("page file lock poisoned"))?;
         let offset = g.1;
         g.0.seek(SeekFrom::Start(offset))?;
@@ -81,10 +85,16 @@ impl PageFile {
             return Err(bad("bad page header"));
         }
         let mut s = Surface::new(width, height).map_err(|e| bad(&e.to_string()))?;
-        for chunk in blob[8..].as_chunks::<{ 4 + TILE_BYTES }>().0 {
+        let count = u32::from_le_bytes([blob[4], blob[5], blob[6], blob[7]]) as usize;
+        let end = 8usize.saturating_add(count.saturating_mul(4 + TILE_BYTES)).min(blob.len());
+        for chunk in blob[8..end].as_chunks::<{ 4 + TILE_BYTES }>().0 {
             let index = u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
             let tile = Tile::from_bytes(chunk[4..].to_vec()).map_err(|e| bad(&e.to_string()))?;
             s.insert_tile(index, tile).map_err(|e| bad(&e.to_string()))?;
+        }
+        if end < blob.len() {
+            tooncraft_raster::deep::apply_fine_blob(&mut s, &blob[end..]).map_err(|e| bad(&e))?;
+            s.set_deep(true);
         }
         Ok(s)
     }
@@ -172,5 +182,27 @@ impl Slot {
             Slot::Paged { cache, .. } => *cache = Arc::new(OnceLock::new()),
         }
         Ok(freed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_16_bit_drawing_keeps_its_residuals_through_paging() {
+        let mut p = crate::Project::new("Pages", 100, 70, 12, 2).unwrap();
+        p.set_deep(true);
+        let d = p.add_drawing(None).unwrap();
+        {
+            let t = p.drawing_mut(d).unwrap().tile_mut(1).unwrap();
+            let (px, fine) = t.planes_mut(true);
+            tooncraft_raster::deep::put(px, fine, 3, [1001, 2002, 3003, 50005]);
+        }
+        let file = PageFile::create(None).unwrap();
+        let none = std::collections::BTreeSet::new();
+        p.page_out(&file, &none, 0).unwrap();
+        assert_eq!(p.drawing(d).unwrap().pixel16(67, 0), [1001, 2002, 3003, 50005]);
+        assert_eq!(p.drawing_mut(d).unwrap().pixel16(67, 0), [1001, 2002, 3003, 50005]);
     }
 }
