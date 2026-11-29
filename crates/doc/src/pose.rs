@@ -9,11 +9,11 @@ use crate::{Layer, LayerId};
 /// Most deformer poses one pose holds.
 pub const MAX_DEFORM_POSES: usize = 1024;
 
-/// A deformer's points in a pose: deformer `index` of layer `layer`.
+/// A deformer's points in a pose: the deformer with id `deformer` on layer `layer`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DeformPose {
     pub layer: LayerId,
-    pub index: usize,
+    pub deformer: u64,
     pub points: Vec<(f32, f32)>,
 }
 
@@ -79,9 +79,9 @@ impl Pose {
         let mut pose = Pose::capture(pegs, root, frame, name)?;
         let ids: Vec<PegId> = pose.keys.iter().map(|(i, _)| *i).collect();
         for l in layers.iter().filter(|l| l.peg.is_some_and(|p| ids.contains(&p))) {
-            for (index, d) in l.deformers.iter().enumerate() {
+            for d in &l.deformers {
                 if pose.deformers.len() < MAX_DEFORM_POSES {
-                    pose.deformers.push(DeformPose { layer: l.id, index, points: d.points_at(frame) });
+                    pose.deformers.push(DeformPose { layer: l.id, deformer: d.id, points: d.points_at(frame) });
                 }
             }
         }
@@ -116,14 +116,14 @@ impl Pose {
         }
         let mut deformers = self.deformers.clone();
         for d in deformers.iter_mut() {
-            if let Some(o) = other.deformers.iter().find(|o| o.layer == d.layer && o.index == d.index && o.points.len() == d.points.len()) {
+            if let Some(o) = other.deformers.iter().find(|o| o.layer == d.layer && o.deformer == d.deformer && o.points.len() == d.points.len()) {
                 for (p, q) in d.points.iter_mut().zip(&o.points) {
                     *p = (l(p.0, q.0), l(p.1, q.1));
                 }
             }
         }
         for o in &other.deformers {
-            if !deformers.iter().any(|d| d.layer == o.layer && d.index == o.index) {
+            if !deformers.iter().any(|d| d.layer == o.layer && d.deformer == o.deformer) {
                 deformers.push(o.clone());
             }
         }
@@ -135,7 +135,7 @@ impl Pose {
     pub fn apply_deformers(&self, layers: &mut [Layer], frame: u32) -> usize {
         let mut n = 0;
         for d in &self.deformers {
-            let Some(def) = layers.iter_mut().find(|l| l.id == d.layer).and_then(|l| l.deformers.get_mut(d.index)) else { continue };
+            let Some(def) = layers.iter_mut().find(|l| l.id == d.layer).and_then(|l| l.deformers.iter_mut().find(|x| x.id == d.deformer)) else { continue };
             if def.set_key(frame, d.points.clone(), Default::default()) {
                 n += 1;
             }
@@ -154,7 +154,7 @@ impl Pose {
         }
         let mut deformers: Vec<DeformPose> = Vec::new();
         for d in self.deformers.into_iter().take(MAX_DEFORM_POSES) {
-            if d.points.len() <= crate::deform::MAX_POINTS && !deformers.iter().any(|e| e.layer == d.layer && e.index == d.index) {
+            if d.points.len() <= crate::deform::MAX_POINTS && !deformers.iter().any(|e| e.layer == d.layer && e.deformer == d.deformer) {
                 let f = |v: f32| if v.is_finite() { v.clamp(-1.0e6, 1.0e6) } else { 0.0 };
                 deformers.push(DeformPose { points: d.points.into_iter().map(|p| (f(p.0), f(p.1))).collect(), ..d });
             }
