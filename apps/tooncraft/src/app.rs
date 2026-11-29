@@ -337,6 +337,8 @@ pub struct ToonApp {
     /// Copied pixels: straight RGBA, size, and where they came from.
     pub pixel_clipboard: Option<(Vec<u8>, u32, u32, (f32, f32))>,
     pub sound: crate::sound::Sound,
+    /// Voice takes from the microphone.
+    pub mic: crate::mic::Mic,
     pub keys: crate::keys::Keys,
     /// Show the camera frame on the canvas.
     pub show_camera: bool,
@@ -363,6 +365,8 @@ pub struct ToonApp {
     pub aids: crate::draw_aids::DrawAids,
     /// The Asset Library panel's state.
     pub assets: crate::asset_library::Assets,
+    /// Colour management on the canvas: the display profile, soft proofing.
+    pub colour_view: crate::colour_manage::ColourView,
     /// Paint-bucket clicks fill the point in every drawing of the layer.
     pub fill_every_frame: bool,
     /// Bigger timeline cells with drawing thumbnails.
@@ -514,6 +518,7 @@ impl ToonApp {
             cell_clipboard: None,
             last_stroke_end: None,
             sound: crate::sound::Sound::default(),
+            mic: crate::mic::Mic::default(),
             keys: crate::keys::Keys::new(!cfg!(test) && cli.screenshot.is_none()),
             show_camera: true,
             camera_drag: None,
@@ -531,6 +536,7 @@ impl ToonApp {
             shape_drag: None,
             aids: crate::draw_aids::DrawAids::default(),
             assets: crate::asset_library::Assets::default(),
+            colour_view: Default::default(),
             fill_every_frame: false,
             thumbnails: false,
             thumbs: std::collections::HashMap::new(),
@@ -558,6 +564,7 @@ impl ToonApp {
         }
         match cli.open.as_deref() {
             Some("preferences") => app.preferences.open = true,
+            Some("colour") => app.colour_view.open = true,
             Some("pen") => {
                 app.preferences.open = true;
                 app.preferences.tab = crate::preferences::Tab::Pen;
@@ -693,8 +700,15 @@ impl ToonApp {
             app.tool = Tool::Transform;
         }
         app.aids.vector_lines = cli.vector_lines;
+        crate::colour_manage::display_from_prefs(&mut app);
+        if cli.soft_proof {
+            crate::colour_manage::demo(&mut app);
+        }
         if cli.dual_tip {
             crate::brush_editor::launch_dual(&mut app, ctx);
+        }
+        if cli.impasto {
+            crate::brush_editor::launch_impasto(&mut app, ctx);
         }
         if cli.rulers {
             crate::rulers_ui::demo(&mut app);
@@ -1452,6 +1466,7 @@ impl ToonApp {
         crate::camera_path::settle(self);
         self.autosave_tick();
         // Sound: decode when the soundtrack changed, follow playback, scrub on frame changes.
+        crate::mic::tick(self, ctx);
         self.sound.sync(&self.engine.project);
         let (offset, fps) = (self.sound_offset(), self.engine.project.fps());
         if self.playback.playing {
@@ -1566,6 +1581,7 @@ impl ToonApp {
     pub fn draw(&mut self, ui: &mut egui::Ui) {
         let t0 = Instant::now();
         let ctx = ui.ctx().clone();
+        crate::colour_manage::update_look(self);
         self.textures.begin_frame();
         self.shortcuts(&ctx);
         crate::context_menus::frame(self, &ctx);
@@ -1765,6 +1781,7 @@ impl ToonApp {
                         "view.onion",
                         "view.light_table",
                         "view.vector_lines",
+                        "view.soft_proof",
                         crate::menus::SEP,
                         "view.light_theme",
                     ],
@@ -2008,6 +2025,7 @@ impl ToonApp {
         crate::scene_menus::window(self, ctx);
         crate::unsaved::window(self, ctx);
         crate::canvas_tools::dialog(self, ctx);
+        crate::colour_manage::window(self, ctx);
         crate::tool_palettes::radial(self, ctx);
         if let Some(offer) = &self.recovery {
             let (path, when) = (offer.path.clone(), offer.when.clone());

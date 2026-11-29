@@ -289,6 +289,18 @@ pub static ALL: &[Cmd] = &[
         |a| a.engine.project.onion.enabled,
     ),
     toggle(cmd("view.vector_lines", tlm!("Vector Lines"), None, G::View, NoKey, |a, _, _| a.aids.vector_lines = !a.aids.vector_lines), |a| a.aids.vector_lines),
+    toggle(
+        cmd("view.soft_proof", tlm!("Soft Proof"), None, G::View, NoKey, |a, _, _| {
+            a.colour_view.soft_proof = !a.colour_view.soft_proof;
+            let s = if a.colour_view.soft_proof {
+                tlf!("Soft proof on: {profile}", profile = crate::colour_manage::profile_name(&a.engine.project.colour.proof))
+            } else {
+                tl!("Soft proof off").to_string()
+            };
+            a.set_status(s);
+        }),
+        |a| a.colour_view.soft_proof,
+    ),
     toggle(cmd("view.mirror", tlm!("Mirror view"), Some(Icon::Mirror), G::View, Remap("M"), |a, _, _| a.view.flip = !a.view.flip), |a| a.view.flip),
     cmd("view.pin", tlm!("Pin frame to the light table"), Some(Icon::LightTable), G::View, Remap("Shift+L"), |a, _, _| {
         let (layer, frame) = layer_frame(a);
@@ -337,6 +349,7 @@ pub static ALL: &[Cmd] = &[
     cmd("file.import_images", tlm!("Import Image Sequence…"), None, G::File, NoKey, |a, _, _| a.import_images()),
     cmd("file.import_video", tlm!("Import Video…"), None, G::File, NoKey, |a, _, _| crate::video_dialog::open(a)),
     cmd("file.import_sound", tlm!("Import Sound…"), Some(Icon::Sound), G::File, NoKey, |a, _, _| a.import_sound()),
+    toggle(cmd("file.record_voice", tlm!("Record Voice"), Some(Icon::Sound), G::File, NoKey, |a, _, _| crate::mic::toggle(a)), |a| a.mic.recording()),
     when(
         cmd("file.remove_sound", tlm!("Remove Sound"), None, G::File, NoKey, |a, _, _| {
             a.run(Command::SetSound { path: None, offset: 0 });
