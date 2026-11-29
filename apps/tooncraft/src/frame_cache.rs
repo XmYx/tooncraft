@@ -91,7 +91,7 @@ fn spawn_one(i: usize, rx: Receiver<Job>, tx: Sender<(u64, u32, Surface)>, claim
                 if !claim(&claims, job.generation, *f) {
                     continue;
                 }
-                let img = tooncraft_doc::render_frame(&job.project, *f, RenderOptions { paper: false, ..Default::default() });
+                let img = tooncraft_doc::render_frame(&job.project, *f, RenderOptions { paper: false, guides: true, ..Default::default() });
                 // the tiles are made here too, so the UI thread only stores the frame
                 let Some(s) = to_surface(&img) else { continue };
                 if tx.send((job.generation, *f, s)).is_err() {
@@ -237,7 +237,7 @@ impl FrameCache {
             // tell the worker this one is done here
             claim(&self.claims, generation, frame);
             let t0 = std::time::Instant::now();
-            let img = tooncraft_doc::render_frame(p, frame, RenderOptions { paper: false, ..Default::default() });
+            let img = tooncraft_doc::render_frame(p, frame, RenderOptions { paper: false, guides: true, ..Default::default() });
             let t1 = std::time::Instant::now();
             let s = to_surface(&img)?;
             self.render_ms += (t1 - t0).as_secs_f64() * 1000.0;

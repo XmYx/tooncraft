@@ -294,7 +294,7 @@ Weight: 9
 | Play range, loop and ping-pong | all | D | S | Loop, ping-pong, and "Play Selection" for the selected frames; the in and out range shows on the ruler with a handle at each end to drag (arrow keys with a handle focused) |
 | Frame rate change and timecode display | all | D | S | Frame rate per shot; the position and the marker list show HH:MM:SS:FF (non-drop-frame) |
 | Timeline zoom and scroll | all | D | S | Zoom buttons, Alt+= and Alt+-, Ctrl and the wheel or a pinch; scroll as before |
-| Graph editor for keyed values | TB CS PD | P | L | The Curves panel plots each peg value against frames: drag keys in time and value (one undo step, Escape cancels), move them from the keyboard, ease many keys at once, drag the two ease handles. Camera, opacity and effect keys still edit in their own panels |
+| Graph editor for keyed values | TB CS PD | P | L | The Curves panel plots each peg value, camera value (centre, zoom, rotation, for the camera being edited) and the current layer's opacity against frames: drag keys in time and value (one undo step, Escape cancels), move and remove them from the keyboard, ease many peg keys at once, drag the two ease handles (`move_camera_keys`, `move_opacity_keys`). Effect keys still edit in the Effects panel |
 | Several shots or scenes in one project | TV TB | M | L | |
 | Nested sequences (a shot or symbol inside a shot) | TB CS PD | M | L | |
 | Record transforms live while playing | PD | D | M | Record Motion (Transform tool option, Timeline menu): a drag on the canvas plays the shot and keys every frame the layer passes, skipped frames filled; the arrow keys record while it plays; one undo step, Escape drops the take; `set_peg_keys` |
@@ -339,7 +339,7 @@ Weight: 9
 | Inverse kinematics on peg chains | TB | D | L | Transform tool ▸ Inverse Kinematics: moving a peg (drag or arrow keys) turns up to eight pegs it hangs from so its pivot follows, only their angles change; one undo step; Escape cancels a drag; the solver is bounded and handles mirrored parents and loops |
 | Master controllers driving poses | TB | M | L | |
 | Pose and template library | TB CS | P | M | Poses: a peg and the pegs below it saved under a name with the shot and put back on any frame from the Pegs panel (`save_pose`, `apply_pose`, `rename_pose`, `remove_pose`), one undo step each; no rig templates shared between shots yet |
-| Rotoscoping on a video layer | TV CS PD | P | M | Image sequences import; no video file import |
+| Rotoscoping on a video layer | TV CS PD | D | M | File > Import Video (MP4 or QuickTime) puts the footage at the bottom as a locked, half-opacity guide layer, one drawing per picture on the shot's frames; guide layers show on screen and in the fill's and eyedropper's view but stay out of every export (Layer > Guide Layer, `set_layer_guide`) |
 | Motion tracking of a point in footage | TV TB | M | L | |
 
 ## Camera

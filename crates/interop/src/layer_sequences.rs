@@ -21,6 +21,8 @@ use crate::{Result, safe_file_name};
 /// Write the sequences of frames `start..end`. `progress` is called after each frame with the
 /// frame number. Returns the files written, layer by layer (bottom first).
 pub fn export(p: &Project, dir: &Path, start: u32, end: u32, mut progress: impl FnMut(u32)) -> Result<Vec<PathBuf>> {
+    // guide layers are drawn over, never exported
+    let p = &*p.without_guides();
     check_range(p, start, end)?;
     let digits = (end.ilog10() + 1).max(4) as usize;
     let names = track_names(&p.layers);
