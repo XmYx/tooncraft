@@ -936,6 +936,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-gpu"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=9949e08d6f29b6c4462f14af1d5007acac163dbf#9949e08d6f29b6c4462f14af1d5007acac163dbf"
+dependencies = [
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "craft-i18n"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=0649a07aa11834fa5bd7052c8b97a861db532a22#0649a07aa11834fa5bd7052c8b97a861db532a22"
@@ -4540,6 +4549,17 @@ dependencies = [
  "serde_json",
  "tooncraft-brush",
  "tooncraft-raster",
+]
+
+[[package]]
+name = "tooncraft-gpu-brush"
+version = "0.2.0"
+dependencies = [
+ "craft-gpu",
+ "pollster 0.4.0",
+ "tooncraft-brush",
+ "tooncraft-raster",
+ "wgpu",
 ]
 
 [[package]]
