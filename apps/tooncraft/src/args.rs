@@ -10,11 +10,11 @@ Options:
   --screenshot <PNG>         render the window once to PNG and quit
   --panel <NAME>             bring a panel to the front (timeline, layers, brush, colour, onion, camera,
                              pegs, library, effects, sound, lipsync, timing, history, drawings,
-                             curves, palette, view2, navigator, tool-properties)
+                             curves, palette, view2, navigator, tool-properties, script)
   --open <NAME>              open a window: preferences, export, shortcuts, find, new-shot, canvas-size,
                              start, scene, colour-picker, reference, icons, radial, import-video, pen, print-frames
   --second-view <LOOK>       show the second view in a look: shot, drawing, camera, side
-  --layout <NAME>            start in a layout: drawing, timing, ink-paint, sheet
+  --layout <NAME>            start in a layout: drawing, timing, ink-paint, sheet, scripting
   --vertical                 show the exposure sheet down the page
   --tool <NAME>              start with a tool (pencil, ink, fill, gradient, select, shape …)
   --bench-playback <SECONDS> play the shot for SECONDS, print frame timing and quit
@@ -101,7 +101,7 @@ pub const OPEN_NAMES: [&str; 15] = [
 /// The right-click menus `--context-menu` knows.
 pub const CONTEXT_MENU_NAMES: [&str; 11] = ["canvas", "selection", "cell", "ruler", "layer", "tool", "tab", "swatch", "brush", "library", "onion"];
 /// The layouts `--layout` knows.
-pub const LAYOUT_NAMES: [&str; 4] = ["drawing", "timing", "ink-paint", "sheet"];
+pub const LAYOUT_NAMES: [&str; 5] = ["drawing", "timing", "ink-paint", "sheet", "scripting"];
 
 #[derive(Debug, PartialEq)]
 pub enum Launch {

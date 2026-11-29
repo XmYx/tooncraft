@@ -264,6 +264,8 @@ pub struct ToonApp {
     pub preferences: crate::preferences::State,
     /// Recent shots (File ▸ Open Recent, the start window).
     pub recent_files: crate::start_screen::Recent,
+    /// The Script panel: the editor, its arguments and the log.
+    pub script: crate::script_panel::State,
     pub start: crate::start_screen::Start,
     /// The Scene Settings window, while open.
     pub scene_form: Option<crate::scene_menus::SceneForm>,
@@ -477,6 +479,7 @@ impl ToonApp {
             print: (tooncraft_interop::sheet_pdf::Paper::A4, 4),
             export_memory: Default::default(),
             find: Default::default(),
+            script: Default::default(),
             import_dialog: None,
             video_dialog: None,
             scene_presets: crate::scene_presets::State::new(!cfg!(test) && cli.screenshot.is_none()),

@@ -20,6 +20,19 @@ for f in range(0, length(), 2) {
 }
 ```
 
+## In the app
+
+The Script panel (Window ▸ Script, or the Script workspace in the top bar, `--layout scripting`)
+edits a script and runs it on the open shot: Run, Edit ▸ Run Script (F5, remappable in the
+shortcut editor) or Ctrl+Enter in the editor. The run starts on the current frame and layer, is one
+undo step named after the script file, and is limited to 5 seconds because it runs on the window's
+thread (the window waits for it). What the script prints goes to the log below the editor (the
+last 2000 lines, 512 KiB in all, each cut at 400 characters); an error says where, Go to Line puts
+the cursor there, and nothing is changed. Arguments are `name=value` pairs separated by `;`. New
+Script, Open Script…, Save Script and Save Script As… are commands too (Find Command, the panel's
+`⋯` menu); New and Open ask before discarding unsaved changes. A script is at most 1 MiB in the
+editor, on disk and in a run.
+
 ## Model
 
 - **Changes are commands.** `run(#{cmd: …, …})` applies one `tooncraft_engine::Command`, written
