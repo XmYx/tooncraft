@@ -40,7 +40,7 @@ pub enum Pane {
 
 impl Pane {
     /// Every panel, in the Window menu's order.
-    pub const ALL: [Pane; 23] = [
+    pub const ALL: [Pane; 24] = [
         Pane::Canvas,
         Pane::Timeline,
         Pane::Colour,
