@@ -185,6 +185,7 @@ tooncraft	Cancel
 tooncraft	Cancel Distort	
 tooncraft	Cancel Mesh Warp	
 tooncraft	Cannot read this video: {reason}	
+tooncraft	Cannot record: {error}	
 tooncraft	Canvas	
 tooncraft	Canvas Size	
 tooncraft	Canvas Size…	
@@ -673,6 +674,7 @@ tooncraft	Ink pen
 tooncraft	Inks	
 tooncraft	Input	
 tooncraft	Input black	
+tooncraft	Input level	
 tooncraft	Input white	
 tooncraft	Insert Frame	
 tooncraft	Insert Frame in All Layers	
@@ -842,6 +844,7 @@ tooncraft	Merge every visible layer into one
 tooncraft	Merge every visible layer into one and remove the hidden layers	
 tooncraft	Merge the layer into the one below it	
 tooncraft	Mesh Warp	
+tooncraft	Microphone	
 tooncraft	Mirror View	
 tooncraft	Mirror four ways	
 tooncraft	Mirror left and right	
@@ -942,6 +945,7 @@ tooncraft	No later drawing on this layer
 tooncraft	No later marker	
 tooncraft	No mark	
 tooncraft	No markers yet	
+tooncraft	No microphone found	
 tooncraft	No next drawing	
 tooncraft	No other key drawing on this layer; mark keys from a cell's right-click menu	
 tooncraft	No pegs yet. Add one in the Pegs panel to see its keys here.	
@@ -972,6 +976,7 @@ tooncraft	Nothing to paint: no enclosed areas match this drawing's colours
 tooncraft	Nothing to redo	
 tooncraft	Nothing to select there	
 tooncraft	Nothing to undo	
+tooncraft	Nothing was recorded	
 tooncraft	Now showing drawing {id}	
 tooncraft	Nudge the selection (Shift: 10 px)	
 tooncraft	OK	
@@ -1134,6 +1139,7 @@ tooncraft	Play Macro…
 tooncraft	Play Selection	
 tooncraft	Play Sound	
 tooncraft	Play around this frame	
+tooncraft	Play the shot while recording	
 tooncraft	Playback	
 tooncraft	Playback loops back after this frame	
 tooncraft	Playback speed; the sound plays only at 100 %	
@@ -1217,12 +1223,16 @@ tooncraft	Recolour the line with the current colour
 tooncraft	Recoloured	
 tooncraft	Record Macro	
 tooncraft	Record Motion	
+tooncraft	Record Voice	
 tooncraft	Record armed	
+tooncraft	Record from the microphone, starting at the current frame	
 tooncraft	Record motion armed: with the Transform tool, drag the layer and it records while the shot plays	
 tooncraft	Record motion off	
 tooncraft	Recorded motion on {n} frames	
+tooncraft	Recorded {seconds} s into {file}	
 tooncraft	Recording	
 tooncraft	Recording a macro: every step from now on is kept until you stop	
+tooncraft	Recording from frame {frame}…	
 tooncraft	Recording motion: Escape drops the take	
 tooncraft	Recover	
 tooncraft	Recover unsaved work	
@@ -1504,6 +1514,7 @@ tooncraft	Steps after
 tooncraft	Steps before	
 tooncraft	Stop	
 tooncraft	Stop Following the Line Layer	
+tooncraft	Stop Recording	
 tooncraft	Stop Recording and Save Macro… ({n} steps)	
 tooncraft	Stop {n}	
 tooncraft	Stopped recording: no steps were recorded	
@@ -1529,6 +1540,7 @@ tooncraft	Swatch changed
 tooncraft	Swatch name	
 tooncraft	Swatch {name}, #{hex}	
 tooncraft	Symmetry	
+tooncraft	System default	
 tooncraft	System language	
 tooncraft	TGA Sequence	
 tooncraft	TGA Sequence…	
@@ -1571,16 +1583,21 @@ tooncraft	The layer has no other drawing
 tooncraft	The layer is locked	
 tooncraft	The layers from the side, at their depth; drag one to move it nearer or farther	
 tooncraft	The layers marked Reference layer, and this one	
+tooncraft	The microphone gives an unsupported sample format ({format})	
+tooncraft	The microphone {name} is not connected	
 tooncraft	The other tools of this group	
 tooncraft	The painted area is too detailed to make a selection from	
 tooncraft	The picker in a window of its own	
 tooncraft	The radial menu's palette is empty: add commands to it in the Tool Palette panel	
+tooncraft	The recording reached ten minutes and was stopped	
+tooncraft	The recording was not saved: {error}	
 tooncraft	The selection is too detailed to keep; nothing changed	
 tooncraft	The shot has as many palettes as it can hold	
 tooncraft	The shot has no sound	
 tooncraft	The size changes around the centre; Canvas Size… keeps another part in place. Each change is one undo step.	
 tooncraft	The tool has no brush	
 tooncraft	The whole picture in the second view	
+tooncraft	There is no folder to keep the recording in	
 tooncraft	There is no layer above	
 tooncraft	There is no layer below	
 tooncraft	Thicken lines	
