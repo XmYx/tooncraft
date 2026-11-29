@@ -10,7 +10,7 @@ use crate::app::ToonApp;
 
 /// The name field's id (tests type into it).
 fn name_id() -> egui::Id {
-    egui::Id::new("tooncraft-shot-name")
+    egui::Id::unique("tooncraft-shot-name")
 }
 
 /// Edit shot `id`: the frame and layer start at the top of it.
