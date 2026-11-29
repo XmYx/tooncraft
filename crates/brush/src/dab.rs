@@ -23,6 +23,25 @@ pub struct Dab {
     pub cell: u16,
     /// Distance from the start of the stroke, in brush diameters (ribbon tips).
     pub along: f32,
+    /// Where the copies of a dual tip's second tip land.
+    pub dual: DualPlace,
+}
+
+/// The copies of a dual tip's second tip in one dab: each its offset from the dab's centre (in
+/// canvas pixels) and its turn (cosine and sine).
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct DualPlace {
+    pub count: u8,
+    pub at: [[f32; 4]; crate::MAX_DUAL_COUNT as usize],
+}
+
+/// A dual tip's second shape, resolved for a stroke.
+#[derive(Clone, Debug)]
+pub(crate) struct DualShape {
+    pub tip: Option<std::sync::Arc<crate::Tip>>,
+    pub size: f32,
+    pub hardness: f32,
+    pub mode: crate::DualMode,
 }
 
 /// Shape parameters precomputed for a stroke.
@@ -35,6 +54,7 @@ pub(crate) struct Shape {
     pub tip: Option<std::sync::Arc<crate::Tip>>,
     pub tip_mode: crate::TipMode,
     pub cells: u16,
+    pub dual: Option<DualShape>,
 }
 
 impl Dab {
@@ -61,25 +81,36 @@ impl Dab {
             } else {
                 tip.sample_cell(u / r, v / r, self.cell, shape.cells)
             }
-        } else if shape.kind == BrushKind::Airbrush || shape.hardness <= 0.0 {
-            // gaussian-like falloff, zero at the radius
-            let t = (d / r).min(1.0);
-            let g = (1.0 - t * t).max(0.0);
-            g * g
         } else {
-            // flat core up to the hardness radius, then a smooth shoulder; at least a 1 px
-            // antialiased edge so small brushes stay smooth
-            let edge = (r * (1.0 - shape.hardness)).max(0.7);
-            let inner = r - edge;
-            if d <= inner {
-                1.0
-            } else {
-                let t = ((d - inner) / (r + 0.5 - inner)).clamp(0.0, 1.0);
-                1.0 - t * t * (3.0 - 2.0 * t)
-            }
+            round(d, r, if shape.kind == BrushKind::Airbrush { 0.0 } else { shape.hardness })
         };
         if a <= 0.0 {
             return 0.0;
+        }
+        if let Some(dual) = &shape.dual
+            && self.dual.count > 0
+        {
+            let r2 = (r * dual.size).max(0.25);
+            let mut m = 0.0f32;
+            for p in self.dual.at.iter().take(self.dual.count as usize) {
+                let (qx, qy) = (cx - p[0], cy - p[1]);
+                let (u2, v2) = (qx * p[2] + qy * p[3], -qx * p[3] + qy * p[2]);
+                if u2.abs() > r2 + 1.0 || v2.abs() > r2 + 1.0 {
+                    continue;
+                }
+                let c = match &dual.tip {
+                    Some(tip) => tip.sample(u2 / r2, v2 / r2),
+                    None => round((u2 * u2 + v2 * v2).sqrt(), r2, dual.hardness),
+                };
+                m = m.max(c);
+                if m >= 1.0 {
+                    break;
+                }
+            }
+            a = dual.mode.combine(a, m);
+            if a <= 0.0 {
+                return 0.0;
+            }
         }
         if shape.grain > 0.0 {
             let g = shape.texture.height(px as f32, py as f32);
@@ -89,6 +120,25 @@ impl Dab {
             a *= 1.0 - shape.grain * (1.0 - t);
         }
         (a * self.alpha).clamp(0.0, 1.0)
+    }
+}
+
+/// A round tip's coverage at distance `d` from its centre: a gaussian-like falloff for hardness
+/// 0, otherwise a flat core up to the hardness radius and a smooth shoulder (at least a 1 px
+/// antialiased edge so small brushes stay smooth).
+fn round(d: f32, r: f32, hardness: f32) -> f32 {
+    if hardness <= 0.0 {
+        let t = (d / r).min(1.0);
+        let g = (1.0 - t * t).max(0.0);
+        return g * g;
+    }
+    let edge = (r * (1.0 - hardness)).max(0.7);
+    let inner = r - edge;
+    if d <= inner {
+        1.0
+    } else {
+        let t = ((d - inner) / (r + 0.5 - inner)).clamp(0.0, 1.0);
+        1.0 - t * t * (3.0 - 2.0 * t)
     }
 }
 

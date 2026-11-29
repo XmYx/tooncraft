@@ -24,10 +24,13 @@ fn percentile(v: &mut [f64], p: f64) -> f64 {
     v[i.min(v.len() - 1)]
 }
 
-fn stroke_latency(brush: Brush) -> Result<(f64, f64, f64), String> {
+/// Per pen sample: the mean, median and 99th percentile; and the slowest pen-up (where
+/// watercolour edges are worked out), all in milliseconds.
+fn stroke_latency(brush: Brush) -> Result<(f64, f64, f64, f64), String> {
     let mut e = Engine::new(Project::new("bench", 1920, 1080, 24, 1).map_err(|e| e.to_string())?);
     let kind = brush.kind;
     let mut times = Vec::new();
+    let mut up = 0.0f64;
     for s in 0..20 {
         if matches!(kind, BrushKind::Eraser | BrushKind::Smudge) || brush.wet.pickup > 0.0 {
             // erase, smudge or mix with real ink: lay down a wide band first, outside the timing
@@ -51,10 +54,12 @@ fn stroke_latency(brush: Brush) -> Result<(f64, f64, f64), String> {
             e.stroke_to(sample).map_err(|e| e.to_string())?;
             times.push(t0.elapsed().as_secs_f64() * 1000.0);
         }
+        let t0 = Instant::now();
         e.end_stroke().map_err(|e| e.to_string())?;
+        up = up.max(t0.elapsed().as_secs_f64() * 1000.0);
     }
     let mean = times.iter().sum::<f64>() / times.len().max(1) as f64;
-    Ok((mean, percentile(&mut times.clone(), 0.5), percentile(&mut times, 0.99)))
+    Ok((mean, percentile(&mut times.clone(), 0.5), percentile(&mut times, 0.99), up))
 }
 
 pub fn run(json: bool) -> Result<(), String> {
@@ -79,16 +84,24 @@ pub fn run(json: bool) -> Result<(), String> {
         ("stroke: ink 500 px", ink(500.0)),
         ("stroke: chalk 1000 px, paper grain", Brush { size: 1000.0, ..Brush::preset(BrushKind::Chalk) }),
         ("stroke: watercolour 600 px (wet mixing)", Brush { size: 600.0, ..Brush::preset(BrushKind::Watercolour) }),
+        ("stroke: watercolour 1000 px (wet mixing)", Brush { size: 1000.0, ..Brush::preset(BrushKind::Watercolour) }),
+        ("stroke: smudge 600 px", Brush { size: 600.0, ..Brush::preset(BrushKind::Smudge) }),
+        ("stroke: blur 600 px", Brush { size: 600.0, wet: Wet { pickup: 1.0, ..Wet::default() }, ..Brush::preset(BrushKind::Smudge) }),
+        (
+            "stroke: chalk 300 px, dual tip (4 copies)",
+            Brush { size: 300.0, dual: Some(tooncraft_brush::Dual { count: 4, ..Default::default() }), ..Brush::preset(BrushKind::Chalk) },
+        ),
         ("stroke: eraser 40 px", Brush { size: 40.0, ..Brush::preset(BrushKind::Eraser) }),
         ("stroke: ink 6 px, 25 response curves and jitter", busy),
         ("stroke: chalk 30 px, canvas-weave grain", Brush { size: 30.0, grain_kind: GrainKind::Canvas, ..Brush::preset(BrushKind::Chalk) }),
         ("stroke: watercolour 34 px (wet mixing)", Brush { size: 34.0, wet: Wet { pickup: 0.5, ..Wet::default() }, ..Brush::preset(BrushKind::Watercolour) }),
         ("stroke: smudge 30 px", Brush { size: 30.0, ..Brush::preset(BrushKind::Smudge) }),
     ] {
-        let (mean, p50, p99) = stroke_latency(brush)?;
+        let (mean, p50, p99, up) = stroke_latency(brush)?;
         rows.push((format!("{name}, mean per sample"), mean, "ms"));
         rows.push((format!("{name}, median"), p50, "ms"));
         rows.push((format!("{name}, 99th percentile"), p99, "ms"));
+        rows.push((format!("{name}, slowest pen-up"), up, "ms"));
     }
     let mut demo = tooncraft_engine::demo::demo(1920, 1080).map_err(|e| e.to_string())?;
     let t0 = Instant::now();
