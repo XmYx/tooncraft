@@ -2,8 +2,15 @@
 //! stacking them bottom to top. Layer nodes give a layer's picture (its drawing through its
 //! transform, its mask, matte and effects, at its opacity); effect nodes run one effect on their
 //! input; blend nodes lay one picture over another in a blend mode; mask nodes keep a picture
-//! inside (or outside) another's shape; the output node is the frame. When the graph is switched
-//! on and its output is linked, the compositor shows what it gives; otherwise the layer stack.
+//! inside (or outside) another's shape or brightness; transform nodes move, scale and turn a
+//! picture (keyable); colour nodes give a solid colour; the output node is the frame. When the
+//! graph is switched on and its output is linked, the compositor shows what it gives; otherwise
+//! the layer stack. Any node's own picture can be built on its own ([`CompGraph::render_node`]),
+//! for a viewer that shows one node.
+//!
+//! Effects that read other pictures take them from ports: light wrap from its `Background`
+//! input, displace, matte tone and normal light from their `Map` input (or, with nothing linked
+//! there, from the layer the effect names).
 //!
 //! The graph comes from files, so it is hostile: [`CompGraph::sanitized`] caps the nodes and
 //! links, drops links to missing nodes or ports and links that would close a loop, and sanitizes
@@ -19,6 +26,102 @@ use tooncraft_raster::{BlendMode, RgbaImage};
 pub const MAX_NODES: usize = 256;
 /// Most links in a graph.
 pub const MAX_LINKS: usize = 1024;
+/// Most keys on a transform node.
+pub const MAX_PLACE_KEYS: usize = 1024;
+
+/// Where a transform node puts its picture: moved by `x`, `y` pixels, scaled by `scale_x`,
+/// `scale_y` (negative flips) and turned `angle` degrees, about the middle of the frame.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Placement {
+    #[serde(default)]
+    pub x: f32,
+    #[serde(default)]
+    pub y: f32,
+    #[serde(default = "one")]
+    pub scale_x: f32,
+    #[serde(default = "one")]
+    pub scale_y: f32,
+    #[serde(default)]
+    pub angle: f32,
+}
+
+impl Default for Placement {
+    fn default() -> Placement {
+        Placement { x: 0.0, y: 0.0, scale_x: 1.0, scale_y: 1.0, angle: 0.0 }
+    }
+}
+
+impl Placement {
+    /// Moves within ±1e5 pixels, scales within ±100, angles within ±3600 degrees; NaN is neutral.
+    pub fn sanitized(self) -> Placement {
+        let f = |v: f32, lo: f32, hi: f32, d: f32| if v.is_finite() { v.clamp(lo, hi) } else { d };
+        Placement {
+            x: f(self.x, -1e5, 1e5, 0.0),
+            y: f(self.y, -1e5, 1e5, 0.0),
+            scale_x: f(self.scale_x, -100.0, 100.0, 1.0),
+            scale_y: f(self.scale_y, -100.0, 100.0, 1.0),
+            angle: f(self.angle, -3600.0, 3600.0, 0.0),
+        }
+    }
+
+    fn lerp(&self, to: &Placement, t: f32) -> Placement {
+        let m = |a: f32, b: f32| a + (b - a) * t;
+        Placement { x: m(self.x, to.x), y: m(self.y, to.y), scale_x: m(self.scale_x, to.scale_x), scale_y: m(self.scale_y, to.scale_y), angle: m(self.angle, to.angle) }
+    }
+
+    /// The map from the input picture to the output, for a frame of `size`.
+    pub fn affine(&self, size: (u32, u32)) -> crate::Affine {
+        let pivot = (size.0 as f32 / 2.0, size.1 as f32 / 2.0);
+        crate::Affine::about(pivot, self.x, self.y, self.scale_x, self.scale_y, self.angle.to_radians())
+    }
+}
+
+/// A transform node's placement at one frame.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PlaceKey {
+    pub frame: u32,
+    pub place: Placement,
+}
+
+/// The placement at `frame`: `place` without keys; with keys, a straight line between the keys
+/// either side, held before the first and after the last.
+pub fn placement_at(place: &Placement, keys: &[PlaceKey], frame: u32) -> Placement {
+    let Some(first) = keys.first() else { return *place };
+    if frame <= first.frame {
+        return first.place;
+    }
+    let i = keys.partition_point(|k| k.frame <= frame);
+    match (keys.get(i.wrapping_sub(1)), keys.get(i)) {
+        (Some(a), Some(b)) if b.frame > a.frame => a.place.lerp(&b.place, (frame - a.frame) as f32 / (b.frame - a.frame) as f32),
+        (Some(a), _) => a.place,
+        _ => *place,
+    }
+}
+
+/// Set (or replace) the key at `frame`; false when the node already holds [`MAX_PLACE_KEYS`].
+pub fn set_place_key(keys: &mut Vec<PlaceKey>, frame: u32, place: Placement) -> bool {
+    let place = place.sanitized();
+    match keys.binary_search_by_key(&frame, |k| k.frame) {
+        Ok(i) => {
+            if let Some(k) = keys.get_mut(i) {
+                k.place = place;
+            }
+            true
+        }
+        Err(i) if keys.len() < MAX_PLACE_KEYS => {
+            keys.insert(i, PlaceKey { frame, place });
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+fn sanitize_keys(keys: Vec<PlaceKey>) -> Vec<PlaceKey> {
+    let mut keys: Vec<PlaceKey> = keys.into_iter().take(MAX_PLACE_KEYS).map(|k| PlaceKey { frame: k.frame, place: k.place.sanitized() }).collect();
+    keys.sort_by_key(|k| k.frame);
+    keys.dedup_by_key(|k| k.frame);
+    keys
+}
 
 /// What a node does.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -35,11 +138,23 @@ pub enum NodeKind {
         #[serde(default = "one")]
         opacity: f32,
     },
-    /// The picture kept inside the matte's shape (or outside, with `invert`).
+    /// The picture kept inside the matte's shape (or outside, with `invert`); with `luma`, by
+    /// the matte's brightness instead of its coverage.
     Mask {
         #[serde(default)]
         invert: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        luma: bool,
     },
+    /// The input moved, scaled and turned (see [`Placement`]); with `keys`, animated.
+    Transform {
+        #[serde(default)]
+        place: Placement,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        keys: Vec<PlaceKey>,
+    },
+    /// A solid colour over the whole frame (straight RGBA). No inputs.
+    Colour { colour: [u8; 4] },
     /// The frame.
     Output,
 }
@@ -48,16 +163,49 @@ fn one() -> f32 {
     1.0
 }
 
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+/// Does this effect read a map picture (another layer's, or its `Map` input)?
+fn reads_map(k: &tooncraft_fx::EffectKind) -> bool {
+    use tooncraft_fx::EffectKind as K;
+    matches!(k, K::Displace { .. } | K::MatteTone { .. } | K::NormalLight { .. })
+}
+
+/// The id an effect node gives the picture on its `Map` input (no layer has it).
+const MAP_ID: u64 = u64::MAX;
+
+/// Point an effect that reads a map at [`MAP_ID`], in its parameters and every key.
+fn read_map_port(kind: &mut tooncraft_fx::EffectKind) {
+    use tooncraft_fx::EffectKind as K;
+    match kind {
+        K::Displace { layer, .. } | K::MatteTone { layer, .. } => *layer = MAP_ID,
+        K::NormalLight { normals, .. } => *normals = Some(MAP_ID),
+        _ => {}
+    }
+}
+
 impl NodeKind {
     /// The names of its inputs, top to bottom (the host translates them).
     pub fn inputs(&self) -> &'static [&'static str] {
         match self {
-            NodeKind::Layer { .. } => &[],
-            NodeKind::Effect { .. } => &["Picture"],
+            NodeKind::Layer { .. } | NodeKind::Colour { .. } => &[],
+            NodeKind::Effect { effect } => match (effect.kind.needs_below(), reads_map(&effect.kind)) {
+                (false, false) => &["Picture"],
+                (true, false) => &["Picture", "Background"],
+                (false, true) => &["Picture", "Map"],
+                (true, true) => &["Picture", "Background", "Map"],
+            },
             NodeKind::Blend { .. } => &["Back", "Front"],
             NodeKind::Mask { .. } => &["Picture", "Matte"],
-            NodeKind::Output => &["Picture"],
+            NodeKind::Transform { .. } | NodeKind::Output => &["Picture"],
         }
+    }
+
+    /// The input named `name`, if it has one.
+    pub fn input_named(&self, name: &str) -> Option<usize> {
+        self.inputs().iter().position(|n| *n == name)
     }
 
     /// Does it have an output?
@@ -69,6 +217,7 @@ impl NodeKind {
         match self {
             NodeKind::Effect { effect } => NodeKind::Effect { effect: effect.sanitized() },
             NodeKind::Blend { mode, opacity } => NodeKind::Blend { mode, opacity: if opacity.is_finite() { opacity.clamp(0.0, 1.0) } else { 1.0 } },
+            NodeKind::Transform { place, keys } => NodeKind::Transform { place: place.sanitized(), keys: sanitize_keys(keys) },
             k => k,
         }
     }
@@ -280,8 +429,15 @@ impl CompGraph {
     /// The nodes the output reads, directly or through others (each once, the output itself
     /// left out), and how many links from each of them those nodes and the output read.
     fn reachable(&self) -> HashMap<u64, usize> {
+        match self.output() {
+            Some(out) => self.reachable_from(out),
+            None => HashMap::new(),
+        }
+    }
+
+    /// [`CompGraph::reachable`] from any node.
+    fn reachable_from(&self, out: u64) -> HashMap<u64, usize> {
         let mut uses: HashMap<u64, usize> = HashMap::new();
-        let Some(out) = self.output() else { return uses };
         let mut stack = vec![out];
         let mut seen = std::collections::HashSet::new();
         while let Some(n) = stack.pop() {
@@ -316,6 +472,23 @@ impl CompGraph {
         let src = self.source(out, 0)?;
         let mut ev = Eval { graph: self, frame, size, layer, uses: self.reachable(), done: HashMap::new() };
         Some(ev.take(src, 0))
+    }
+
+    /// One node's own picture at `frame` (the output node's is what feeds it), whether or not
+    /// the graph is switched on: for a viewer that shows one node. `None` when there is no such
+    /// node or it would not fit in [`MAX_GRAPH_BYTES`].
+    pub fn render_node(&self, node: u64, frame: u32, size: (u32, u32), layer: &dyn Fn(u64) -> Option<RgbaImage>) -> Option<RgbaImage> {
+        let n = self.node(node)?;
+        let frame_bytes = size.0 as u64 * size.1 as u64 * 4;
+        let uses = self.reachable_from(node);
+        if (uses.len() as u64).saturating_add(1).saturating_mul(frame_bytes) > MAX_GRAPH_BYTES {
+            return None;
+        }
+        let mut ev = Eval { graph: self, frame, size, layer, uses, done: HashMap::new() };
+        Some(match n.kind {
+            NodeKind::Output => ev.input(node, 0, 0),
+            _ => ev.build(node, 0),
+        })
     }
 }
 
@@ -369,9 +542,23 @@ impl Eval<'_> {
         }
         match self.graph.node(id).map(|n| n.kind.clone()) {
             Some(NodeKind::Layer { layer: l }) => (self.layer)(l).filter(|i| (i.width, i.height) == self.size).unwrap_or_else(|| self.blank()),
-            Some(NodeKind::Effect { effect }) => {
+            Some(NodeKind::Effect { mut effect }) => {
+                let kind = NodeKind::Effect { effect: effect.clone() };
                 let mut img = self.input(id, 0, depth);
-                tooncraft_fx::apply_stack(&mut img, std::slice::from_ref(&effect), self.frame, None);
+                let below = kind.input_named("Background").map(|i| self.input(id, i, depth));
+                // the map: the `Map` input when linked, else the layer the effect names
+                let map = match kind.input_named("Map") {
+                    Some(i) if self.graph.source(id, i).is_some() => {
+                        read_map_port(&mut effect.kind);
+                        effect.keys.iter_mut().for_each(|k| read_map_port(&mut k.value));
+                        Some((MAP_ID, self.input(id, i, depth)))
+                    }
+                    Some(_) => effect.at(self.frame).source_layer().and_then(|l| (self.layer)(l).filter(|i| (i.width, i.height) == self.size).map(|img| (l, img))),
+                    None => None,
+                };
+                let layers: Vec<(u64, RgbaImage)> = map.into_iter().collect();
+                let inputs = tooncraft_fx::Inputs { below: below.as_ref(), layers: &layers };
+                tooncraft_fx::apply_stack_with(&mut img, (0, 0), std::slice::from_ref(&effect), self.frame, inputs);
                 img
             }
             Some(NodeKind::Blend { mode, opacity }) => {
@@ -380,11 +567,18 @@ impl Eval<'_> {
                 back.composite(&front, mode, opacity);
                 back
             }
-            Some(NodeKind::Mask { invert }) => {
+            Some(NodeKind::Transform { place, keys }) => {
+                let img = self.input(id, 0, depth);
+                transformed(&img, &placement_at(&place, &keys, self.frame).affine(self.size))
+            }
+            Some(NodeKind::Colour { colour }) => RgbaImage::filled(self.size.0, self.size.1, tooncraft_raster::premultiply(colour)),
+            Some(NodeKind::Mask { invert, luma }) => {
                 let mut img = self.input(id, 0, depth);
                 let matte = self.input(id, 1, depth);
                 for (d, s) in img.data.as_chunks_mut::<4>().0.iter_mut().zip(matte.data.as_chunks::<4>().0.iter()) {
-                    let k = if invert { 255 - s[3] } else { s[3] };
+                    // premultiplied, so the brightness is already weighted by coverage
+                    let m = if luma { ((s[0] as u32 * 54 + s[1] as u32 * 183 + s[2] as u32 * 19 + 128) >> 8).min(255) as u8 } else { s[3] };
+                    let k = if invert { 255 - m } else { m };
                     if k < 255 {
                         *d = tooncraft_raster::scale_alpha(*d, k);
                     }
@@ -394,6 +588,22 @@ impl Eval<'_> {
             Some(NodeKind::Output) | None => self.blank(),
         }
     }
+}
+
+/// `img` drawn through `t` (input pixels → output pixels) onto a transparent picture of its size.
+fn transformed(img: &RgbaImage, t: &crate::Affine) -> RgbaImage {
+    if t.is_identity(1e-6) {
+        return img.clone();
+    }
+    let mut out = RgbaImage::transparent(img.width, img.height);
+    let Some(inv) = t.inverse().filter(|i| i.is_finite()) else { return out };
+    let w = img.width as usize;
+    for (i, d) in out.data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let (x, y) = ((i % w.max(1)) as f32 + 0.5, (i / w.max(1)) as f32 + 0.5);
+        let (sx, sy) = inv.apply(x, y);
+        *d = tooncraft_raster::sample_bilinear(img, sx, sy);
+    }
+    out
 }
 
 fn finite_pos(p: [f32; 2]) -> [f32; 2] {
@@ -454,13 +664,13 @@ mod tests {
         let p = img.pixel(1, 1);
         assert!(p[0] > 100 && p[2] > 100 && p[3] == 255, "half blue over red: {p:?}");
         // a mask by a missing layer keeps nothing
-        let mask = g.add(NodeKind::Mask { invert: false }, [0.0, 0.0]).unwrap();
+        let mask = g.add(NodeKind::Mask { invert: false, luma: false }, [0.0, 0.0]).unwrap();
         let gone = g.add(NodeKind::Layer { layer: 99 }, [0.0, 0.0]).unwrap();
         g.link(CompLink { from: blend, to: mask, input: 0 }).unwrap();
         g.link(CompLink { from: gone, to: mask, input: 1 }).unwrap();
         g.link(CompLink { from: mask, to: out, input: 0 }).unwrap();
         assert_eq!(g.render(0, (4, 4), &layer).unwrap().pixel(1, 1)[3], 0);
-        g.set_kind(mask, NodeKind::Mask { invert: true }).unwrap();
+        g.set_kind(mask, NodeKind::Mask { invert: true, luma: false }).unwrap();
         assert_eq!(g.render(0, (4, 4), &layer).unwrap().pixel(1, 1)[3], 255, "inverted: everything kept");
         g.enabled = false;
         assert!(g.render(0, (4, 4), &layer).is_none(), "switched off: the layer stack");
@@ -519,5 +729,139 @@ mod tests {
         assert!(g.fits((64, 64)));
         assert!(!g.fits((16384, 16384)), "102 pictures of 1 GiB each");
         assert!(g.render(0, (16384, 16384), &|_| None).is_none());
+    }
+
+    fn effect(kind: tooncraft_fx::EffectKind) -> NodeKind {
+        NodeKind::Effect { effect: tooncraft_fx::Effect::new(kind) }
+    }
+
+    /// A graph of `source` → `node` → output, with `extra` linked into `node`'s other inputs.
+    fn chain(node: NodeKind, extra: &[(usize, NodeKind)]) -> (CompGraph, u64) {
+        let mut g = CompGraph { enabled: true, ..Default::default() };
+        let src = g.add(NodeKind::Layer { layer: 1 }, [0.0, 0.0]).unwrap();
+        let n = g.add(node, [0.0, 0.0]).unwrap();
+        let out = g.add(NodeKind::Output, [0.0, 0.0]).unwrap();
+        g.link(CompLink { from: src, to: n, input: 0 }).unwrap();
+        for (input, k) in extra {
+            let e = g.add(k.clone(), [0.0, 0.0]).unwrap();
+            g.link(CompLink { from: e, to: n, input: *input }).unwrap();
+        }
+        g.link(CompLink { from: n, to: out, input: 0 }).unwrap();
+        (g, n)
+    }
+
+    #[test]
+    fn transforms_move_and_animate_the_picture() {
+        // a 1-pixel dot in the corner of an 8×8 frame
+        let dot = || {
+            let mut i = RgbaImage::transparent(8, 8);
+            i.data[..4].copy_from_slice(&[255, 0, 0, 255]);
+            Some(i)
+        };
+        let moved = Placement { x: 3.0, y: 2.0, ..Default::default() };
+        let (mut g, n) = chain(NodeKind::Transform { place: moved, keys: vec![] }, &[]);
+        let img = g.render(0, (8, 8), &|_| dot()).unwrap();
+        assert_eq!(img.pixel(3, 2), [255, 0, 0, 255], "moved by 3, 2");
+        assert_eq!(img.pixel(0, 0)[3], 0);
+        // keys: from no move at frame 0 to 4 across at frame 4; halfway at frame 2
+        let mut keys = Vec::new();
+        assert!(set_place_key(&mut keys, 4, Placement { x: 4.0, ..Default::default() }));
+        assert!(set_place_key(&mut keys, 0, Placement::default()));
+        assert_eq!(keys.iter().map(|k| k.frame).collect::<Vec<_>>(), [0, 4], "kept in frame order");
+        g.set_kind(n, NodeKind::Transform { place: Placement::default(), keys }).unwrap();
+        assert_eq!(g.render(2, (8, 8), &|_| dot()).unwrap().pixel(2, 0), [255, 0, 0, 255]);
+        assert_eq!(g.render(99, (8, 8), &|_| dot()).unwrap().pixel(4, 0), [255, 0, 0, 255], "held after the last key");
+        // a flat scale draws nothing rather than failing
+        let flat = Placement { scale_x: 0.0, ..Default::default() };
+        g.set_kind(n, NodeKind::Transform { place: flat, keys: vec![] }).unwrap();
+        assert!(g.render(0, (8, 8), &|_| dot()).unwrap().data.iter().all(|v| *v == 0));
+    }
+
+    #[test]
+    fn hostile_placements_are_clamped() {
+        let p = Placement { x: f32::NAN, y: f32::INFINITY, scale_x: 1e30, scale_y: f32::NEG_INFINITY, angle: -1e9 }.sanitized();
+        assert_eq!(p, Placement { x: 0.0, y: 0.0, scale_x: 100.0, scale_y: 1.0, angle: -3600.0 });
+        let keys = (0..MAX_PLACE_KEYS as u32 + 10).rev().map(|frame| PlaceKey { frame: frame / 2, place: Placement::default() }).collect();
+        let NodeKind::Transform { keys, .. } = (NodeKind::Transform { place: Placement::default(), keys }).sanitized() else { unreachable!() };
+        assert!(keys.len() <= MAX_PLACE_KEYS && keys.windows(2).all(|w| w[0].frame < w[1].frame), "capped, sorted, one key a frame");
+        let mut full: Vec<PlaceKey> = (0..MAX_PLACE_KEYS as u32).map(|frame| PlaceKey { frame, place: Placement::default() }).collect();
+        assert!(!set_place_key(&mut full, 5000, Placement::default()), "full");
+        assert!(set_place_key(&mut full, 3, Placement { x: 1.0, ..Default::default() }), "replacing is still fine");
+    }
+
+    #[test]
+    fn colour_nodes_and_brightness_mattes() {
+        // half-grey colour as the matte: by brightness half the picture stays, by coverage all of it
+        let grey = NodeKind::Colour { colour: [128, 128, 128, 255] };
+        let (mut g, n) = chain(NodeKind::Mask { invert: false, luma: true }, &[(1, grey)]);
+        let layer = |_: u64| Some(picture([255, 255, 255, 255]));
+        let a = g.render(0, (4, 4), &layer).unwrap().pixel(0, 0)[3];
+        assert!((120..=136).contains(&a), "half kept by brightness: {a}");
+        g.set_kind(n, NodeKind::Mask { invert: false, luma: false }).unwrap();
+        assert_eq!(g.render(0, (4, 4), &layer).unwrap().pixel(0, 0)[3], 255, "the colour covers everything");
+        // a colour node premultiplies its straight colour
+        let mut c = CompGraph { enabled: true, ..Default::default() };
+        let col = c.add(NodeKind::Colour { colour: [255, 0, 0, 128] }, [0.0, 0.0]).unwrap();
+        let out = c.add(NodeKind::Output, [0.0, 0.0]).unwrap();
+        c.link(CompLink { from: col, to: out, input: 0 }).unwrap();
+        assert_eq!(c.render(0, (2, 2), &|_| None).unwrap().pixel(1, 1), [128, 0, 0, 128]);
+        assert!(NodeKind::Colour { colour: [0; 4] }.inputs().is_empty());
+    }
+
+    #[test]
+    fn effects_read_their_background_and_map_inputs() {
+        use tooncraft_fx::EffectKind as K;
+        // light wrap has a background input; without one it does nothing
+        let wrap = effect(K::LightWrap { radius: 2.0, intensity: 2.0 });
+        assert_eq!(wrap.inputs(), ["Picture", "Background"]);
+        let displace = effect(K::Displace { layer: 7, amount_x: 2.0, amount_y: 0.0, brightness: false });
+        assert_eq!(displace.input_named("Map"), Some(1));
+        assert_eq!(blur().inputs(), ["Picture"]);
+        // a square of red in the middle of a 16×16 frame
+        let square = || {
+            let mut i = RgbaImage::transparent(16, 16);
+            for y in 6..10 {
+                for x in 6..10 {
+                    let o = (y * 16 + x) * 4;
+                    i.data[o..o + 4].copy_from_slice(&[255, 0, 0, 255]);
+                }
+            }
+            Some(i)
+        };
+        let white = NodeKind::Colour { colour: [255, 255, 255, 255] };
+        let (g, _) = chain(wrap.clone(), &[(1, white)]);
+        let lit = g.render(0, (16, 16), &|_| square()).unwrap().pixel(6, 6);
+        let (g, _) = chain(wrap, &[]);
+        let dark = g.render(0, (16, 16), &|_| square()).unwrap().pixel(6, 6);
+        assert!(lit[1] > dark[1], "the white background bleeds into the edge: {lit:?} vs {dark:?}");
+        // displace by a linked map (full red: the most to the right) moves the picture
+        let right = NodeKind::Colour { colour: [255, 128, 0, 255] };
+        let only_1 = |id: u64| if id == 1 { square() } else { None };
+        let (g, _) = chain(displace.clone(), &[(1, right)]);
+        let moved = g.render(0, (16, 16), &only_1).unwrap();
+        let (g, _) = chain(displace.clone(), &[]);
+        let still = g.render(0, (16, 16), &only_1).unwrap();
+        assert_ne!(moved.data, still.data, "the map input moves it");
+        assert_eq!(still.data, square().unwrap().data, "no map and no layer 7: unchanged");
+        // with nothing linked, the effect reads the layer it names
+        let by_layer = |id: u64| match id {
+            7 => Some(RgbaImage::filled(16, 16, [255, 128, 0, 255])),
+            _ => square(),
+        };
+        assert_eq!(g.render(0, (16, 16), &by_layer).unwrap().data, moved.data, "layer 7 as the map, the same move");
+    }
+
+    #[test]
+    fn any_node_can_be_viewed_on_its_own() {
+        let (mut g, n) = chain(NodeKind::Blend { mode: BlendMode::Normal, opacity: 1.0 }, &[(1, NodeKind::Colour { colour: [0, 0, 255, 255] })]);
+        g.enabled = false;
+        let layer = |_: u64| Some(picture([255, 0, 0, 255]));
+        assert_eq!(g.render_node(n, 0, (4, 4), &layer).unwrap().pixel(0, 0), [0, 0, 255, 255], "switched off, still viewable");
+        let src = g.source(n, 0).unwrap();
+        assert_eq!(g.render_node(src, 0, (4, 4), &layer).unwrap().pixel(0, 0), [255, 0, 0, 255]);
+        let out = g.output().unwrap();
+        assert_eq!(g.render_node(out, 0, (4, 4), &layer).unwrap().pixel(0, 0), [0, 0, 255, 255], "the output shows what feeds it");
+        assert!(g.render_node(4242, 0, (4, 4), &layer).is_none());
+        assert!(g.render_node(n, 0, (32768, 32768), &layer).is_none(), "three pictures of 4 GiB each");
     }
 }

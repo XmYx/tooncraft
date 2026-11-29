@@ -125,7 +125,7 @@ name appears once per area; an area with rows has a `Weight:` line; an O row giv
 | Traditional 2D animator (rough to clean-up) | Preview | Keys and breakdowns, spacing charts, re-timing, pegs, XDTS exchange; no exposure-sheet view, no stroke rulers |
 | Ink-and-paint artist | No | Gap-closing fill across frames works; no palette files, linked colour models, lock-transparency or auto-paint |
 | Cut-out or rigged character animator | No | Pegs with pivots and easing work; no deformers, kinematics or drawing-swap rigs |
-| Compositor finishing shots in the app | Preview | Keyframable effect stack, mattes, colour key, ProRes with alpha; no node graph, particles or motion blur |
+| Compositor finishing shots in the app | Preview | Keyframable effect stack, mattes, colour key, particles, motion blur, a compositing graph and ProRes with alpha; no node view or GPU effects yet |
 | Studio pipeline (many shots, many people) | No | Command-line control and XDTS work; one shot per project, no scripting language, no shared asset database |
 
 ## Brush engine
@@ -384,7 +384,7 @@ Weight: 7
 | Time effects: trails, frame blending, time remap | TV TB PD | D | M | Trails (up to 16 earlier pictures, fading), Frame blending (mix of the next frame) and Time remap (speed and start, keyable for ramps, reverse and holds) |
 | Transitions between cuts | TV TB PD | D | S | Transition effect: a layer comes in or leaves over a number of frames by dissolve, wipe, iris or push; a cut between two layers is one going out as the other comes in |
 | Effect presets and saved stacks | TV TB | D | S | Five built-in looks added as one undo step; any layer's stack saved to and opened from a .toonfx file |
-| Node compositing graph | TB | P | XL | The shot's compositing graph (layer, effect, blend, mask and output nodes) builds the frame when switched on: saved with the shot, loops refused, every edit one undo step (`edit_comp` command); no node view yet (it waits for the shared node editor, storytold/craft-libs#3337) |
+| Node compositing graph | TB | D | XL | The shot's compositing graph builds the frame when switched on: layer, colour, effect, blend, mask (by coverage or brightness), keyable transform and output nodes; effects read their background and map pictures from ports; any node can be built on its own for a viewer; saved with the shot, loops refused, memory capped, every edit one undo step (`edit_comp` command). The node view is the compositing-workspace row |
 
 ## Audio and lip-sync
 

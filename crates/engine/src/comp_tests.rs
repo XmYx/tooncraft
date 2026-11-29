@@ -91,3 +91,35 @@ fn the_graph_is_saved_with_the_shot() {
     assert_eq!(back.comp, e.project.comp);
     assert_eq!(render_frame(&back, 0, RenderOptions::default()), render_frame(&e.project, 0, RenderOptions::default()));
 }
+
+#[test]
+fn transform_colour_and_brightness_nodes_come_from_command_json_and_are_saved() {
+    let mut e = shot();
+    edit(&mut e, CompEdit::FromLayers).unwrap();
+    let before = render_frame(&e.project, 0, RenderOptions::default());
+    let out = e.project.comp.nodes.iter().find(|n| n.kind == NodeKind::Output).map(|n| n.id).unwrap();
+    let src = e.project.comp.source(out, 0).unwrap();
+    // the nodes as a command file gives them (the control protocol's JSON)
+    let add = |e: &mut Engine, json: &str| {
+        let edit: CompEdit = serde_json::from_str(json).unwrap();
+        e.apply(Command::EditComp { edit }).unwrap();
+        e.project.comp.nodes.iter().map(|n| n.id).max().unwrap()
+    };
+    let t = add(&mut e, r#"{"op":"add_node","kind":{"type":"transform","place":{"x":10,"angle":15},"keys":[{"frame":3,"place":{"x":-5}}]}}"#);
+    let c = add(&mut e, r#"{"op":"add_node","kind":{"type":"colour","colour":[255,255,255,255]}}"#);
+    let m = add(&mut e, r#"{"op":"add_node","kind":{"type":"mask","luma":true}}"#);
+    edit(&mut e, CompEdit::Link { from: src, to: t, input: 0 }).unwrap();
+    edit(&mut e, CompEdit::Link { from: t, to: m, input: 0 }).unwrap();
+    edit(&mut e, CompEdit::Link { from: c, to: m, input: 1 }).unwrap();
+    edit(&mut e, CompEdit::Link { from: m, to: out, input: 0 }).unwrap();
+    let after = render_frame(&e.project, 0, RenderOptions::default());
+    assert!(diff(&after, &before) > 50, "moved and turned");
+    let dir = Dir(std::env::temp_dir().join(format!("tooncraft-comp-kinds-{}", std::process::id())));
+    std::fs::create_dir_all(&dir.0).unwrap();
+    let path = dir.0.join("kinds.toon");
+    tooncraft_format::save(&path, &e.project).unwrap();
+    let back = tooncraft_format::load(&path).unwrap();
+    assert_eq!(back.comp, e.project.comp);
+    assert_eq!(render_frame(&back, 0, RenderOptions::default()), after);
+    assert_ne!(render_frame(&back, 3, RenderOptions::default()), after, "the transform's key moves it by frame 3");
+}
