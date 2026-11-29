@@ -252,3 +252,13 @@ fn a_shot_list_inside_a_shot_is_ignored() {
     }
     assert!(matches!(from_bytes(&out.finish().unwrap()), Err(FormatError::Damaged(_))));
 }
+
+#[test]
+fn nested_shots_round_trip() {
+    let mut p = sample();
+    let walk = p.add_shot("Walk", 6, None).unwrap();
+    p.layers[0].sequence = Some(tooncraft_doc::shots::Sequence { shot: walk, start: 3, looped: true });
+    let q = from_bytes(&to_bytes(&p).unwrap()).unwrap();
+    assert_eq!(q.layers[0].sequence, p.layers[0].sequence);
+    assert_eq!(q, p);
+}
