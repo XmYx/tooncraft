@@ -30,7 +30,7 @@ fn autocorr(x: &[f32], n: usize) -> Vec<f32> {
 /// a signal without energy or an unstable fit.
 fn levinson(r: &[f32]) -> Option<Vec<f32>> {
     let p = r.len().checked_sub(1)?;
-    if !(r[0] > 1e-9) || !r[0].is_finite() {
+    if !r[0].is_finite() || r[0] <= 1e-9 {
         return None;
     }
     let mut a = vec![0f32; p + 1];
@@ -97,13 +97,13 @@ pub(crate) fn pitch(win: &[f32], rate: f32) -> f32 {
         return 0.0;
     }
     let r0: f32 = x.iter().map(|v| v * v).sum();
-    if !(r0 > 1e-9) {
+    if !r0.is_finite() || r0 <= 1e-9 {
         return 0.0;
     }
     let r: Vec<f32> =
         (lo..=hi).map(|lag| x.iter().zip(x.iter().skip(lag)).map(|(a, b)| a * b).sum::<f32>() / r0 * x.len() as f32 / (x.len() - lag) as f32).collect();
     let max = r.iter().copied().fold(0.0f32, f32::max);
-    if !(max > 0.35) {
+    if max.is_nan() || max <= 0.35 {
         return 0.0;
     }
     // the shortest period that is nearly as strong as the best (a multiple of the period is as
