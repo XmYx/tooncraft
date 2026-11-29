@@ -154,14 +154,14 @@ Weight: 9
 | Watercolour edges: darkening and bleeding | TV CS PD | D | M | Edge pooling and bleeding into the paper, worked out at the end of the stroke from its footprint, in the same undo step; on by default in the watercolour brush |
 | Smudge brush | all | D | M | Drags the layer's colour along the stroke; one undo step |
 | Blur and soften brush | TV CS PD | D | S | The Blur and Fine blur brushes (the smudge brush at full pickup): each pixel moves towards its neighbourhood's mean |
-| Thick paint with depth and lighting (impasto) | TV CS PD | M | L | |
+| Thick paint with depth and lighting (impasto) | TV CS PD | P | L | Brush editor ▸ Thick paint: every dab builds the paint's thickness (more where it is laid over, shaped by grain and dual tips) and the stroke is lit from one side when it ends, with depth, light direction and shine; in `.toonbrush` files (`impasto`, [format](toonbrush-format.md)). Missing: the relief is baked into each stroke at pen-up, so later strokes paint over it instead of building on it; that needs a saved, budgeted height plane per drawing |
 | Dual tips (a second tip or texture masking the first) | CS PD | D | M | Brush editor ▸ Dual tip: a round or image second tip, 1 to 8 copies per dab with their own size, scatter and turn, masking the first (both tips, the fainter, or cut out); kept in `.toonbrush` files with its image (`dual`, [format](toonbrush-format.md)) |
 | Scatter and spray brushes (many dabs per step) | TV CS PD | D | M | Dabs per step (1 to 32) with position jitter |
 | Pattern and ribbon brushes (an image repeated along the stroke) | TV CS | D | M | Tip layout in the brush editor: Pattern lays the image tip end to end, turned along the stroke; Ribbon stretches it along the stroke as one seamless band (`tip_mode`) |
 | Animated brushes (a tip that changes per dab or per frame) | TV CS | D | M | An image tip of several cells side by side (`tip_cells`), shown in turn, at random or by timeline frame (`tip_order`) |
 | Brush blend modes (paint as multiply, behind, and so on) | TV CS PD | D | S | Behind, only on paint, multiply, screen, overlay, darken, lighten and add |
 | Brushes at large sizes stay real time | all | P | M | Every brush up to 1000 px stamps big dabs on several threads: dry, wet (watercolour, smudge, blur) and dual tips, and the watercolour edges at pen-up. Dry brushes stay inside a 60 Hz frame per dab (airbrush 1000 px 5.7 ms, chalk 1000 px 8.6 ms, lightly loaded machine). Wet brushes are measured only on a saturated machine so far (load 30–34 on 24 threads: watercolour 600 px 19.9 ms and 1000 px 36.0 ms a dab, blur 600 px 30.1 ms, watercolour pen-up 50–68 ms); an idle-machine run must show them inside 16.7 ms before this is D ([performance.md](performance.md)) |
-| Brush rendering on the GPU | TV CS PD | M | L | **Ours:** a craft-gpu dab path (RFC-0022) with the CPU path kept as the test oracle |
+| Brush rendering on the GPU | TV CS PD | P | L | **Ours:** a craft-gpu dab path (RFC-0022) with the CPU path kept as the test oracle. `tooncraft-gpu-brush` stamps round dry dabs (hardness, roundness, angle; paint, erase, build-up) in a wgpu compute pass through craft-gpu's job envelope and matches the CPU brush within one level (tested on a real adapter, skipped without one). Missing: the app does not use it for strokes yet |
 | Import of Photoshop ABR brushes | CS PD | D | M | Tips and basic settings (spacing, diameter, angle; hardness and roundness of computed tips) from v1, v2 and v6+ files through the shared craft-psd reader, into the brush library or as `.toonbrush` files ([interop](interop.md)) |
 | Import of a vendor's own brush packages | CS PD | O | M | Out of scope: the native brush formats of Clip Studio and Procreate are proprietary and undocumented |
 
@@ -249,7 +249,7 @@ Weight: 7
 | Lock transparency (paint only where there is paint) | all | D | S | Per layer; brushes (also wet ones) only recolour paint, fills are refused |
 | Paint behind existing paint | TV CS | D | S | Brush option "Behind" (not for wet brushes); the fill already paints under |
 | Recolour line art across drawings | TV TB CS | D | M | Recolour Layer: one colour becomes another in every drawing of the layer, edges keep their softness, one undo step |
-| Colour management: working space, profiles, soft proof | TV CS | M | M | |
+| Colour management: working space, profiles, soft proof | TV CS | D | M | Scene ▸ Colour Management: the shot's working space (sRGB, Display P3, wide RGB, Rec. 2020, ROMM RGB, linear sRGB or an ICC file kept with the shot), assigned or converted (drawings, vector lines, swatches, paper; one undo step); the canvas through the display profile (a preference, built in or an ICC file); View ▸ Soft Proof through a press, grey or RGB profile or an ICC file, with rendering intent, black point compensation, paper white and a gamut warning; PNG, TIFF, JPEG and WebP stills and sequences carry the working space's profile (APNG, animated WebP, ORA and EXR are written untagged), imported images are converted from an RGB profile of theirs (`set_working_space`, `set_proof_setup`; craft-cms). Tiles are converted one by one on screen, so the soft proof of semi-transparent overlaps is close, not exact |
 | 16-bit colour drawings | TV CS | M | L | |
 
 ## Layers
@@ -294,7 +294,7 @@ Weight: 9
 | Play range, loop and ping-pong | all | D | S | Loop, ping-pong, and "Play Selection" for the selected frames; the in and out range shows on the ruler with a handle at each end to drag (arrow keys with a handle focused) |
 | Frame rate change and timecode display | all | D | S | Frame rate per shot; the position and the marker list show HH:MM:SS:FF (non-drop-frame) |
 | Timeline zoom and scroll | all | D | S | Zoom buttons, Alt+= and Alt+-, Ctrl and the wheel or a pinch; scroll as before |
-| Graph editor for keyed values | TB CS PD | P | L | The Curves panel plots each peg value against frames: drag keys in time and value (one undo step, Escape cancels), move them from the keyboard, ease many keys at once, drag the two ease handles. Camera, opacity and effect keys still edit in their own panels |
+| Graph editor for keyed values | TB CS PD | P | L | The Curves panel plots each peg value, camera value (centre, zoom, rotation, for the camera being edited) and the current layer's opacity against frames: drag keys in time and value (one undo step, Escape cancels), move and remove them from the keyboard, ease many peg keys at once, drag the two ease handles (`move_camera_keys`, `move_opacity_keys`). Effect keys still edit in the Effects panel |
 | Several shots or scenes in one project | TV TB | M | L | |
 | Nested sequences (a shot or symbol inside a shot) | TB CS PD | M | L | |
 | Record transforms live while playing | PD | D | M | Record Motion (Transform tool option, Timeline menu): a drag on the canvas plays the shot and keys every frame the layer passes, skipped frames filled; the arrow keys record while it plays; one undo step, Escape drops the take; `set_peg_keys` |
@@ -333,13 +333,13 @@ Weight: 9
 | Keyed layer transforms with easing | TB CS PD | D | M | Linear, ease, hold or a custom curve per key |
 | Motion path on the canvas | TB PD | D | S | |
 | Inbetween guides from the spacing chart | — | X | S | **Ours:** new inbetweens placed along the chart, with blended guides on a locked layer |
-| Generated inbetween drawings (morphing between keys) | TV TB | M | L | |
+| Generated inbetween drawings (morphing between keys) | TV TB | D | L | Timing panel > Generate Inbetweens (`generate_inbetweens`): new drawings between two vector keys, placed and posed along the spacing chart, their lines morphed from the keys (nearest lines paired, loops lined up where they start, unpaired lines shrink away or grow in); the results stay editable vector lines, marked as generated (a new run between the same keys replaces them); one undo step. Raster keys are refused with a message (morphing reads lines, not pixels) |
 | Cut-out puppets: parts on pegs with drawing swaps | TB | P | L | Parts on pegs work; no swap library or rig templates |
 | Deformers: bone, curve and envelope on drawings | TB | M | XL | |
 | Inverse kinematics on peg chains | TB | D | L | Transform tool ▸ Inverse Kinematics: moving a peg (drag or arrow keys) turns up to eight pegs it hangs from so its pivot follows, only their angles change; one undo step; Escape cancels a drag; the solver is bounded and handles mirrored parents and loops |
 | Master controllers driving poses | TB | M | L | |
 | Pose and template library | TB CS | P | M | Poses: a peg and the pegs below it saved under a name with the shot and put back on any frame from the Pegs panel (`save_pose`, `apply_pose`, `rename_pose`, `remove_pose`), one undo step each; no rig templates shared between shots yet |
-| Rotoscoping on a video layer | TV CS PD | P | M | Image sequences import; no video file import |
+| Rotoscoping on a video layer | TV CS PD | D | M | File > Import Video (MP4 or QuickTime) puts the footage at the bottom as a locked, half-opacity guide layer, one drawing per picture on the shot's frames; guide layers show on screen and in the fill's and eyedropper's view but stay out of every export (Layer > Guide Layer, `set_layer_guide`) |
 | Motion tracking of a point in footage | TV TB | M | L | |
 
 ## Camera
@@ -401,7 +401,7 @@ Weight: 4
 | Mute and solo tracks | TB PD | D | S | |
 | Export the sound mix | TV TB | D | S | WAV; MP4 carries the same mix as AAC |
 | Split and duplicate clips | TB CS PD | D | S | Split a clip at the current frame, or copy it to start there; one undo step each |
-| Record a voice track from the microphone | TB CS PD | M | M | craft-audio has no capture yet |
+| Record a voice track from the microphone | TB CS PD | D | M | Sound panel ▸ Record Voice (also File ▸ Record Voice): a take from the chosen microphone (cpal input) starts at the current frame, optionally with the shot playing, is kept as a WAV beside the shot (`<shot> takes/`) and added as a clip on the next free track, one undo step; a level meter while recording; Escape or Cancel Take drops a take; a take stops itself at ten minutes (at the device's rate) or when the device fails, keeping what was recorded; nothing but silence warns about the microphone permission (macOS asks through the bundle's microphone usage text); a take whose clip is refused is deleted, while undoing a clip leaves its take in the folder |
 | Mouth-chart lip-sync detection | TB | P | M | Offline, model-free rules on linear-prediction formants, scaled by the voice's pitch so higher voices get the same mouths; checked on synthetic vowels at three voice heights, with noise and in glides, not yet on recorded speech |
 | Lip-sync from the typed line of dialogue | TB | D | M | Lip Sync panel ▸ Line of dialogue and Mouths from the Typed Line (`lip_sync_text`): spelling rules give the mouths, spread in order over the voiced frames of the sound, resting in silence, or held a set number of frames without sound; one undo step, edited in the sheet like any timing |
 | Lip-sync result as editable exposure keys | TB | D | S | |
@@ -437,7 +437,7 @@ Weight: 7
 | Storyboard or animatic as the starting layout | TB | D | S | BoardCraft panels with timings and camera moves ([interop.md](interop.md)) |
 | Scanned paper: peg-hole registration and clean-up | TV TB | M | L | |
 | Camera capture for stop motion and pencil tests | TV | M | M | |
-| Scene export for compositing apps (layers, camera, timing) | TV TB | M | M | |
+| Scene export for compositing apps (layers, camera, timing) | TV TB | D | M | Export ▸ Scene for Compositing (`tooncraft-cli export --scene <dir>`): a PNG sequence per visible layer, the sound files, an OpenTimelineIO `scene.otio` (image-sequence clips per layer, sound clips, markers; checked with an OTIO reader) and `scene.json` with the frame rate and size, the layer order, blend modes and depths, the timing (each layer's exposures by drawing), the camera on every frame and each layer's per-frame 2D transform through it, the sound clips' starts and the markers ([scene export](scene-export.md)); it says what it leaves out (a compositing graph, adjustment layers' effect, mattes and clipping) |
 | Printed exposure sheets and frames (PDF) | TV TB | D | S | Export ▸ Exposure Sheet to Print (PDF): frame, notes and a column per layer, drawing numbers where they start and hold lines, whole seconds to a page; Frames to Print (PDF): 1 to 12 frames to a page through the camera; A4 or US Letter; `tooncraft-cli export --sheet-pdf` and `--frames-pdf`; through craft-pdf |
 | Shot list and edit decisions out (EDL or OTIO) | TB | D | S | OpenTimelineIO: a track per layer, a clip per exposure, gaps and markers |
 | Asset library shared between shots | TB CS | P | M | Drawings with their timing, through My Drawings (`.toondrawings` files in the user's folder, or anywhere); no shared sounds, templates or rigs |
@@ -454,8 +454,8 @@ Weight: 4
 | Batch processing of many shots | TV TB | D | S | `tooncraft-cli batch-script <script> <shots…> [--out-dir]` runs a script on every shot, reports each, carries on past a failing shot and fails the batch at the end; tested |
 | Embedded scripting language with an object API | TV TB | D | L | Rhai in `tooncraft-script`: commands through `run(#{cmd: …})` and an object API (the shot, layers and pegs as live handles whose property setters are commands), starting on the user's frame and layer, sandboxed with limits, one undo step per run and a full rollback on failure; run from the Script panel in the app and from `tooncraft-cli run-script` ([scripting.md](scripting.md)) |
 | Control from other programs over a socket | TB | M | M | **Ours:** planned on craft-control with an MCP server for agents |
-| Custom tool buttons that run scripts | TV TB | M | S | |
-| Plugin interface for effects and tools | TV TB CS | M | L | |
+| Custom tool buttons that run scripts | TV TB | D | S | Every `.rhai` in the scripts folder, and every tool of an enabled plugin, is a button in the Script panel's Tools and plugins list; Add to Palette puts it in a tool palette (`script:` ids, kept through the preferences; a missing script leaves a disabled button); one undo step per run (`plugins_ui_tests`) |
+| Plugin interface for effects and tools | TV TB CS | D | L | `plugins/<name>/plugin.json`: tools are sandboxed scripts in the plugin's folder, effects are stacks of the built-in effects as data; off until enabled, checked as hostile input (size, counts, ids, paths inside the folder, effect types); never native code ([scripting.md](scripting.md), `examples/plugins/glow-helpers`). Effects written as new pixel code are not offered: that would need native or GPU plugins, a user decision |
 
 ## UI and workspace
 
@@ -562,8 +562,8 @@ Weight: 2
 | Feature | Refs | Status | Size | Notes |
 |---|---|---|---|---|
 | Save new versions | TV TB | D | S | shot_v002, shot_v003 … next to the file |
-| Review notes drawn over frames, kept out of exports | TV TB | M | S | |
-| Comments on frames | TB PD | M | M | |
+| Review notes drawn over frames, kept out of exports | TV TB | D | S | Review panel ▸ Review Pen (or `review.pen`): drag on the canvas to draw a note over the current frame, click for a dot, in a chosen colour and width; notes show over the canvas only and are never rendered, exported or thumbnailed; Show Review Notes hides them; clear one frame's or every note; one undo step each (`add_review_note`, `clear_review_notes`); saved with the shot |
+| Comments on frames | TB PD | D | M | Review panel: comment on the current frame under your name (Preferences ▸ General ▸ Your name), reply, mark resolved, remove; this frame's or every frame's comments, resolved ones on request; a dot on the timeline ruler on frames with open comments, Next and Previous open comment commands; one undo step each (`add_comment`, `reply_to_comment`, `edit_comment`, `resolve_comment`, `remove_comment`); saved with the shot |
 | Review movie with burn-ins (shot, frame, timecode) | TV TB | D | S | An Export dialog option for every frame format and MP4: shot name, frame of total and timecode in a bar along the bottom |
 | Check-out and check-in of shots for several artists | TB | D | L | File-based, no server ([check-out](checkout.md)): File ▸ Check Out writes a lock beside the shot (create-new, so one artist gets it) with the artist, machine, time, a token and the shot's fingerprint; someone else's shot opens read-only with a bar (who and since when, Open a Copy, Take Over); Check In saves, keeps a numbered copy and removes the lock, refused when the lock was taken or the file changed; Release; the lock is read again before every save and every half minute; `tooncraft-cli checkout`, `checkin`, `release`, `lock-status`, and the command line will not write someone else's shot |
 | Vendor cloud sharing and production-tracking services | TB CS PD | O | L | Out of scope: tied to the vendors' own cloud services |
@@ -583,7 +583,7 @@ Weight: 4
 | Large shots stay real time (4K, 240 drawings) | TV TB | D | S | Measured: 24.1 fps, 0 dropped |
 | Fast open and save of large shots | all | D | S | 4K 240-drawing shot loads in 0.12 s |
 | Memory bounded on very long shots | TV TB | D | M | Drawings page to disk past a memory budget (1 GB by default); 2000-frame 4K shot scrubs at 317 MB peak ([performance.md](performance.md)) |
-| Effects rendered on the GPU | TV TB PD | M | L | **Ours:** craft-gpu (RFC-0022) with the CPU path as the oracle |
+| Effects rendered on the GPU | TV TB PD | M | L | **Ours:** craft-gpu (RFC-0022) with the CPU path as the oracle. The seam is in place (`tooncraft_fx::accel`): blurs and lookup tables run on an installed accelerator, which is installed only when it matches the CPU on a check set. Nothing runs on the GPU yet: it waits for storytold/craft-libs#3384, whose blur is a true Gaussian and needs a three-box mode to match ToonCraft's blur |
 
 ## Revision history
 

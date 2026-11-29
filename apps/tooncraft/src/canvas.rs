@@ -285,6 +285,12 @@ fn handle_input(app: &mut ToonApp, ui: &egui::Ui, rect: Rect, resp: &egui::Respo
     if crate::rulers_ui::drag(app, ui, rect) {
         return;
     }
+    // the review pen draws notes over the frame, whatever the tool
+    if app.review.pen {
+        let at = resp.interact_pointer_pos().map(|p| to_canvas(app, rect, p)).map(|c| (c.x, c.y));
+        crate::review_ui::input(app, at, resp);
+        return;
+    }
     let (layer, frame) = (app.layer, app.frame);
     match app.tool {
         Tool::Fill if app.aids.lasso_fill => {
@@ -1012,6 +1018,7 @@ pub fn show_as(app: &mut ToonApp, ui: &mut egui::Ui, id: egui::Id, main: bool, o
     }
     crate::rulers_ui::overlay(&painter, app, &|x, y| c.screen(x, y));
     crate::text_tool::overlay(&painter, app, &|x, y| c.screen(x, y), pal.accent);
+    crate::review_ui::overlay(&painter, app, &|x, y| c.screen(x, y));
     // the bucket's gap-closing reach, as a ring around the pointer
     if app.tool == Tool::Fill
         && !app.aids.lasso_fill
@@ -1110,7 +1117,7 @@ fn paint_layers(app: &mut ToonApp, ctx: &egui::Context, c: &Ctx, only: Option<us
     let corners = [c.screen(0.0, 0.0), c.screen(size.x, 0.0), c.screen(size.x, size.y), c.screen(0.0, size.y)];
     let shadow: Vec<Pos2> = corners.iter().map(|p| *p + vec2(3.0, 4.0)).collect();
     c.painter.add(Shape::convex_polygon(shadow, Color32::from_black_alpha(90), Stroke::NONE));
-    let pc = app.engine.project.paper.color;
+    let pc = crate::colour_manage::shown_rgb(app, app.engine.project.paper.color);
     c.painter.add(Shape::convex_polygon(corners.to_vec(), Color32::from_rgb(pc[0], pc[1], pc[2]), Stroke::NONE));
     // the paper's texture, one repeating tile stretched over the paper with wrapping UVs
     if let Some(tex) = app.textures.paper(ctx, &app.engine.project) {

@@ -19,6 +19,7 @@ mod cells_tests;
 pub mod clone;
 #[cfg(test)]
 mod clone_tests;
+mod colour;
 mod command;
 #[cfg(test)]
 mod curves_tests;
@@ -43,6 +44,7 @@ pub mod paging;
 pub mod playback;
 pub mod preset;
 pub mod preview;
+pub mod review;
 pub mod select;
 pub mod shapes;
 pub mod text;
@@ -84,6 +86,8 @@ pub enum EngineError {
     NoDrawing(u32),
     #[error("a stroke is already in progress")]
     Busy,
+    #[error("colour management: {0}")]
+    Colour(String),
     #[error("no stroke is in progress")]
     NotStroking,
     #[error("nothing to undo")]
@@ -118,6 +122,10 @@ pub enum EngineError {
     NoLibraryItem(usize),
     #[error("read only: {0}")]
     ReadOnly(String),
+    #[error("there is no comment {0}")]
+    NoComment(u64),
+    #[error("a comment needs some text")]
+    EmptyComment,
     #[error("text: {0}")]
     Text(String),
     #[error("there is no grain image {0} in this shot")]
@@ -599,7 +607,7 @@ impl Engine {
 
     /// Straight RGBA colour of the composited frame (with paper) at a canvas pixel.
     pub fn pick_color(&self, frame: u32, x: u32, y: u32) -> [u8; 4] {
-        let img = tooncraft_doc::render_region(&self.project, frame, (x, y, 1, 1), RenderOptions::default());
+        let img = tooncraft_doc::render_region(&self.project, frame, (x, y, 1, 1), RenderOptions { guides: true, ..Default::default() });
         unpremultiply(img.pixel(0, 0))
     }
 
@@ -722,6 +730,8 @@ impl Engine {
 #[cfg(test)]
 mod colour_art_tests;
 #[cfg(test)]
+mod colour_tests;
+#[cfg(test)]
 mod comp_tests;
 #[cfg(test)]
 mod history_tests;
@@ -735,6 +745,8 @@ mod library_tests;
 mod menu_tests;
 #[cfg(test)]
 mod read_only_tests;
+#[cfg(test)]
+mod review_tests;
 #[cfg(test)]
 mod swatch_tests;
 #[cfg(test)]

@@ -182,6 +182,10 @@ fn export_webp_tga_tiff_and_layered_frames() {
     let (ok, out) = cli(&["export", s, "--exr-layers", &d("exr"), "--range", "2..3"]);
     assert!(ok && out.contains("2 layered OpenEXR files"), "{out}");
     assert_eq!(&std::fs::read(dir.join("exr/frame_0003.exr")).unwrap()[..4], &[0x76, 0x2F, 0x31, 0x01]);
+    let (ok, out) = cli(&["export", s, "--scene", &d("scene"), "--range", "2..3"]);
+    assert!(ok && out.contains("scene for compositing"), "{out}");
+    let scene: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("scene/scene.json")).unwrap()).unwrap();
+    assert_eq!((scene["format"].as_str(), scene["start"].as_u64(), scene["frames"].as_u64()), (Some("tooncraft-scene"), Some(2), Some(2)));
     let (ok, out) = cli(&["export", s, "--psd-frames", &d("all.psd"), "--range", "1..3"]);
     assert!(ok && out.contains("3 frames"), "{out}");
     let psd = std::fs::read(dir.join("all.psd")).unwrap();
@@ -424,4 +428,37 @@ fn check_out_and_in_from_the_command_line() {
     assert!(dir.0.join("sc020_v002.toon").is_file());
     let (_, out) = as_artist("Bo", &["lock-status", s]);
     assert!(out.contains("not checked out"), "{out}");
+}
+
+#[test]
+fn exported_frames_leave_review_notes_out() {
+    struct Rm(std::path::PathBuf);
+    impl Drop for Rm {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let dir = Rm(std::env::temp_dir().join(format!("tooncraft-cli-review-{}", std::process::id())));
+    std::fs::create_dir_all(&dir.0).unwrap();
+    let d = |n: &str| dir.0.join(n).to_string_lossy().into_owned();
+    for name in ["plain.toon", "noted.toon"] {
+        assert!(cli(&["demo", &d(name), "--size", "160x120"]).0);
+    }
+    std::fs::write(
+        dir.0.join("notes.jsonl"),
+        "{\"cmd\":\"add_review_note\",\"frame\":0,\"points\":[[0,0],[159,119]],\"colour\":[255,0,0,255],\"width\":30}\n{\"cmd\":\"add_comment\",\"frame\":0,\"author\":\"Lead\",\"text\":\"Hold longer\"}\n",
+    )
+    .unwrap();
+    let (ok, out) = cli(&["run", &d("noted.toon"), &d("notes.jsonl")]);
+    assert!(ok, "{out}");
+    for (shot, out_dir) in [("plain.toon", "plain"), ("noted.toon", "noted")] {
+        let (ok, out) = cli(&["export", &d(shot), "--png", &d(out_dir), "--range", "1..3"]);
+        assert!(ok, "{out}");
+    }
+    let mut files: Vec<_> = std::fs::read_dir(dir.0.join("plain")).unwrap().filter_map(|e| e.ok().map(|e| e.file_name())).collect();
+    files.sort();
+    assert_eq!(files.len(), 3);
+    for f in files {
+        assert_eq!(std::fs::read(dir.0.join("plain").join(&f)).unwrap(), std::fs::read(dir.0.join("noted").join(&f)).unwrap(), "{f:?}");
+    }
 }

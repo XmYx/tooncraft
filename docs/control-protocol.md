@@ -19,7 +19,7 @@ hand a script can do.
 | `reverse`, `cycle` | `layer`, `from`, `to` (+ `times` for `cycle`) |
 | `import_images` | `paths`, `frame`, `hold`, `name` |
 | `import_layers`, `import_gif` | `path` (PSD / PSB / OpenRaster, or GIF), `frame` |
-| `import_video` | `path` (MP4 or QuickTime, H.264 or H.265), `frame` (default 0), `options` (`from_seconds`, `every`, `max_frames` (0 = as many as fit), `reference` (default true: bottom, locked, half opacity), `grow` (default true: lengthen the shot to fit)) |
+| `import_video` | `path` (MP4 or QuickTime, H.264 or H.265), `frame` (default 0), `options` (`from_seconds`, `every`, `max_frames` (0 = as many as fit), `reference` (default true: bottom, locked, half opacity, a guide layer), `grow` (default true: lengthen the shot to fit)) |
 | `import_sheet` | `path` (an XDTS sheet; drawings are read from the folders beside it) |
 | `set_sound` | `path` (replaces every clip with this file; absent removes all sound), `offset` frames |
 | `add_sound`, `remove_sound`, `move_sound` | `path`, `offset`, `track`; `index`; `offset` and `index` (default 0) |
@@ -37,6 +37,7 @@ hand a script can do.
 | `fill_all_frames` | as `fill`, without `frame` |
 | `set_camera_key`, `remove_camera_key`, `set_camera` | `frame`, `x`, `y`, `zoom`, `angle` (degrees); `enabled` |
 | `add_camera`, `rename_camera`, `remove_camera`, `set_camera_cut`, `remove_camera_cut` | `add_camera`: `name`, optional `from` (a camera to copy); `rename_camera`: `camera`, `name`; `remove_camera`: `camera` (not 0; its cuts go, later cameras move down one); `set_camera_cut`: `frame`, `camera` (from that frame on, film through it); `remove_camera_cut`: `frame`. `set_camera_key`, `remove_camera_key`, `set_camera`, `add_camera_shake` and `remove_camera_shake` take an optional `camera` (0, the main camera, by default). At most 32 cameras besides the main one and 2000 cuts |
+| `move_camera_keys`, `remove_camera_keys`, `move_opacity_keys`, `remove_opacity_keys` | `move_camera_keys`: `camera` (default 0), `frames`, `by_frames`, optional `value` (`x`, `y`, `zoom`, `angle`) and `by_value`; `move_opacity_keys`: `layer`, `frames`, `by_frames`, `by_value`; the `remove_` forms take `frames` (and `camera` or `layer`). A move is refused whole when a key would leave the shot or land on a key that is not moving |
 | `import_boards` | `path` (a `.boardcraft` file), `frame` (start, default 0), `camera` (default true) |
 | `resize_canvas` | `width`, `height`, `anchor` ([x, y] in 0…1, default centre); drawings move, never resample |
 | `crop_canvas` | `x`, `y`, `width`, `height` |
@@ -44,6 +45,7 @@ hand a script can do.
 | `apply_timing` | `layer`, `from`, `to`, `preset` (`{"kind":"even","frames":2}`, `slow_start`, `slow_end`, `slow_both`, `{"kind":"holds","holds":[…]}`) |
 | `retime_between_keys` | `layer`, `from`, `to`, `ease` (keys and breakdowns keep their frames) |
 | `add_inbetweens` | `layer`, `frame`, `count` (1–32), `ease`, `guides` (default true) |
+| `generate_inbetweens` | `layer`, `frame`, `count` (1–32), `ease`: new drawings between the vector key at or before `frame` and the next key, filled with lines morphed from the two keys and placed along the spacing chart; generated drawings are marked, never taken for keys, and a new run between the same keys replaces them; blank frames between come to hold the drawing before; one undo step |
 | `add_folder`, `rename_folder`, `set_folder_parent`, `set_folder_lock`, `set_folder_color` | `name` (+ `parent`, `layers`; `to`; `parent`; `locked`; `color`) |
 | `set_layer_clip` | `layer`, `clip` (show only where the layer below has paint) |
 | `add_peg`, `delete_peg`, `rename_peg`, `set_peg_parent`, `set_peg_pivot` | `name`, optional `parent`; `peg` (+ `name`, `parent`, `x`/`y`) |
@@ -64,6 +66,7 @@ hand a script can do.
 | `enable_effect`, `remove_effect`, `move_effect` | `layer`, `index` (+ `enabled`; `from` / `to` for `move_effect`) |
 | `set_opacity_key`, `remove_opacity_key` | `layer`, `frame` (+ `opacity` 0…1) |
 | `set_layer_matte` | `layer`, `matte` (`inside` / `outside`; absent: a normal layer) |
+| `set_layer_guide` | `layer`, `guide` (shown on screen to draw over, left out of every export and render; a video imported as a reference is one) |
 | `set_layer_reference` | `layer`, `reference` (the fill and the wand look at it with `reference: reference_layers`) |
 | `set_layer_adjustment` | `layer`, `adjustment` (its effects act on everything below it) |
 | `add_layer_mask` | `layer`, `invert` (optional): an empty painted mask; painting goes into it |
@@ -80,6 +83,8 @@ hand a script can do.
 | `clone_stamp` | `layer`, `frame`, `offset` (source minus destination, pixels), `points` (the path, at most 20 000), optional `source_layer` (another layer's drawing at the same frame), `tip` (`size` 1…1000 px, `hardness` and `opacity` 0…1) |
 | `liquify` | `layer`, `frame`, `points` (the path, at most 20 000), `mode` (`push` default, `twirl_left`, `twirl_right`, `pinch`, `bloat`), `brush` (`radius` 2…500 px, `strength` 0…1) |
 | `gradient` | `layer`, `frame`, `kind` (`linear` / `radial`), `from`, `to`, `start`, `end` (RGBA), optional `area` and `area_rings` (polygons); optional `stops` (`at` 0…1 and `rgba`, at most 16; with two or more they replace `start` and `end`) |
+| `set_working_space` | `profile` (`{"id": "display-p3"}` for a built-in profile: `srgb`, `display-p3`, `adobe-rgb-compat`, `rec2020`, `prophoto-compat`, `linear-srgb`; or `{"file": "path.icc"}`), `convert` (default false: assign, the colour numbers stay; true: every drawing, vector line, swatch and the paper are converted so they look the same); one undo step |
+| `set_proof_setup` | `proof` (a profile as above; presses such as `coated-fogra39`, grey `sgray`), `intent` (`relative` default, `perceptual`, `saturation`, `absolute`), `black_point` (default true), `paper_white`, `gamut_warning`; a view setting, not an undo step |
 | `set_palettes` | `palettes`: each a `name` and `swatches` (`name`, `rgb`, optional `alpha` (255 when absent) and `gradient` stops as for `gradient`) |
 | `set_length`, `set_fps`, `set_paper`, `set_paper_texture` (`texture`: `kind`, `image`, `scale`, `angle`, `contrast`, `strength`), `set_onion`, `toggle_pin`, `set_light_table`, `purge_unused` | as named |
 | `shift_pin` | `index`, `x`, `y` (canvas pixels), `turn` (tenths of a degree): shift and trace a light-table pin; a setting, not an undo step |
