@@ -410,7 +410,7 @@ impl Stroke {
         let per_dab = self.brush.spacing.clamp(0.02, 1.0) * 2.0 * COAT;
         let (sin, cos) = dab.angle.sin_cos();
         let shape = &self.shape;
-        stamp_tiles(surface, &mut self.thick, bounds, Track::WhereHit, false, &|(tx, ty), _px, cov, _| {
+        stamp_tiles(surface, &mut self.thick, bounds, Track::WhereHit, false, false, &|(tx, ty), _px, _, cov, _| {
             let t = TILE as i64;
             let (bx, by) = (tx * t, ty * t);
             let (x0, y0, x1, y1) = bounds;
