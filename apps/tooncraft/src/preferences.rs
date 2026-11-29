@@ -29,6 +29,8 @@ pub struct Prefs {
     pub start_screen: bool,
     /// The interface language's code (`de`, `pt-br`); empty follows the system.
     pub language: String,
+    /// Your name, on comments and replies you write (empty: the account's name).
+    pub name: String,
     // drawing
     pub smoothing: f32,
     pub gap: u8,
@@ -80,6 +82,7 @@ impl Default for Prefs {
             autosave_seconds: 45,
             start_screen: true,
             language: String::new(),
+            name: String::new(),
             undo_megabytes: (tooncraft_engine::DEFAULT_UNDO_BUDGET >> 20) as u32,
             smoothing: 0.3,
             gap: 3,
@@ -135,6 +138,7 @@ impl Prefs {
             plugins_enabled: self.plugins_enabled.iter().filter(|id| id.len() <= 200).take(crate::plugins_ui::MAX_ENABLED).cloned().collect(),
             script_slots: self.script_slots.iter().take(crate::plugins_ui::SLOTS).map(|k| if k.len() <= 300 { k.clone() } else { String::new() }).collect(),
             language: sanitized_language(&self.language),
+            name: self.name.trim().chars().filter(|c| !c.is_control()).take(tooncraft_doc::review::MAX_AUTHOR).collect(),
             ..self
         }
     }
@@ -353,6 +357,9 @@ pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
                     ui.checkbox(&mut p.start_screen, tl!("Show the start window when opening with no shot"));
                     ui.end_row();
                     language_picker(ui, &mut p.language);
+                    ui.end_row();
+                    let l = ui.label(tl!("Your name"));
+                    ui.add(egui::TextEdit::singleline(&mut p.name).hint_text(tl!("On your comments")).desired_width(200.0)).labelled_by(l.id);
                     ui.end_row();
                 }
                 Tab::Drawing => {
