@@ -128,3 +128,38 @@ fn deformers_are_saved_with_the_shot_and_a_new_rest_with_other_points_drops_the_
     e.apply(Command::SetDeformer { layer: 1 - 1, index: 1, name: None, reach: Some(f32::NAN), enabled: None, rest: None }).unwrap();
     assert_eq!(e.project.layers[0].deformers[1].reach, 0.0);
 }
+
+#[test]
+fn a_bend_is_made_once_and_reused_until_the_pose_or_the_drawing_changes() {
+    let mut e = bar();
+    arm(&mut e);
+    e.apply(Command::SetDeformerKey { layer: 0, index: 0, frame: 2, points: vec![(20.0, 100.0), (100.0, 100.0), (100.0, 180.0)], ease: Ease::Linear }).unwrap();
+    let tiles = |s: &Surface| s.tiles().map(|(i, t)| (i, t.revision())).collect::<Vec<_>>();
+    let ta = {
+        let p = &e.project;
+        let a = p.shown_drawing(0, 2).unwrap();
+        let b = p.shown_drawing(0, 3).unwrap();
+        assert!(matches!(a, std::borrow::Cow::Owned(_)));
+        assert_eq!(tiles(&a), tiles(&b), "frame 3 holds the same pose: the same bend, not a new warp");
+        // a full render reads the layer from several places; still one bend for this pose
+        let _ = render_frame(p, 2, RenderOptions::default());
+        assert_eq!(tiles(&p.shown_drawing(0, 2).unwrap()), tiles(&a));
+        tiles(&a)
+    };
+    // another pose is a new bend
+    e.apply(Command::SetDeformerKey { layer: 0, index: 0, frame: 6, points: vec![(20.0, 100.0), (100.0, 100.0), (100.0, 20.0)], ease: Ease::Linear }).unwrap();
+    let c = e.project.shown_drawing(0, 6).unwrap().into_owned();
+    assert_ne!(tiles(&c), ta);
+    // a clone starts empty and gives the same pixels
+    let q = e.project.clone();
+    let d = q.shown_drawing(0, 6).unwrap();
+    assert_eq!(d.pixel(100, 30), c.pixel(100, 30));
+    assert_eq!(e.project.bend_failures(), 0);
+    // a single bone stretched to the edge of the world cannot be bent: shown straight, counted
+    let mut g = bar();
+    g.apply(Command::AddDeformer { layer: 0, kind: DeformKind::Bone, points: vec![(20.0, 100.0), (100.0, 100.0)], name: None, reach: None }).unwrap();
+    g.apply(Command::SetDeformerKey { layer: 0, index: 0, frame: 1, points: vec![(20.0, 100.0), (1.0e6, 100.0)], ease: Ease::Linear }).unwrap();
+    let f = g.project.shown_drawing(0, 1).unwrap();
+    assert!(matches!(f, std::borrow::Cow::Borrowed(_)));
+    assert_eq!(g.project.bend_failures(), 1);
+}

@@ -177,3 +177,31 @@ fn the_chosen_point_and_the_deformer_are_reached_from_the_keyboard() {
     h.run();
     h.get(By::new().label_contains("lay one out in Build mode"));
 }
+
+#[test]
+fn the_canvas_shows_the_bend_not_the_straight_drawing() {
+    let mut h = with_bar();
+    h.state_mut().tool = Tool::Rig;
+    h.state_mut().aids.rig.mode = Mode::Build;
+    h.run();
+    press(&mut h, "Fit to Drawing");
+    let layer = h.state().layer;
+    let d = h.state().engine.project.layers[layer].deformers[0].clone();
+    let (mid, end) = (d.rest[1], d.rest[2]);
+    let frame = h.state().frame;
+    let posed = vec![d.rest[0], mid, (mid.0, mid.1 + (end.0 - mid.0))];
+    assert!(h.state_mut().run(Command::SetDeformerKey { layer, index: 0, frame, points: posed, ease: Default::default() }));
+    h.run();
+    h.run();
+    // what the canvas drew this frame: the layer's bent picture, tile by tile
+    let app = h.state();
+    let p = &app.engine.project;
+    let plain = p.drawing_at(layer, frame).unwrap();
+    let bent = p.shown_drawing(layer, frame).unwrap();
+    let bent_tiles: std::collections::BTreeSet<u32> = bent.tiles().map(|(i, _)| i).collect();
+    let drawn: std::collections::BTreeSet<u32> = app.textures.drawn.iter().filter(|(id, _)| *id != plain && id.0 > u64::MAX / 4).map(|(_, i)| *i).collect();
+    assert!(!app.textures.drawn.iter().any(|(id, _)| *id == plain), "the straight drawing is not drawn");
+    let low = bent.tile_index(mid.0 as u32 / tooncraft_raster::TILE, (mid.1 + 0.6 * (end.0 - mid.0)) as u32 / tooncraft_raster::TILE).unwrap();
+    assert!(bent_tiles.contains(&low) && drawn.contains(&low), "the tile the forearm hangs into is drawn");
+    assert!(drawn.is_subset(&bent_tiles) && !drawn.is_empty());
+}
