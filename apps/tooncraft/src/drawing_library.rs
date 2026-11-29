@@ -74,6 +74,12 @@ fn free_path(dir: &std::path::Path, name: &str) -> PathBuf {
         .unwrap_or_else(|| dir.join(format!("{stem} {}.{ext}", std::process::id())))
 }
 
+/// The item chosen in the Drawing Library panel, if the shot has it.
+pub fn chosen_item(ctx: &egui::Context, app: &ToonApp) -> Option<usize> {
+    let chosen = ctx.data(|d| d.get_temp::<State>(state_id())).map(|s| s.chosen).unwrap_or(0);
+    (chosen < app.engine.project.library.len()).then_some(chosen)
+}
+
 fn state_id() -> egui::Id {
     egui::Id::unique("drawing-library-state")
 }

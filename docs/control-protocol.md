@@ -85,7 +85,9 @@ hand a script can do.
 | `clone_stamp` | `layer`, `frame`, `offset` (source minus destination, pixels), `points` (the path, at most 20 000), optional `source_layer` (another layer's drawing at the same frame), `tip` (`size` 1…1000 px, `hardness` and `opacity` 0…1) |
 | `liquify` | `layer`, `frame`, `points` (the path, at most 20 000), `mode` (`push` default, `twirl_left`, `twirl_right`, `pinch`, `bloat`), `brush` (`radius` 2…500 px, `strength` 0…1) |
 | `gradient` | `layer`, `frame`, `kind` (`linear` / `radial`), `from`, `to`, `start`, `end` (RGBA), optional `area` and `area_rings` (polygons); optional `stops` (`at` 0…1 and `rgba`, at most 16; with two or more they replace `start` and `end`) |
+| `clean_scans` | `layer`, `options` (`pegs`: `top` default, `bottom`, `left`, `right`, `none`; `register`, `erase_holes`, `remove_paper` (default true); `paper_tolerance` 0…0.5 (default 0.08); `despeckle` 0…2000 px (default 6)): peg-hole registration and paper clean-up of every drawing of the layer, one undo step; fails, changing nothing, when a sheet's holes are not found |
 | `set_working_space` | `profile` (`{"id": "display-p3"}` for a built-in profile: `srgb`, `display-p3`, `adobe-rgb-compat`, `rec2020`, `prophoto-compat`, `linear-srgb`; or `{"file": "path.icc"}`), `convert` (default false: assign, the colour numbers stay; true: every drawing, vector line, swatch and the paper are converted so they look the same); one undo step |
+| `set_bit_depth` | `deep` (true: drawings keep 16 bits per channel; false: back to 8, the finer steps are dropped); one undo step |
 | `set_proof_setup` | `proof` (a profile as above; presses such as `coated-fogra39`, grey `sgray`), `intent` (`relative` default, `perceptual`, `saturation`, `absolute`), `black_point` (default true), `paper_white`, `gamut_warning`; a view setting, not an undo step |
 | `set_palettes` | `palettes`: each a `name` and `swatches` (`name`, `rgb`, optional `alpha` (255 when absent) and `gradient` stops as for `gradient`) |
 | `set_length`, `set_fps`, `set_paper`, `set_paper_texture` (`texture`: `kind`, `image`, `scale`, `angle`, `contrast`, `strength`), `set_onion`, `toggle_pin`, `set_light_table`, `purge_unused` | as named |
@@ -110,3 +112,47 @@ Example:
 costs recorded in [performance.md](performance.md). `tooncraft-cli import`, `import-layers`, `import-gif`, `import-video`, `import-sheet` and `set-sound` bring work in.
 
 An MCP server on craft-control is planned (see [roadmap.md](roadmap.md)).
+
+## Control channel: driving a running window
+
+Other programs on the same computer (scripts, pipeline tools, agents) can drive an open ToonCraft
+window over craft-control's loopback channel. It is **off** until the user turns on Preferences ▸
+General ▸ Let other programs control ToonCraft, or the window is launched with
+`tooncraft --control <PORT|auto>` (`auto`: port 27310, or the next free one of 16).
+
+- It listens on 127.0.0.1 only, never on the network.
+- Each launch makes a random token. It goes into `<settings>/control/<port>.token`, a file only
+  this user can read, and every connection's first request must carry it. `TOONCRAFT_CONTROL_TOKEN`
+  fixes the token, and `TOONCRAFT_CONTROL_DIR` moves the files. `<settings>` is the folder the
+  shortcuts and preferences are in (`TOONCRAFT_CONFIG_DIR` overrides it).
+- The window answers requests between frames, at most 32 a frame. A request sees and changes
+  exactly what the animator sees: changes are engine commands with the usual undo. A request sent
+  while a stroke is half drawn waits until the stroke ends.
+
+One JSON object per line goes each way. A request is `{"token", "id", "method", "params"}`; the
+token is only needed on a connection's first line. The reply is `{"id", "ok": true, "result"}` or
+`{"id", "ok": false, "error"}`.
+
+| Method | Params | Does |
+|---|---|---|
+| `shot.info` | | Name, file, size, rate, length, layers, current frame and layer, unsaved, the last undo step |
+| `shot.revision` | | `document_id` (the shot's name) and `revision`, the engine's change count: it moves on every change, undo and redo |
+| `control.subscribe` | | Answers like `shot.revision`, then sends a `shot.changed` line on this connection each time the revision moves |
+| `engine.apply` | one command, as in a command file | Applies it: one undo step |
+| `engine.batch` | `commands` (a list), `label` | Applies them all as one undo step, or none of them |
+| `script.run` | `source`, `args` (`{name: value}`), `label` | Runs a script ([scripting.md](scripting.md)) as one undo step. Its output and any error are in the result; a failed script changes nothing |
+| `edit.undo`, `edit.redo` | | One step |
+| `view.go_to` | `frame`, `layer` (from 0) | Moves the current frame and layer |
+| `file.save` | | Saves to the shot's file; refused when it has none yet |
+| `control.capabilities`, `control.running`, `control.cancel`, `control.pending` | | craft-control's own methods |
+
+From a shell, `tooncraft-cli control` finds the port and the token on its own. It reads the token
+from the window's token file, or from `TOONCRAFT_CONTROL_TOKEN`. `--token` works too, but other
+users on the machine can see a command line in the process list, so prefer the file or the
+variable.
+
+```
+tooncraft-cli control shot.info
+tooncraft-cli control engine.apply '{"cmd":"add_layer","name":"Rough"}'
+tooncraft-cli control script examples/scripts/note_drawings.rhai
+```

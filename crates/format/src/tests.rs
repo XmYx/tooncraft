@@ -248,6 +248,29 @@ fn a_damaged_profile_in_a_shot_falls_back_to_srgb_and_keeps_the_shot() {
 }
 
 #[test]
+fn a_16_bit_shot_keeps_its_residuals_and_an_8_bit_one_writes_none() {
+    let mut p = sample();
+    p.set_deep(true);
+    let d = p.drawing_ids().next().unwrap();
+    {
+        let s = p.drawing_mut(d).unwrap();
+        let t = s.tile_mut(3).unwrap();
+        let (px, fine) = t.planes_mut(true);
+        tooncraft_raster::deep::put(px, fine, 7, [1234, 2345, 3456, 40000]);
+    }
+    let bytes = to_bytes(&p).unwrap();
+    let back = from_bytes(&bytes).unwrap();
+    assert!(back.is_deep());
+    assert_eq!(back.drawing(d).unwrap().pixel16(199, 0), [1234, 2345, 3456, 40000]);
+    assert_eq!(back.drawing(d), p.drawing(d));
+    // an 8-bit shot writes no residuals
+    let mut flat = p.clone();
+    flat.set_deep(false);
+    let flat_back = from_bytes(&to_bytes(&flat).unwrap()).unwrap();
+    assert!(!flat_back.is_deep() && flat_back.drawing(d).unwrap().tiles().all(|(_, t)| t.fine().is_none()));
+}
+
+#[test]
 fn an_oversized_profile_entry_is_not_read_and_the_shot_falls_back_to_srgb() {
     use tooncraft_doc::colour::{MAX_PROFILE_BYTES, ProfileChoice};
     let mut p = sample();
