@@ -21,6 +21,8 @@ pub mod clone;
 mod clone_tests;
 mod command;
 #[cfg(test)]
+mod controller_tests;
+#[cfg(test)]
 mod curves_tests;
 #[cfg(test)]
 mod deform_tests;

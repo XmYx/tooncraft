@@ -613,6 +613,12 @@ impl ToonApp {
                 app.run(Command::SavePose { peg: body, frame: 0, name: tl!("Lean").to_owned() });
                 app.peg_ui.selected = Some(body);
                 app.peg_ui.pose = Some(1);
+                // a controller leaning from one pose to the other, half way on this frame
+                app.run(Command::AddController { name: tl!("Lean").to_owned() });
+                app.run(Command::SetControllerStop { index: 0, at: 0.0, pose: 0 });
+                app.run(Command::SetControllerStop { index: 0, at: 1.0, pose: 1 });
+                app.run(Command::SetControllerValue { index: 0, frame: app.frame, value: 0.5 });
+                app.peg_ui.controller = Some(0);
             }
             app.workspace.raise(Pane::Pegs);
         }

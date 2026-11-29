@@ -65,6 +65,7 @@ are due in the pull request that proposes ToonCraft. Until then every label is p
 | All selected cells, Transform drawings | Descriptive | Use |
 | Mesh Warp, Grid, Apply Mesh Warp, Cancel Mesh Warp | Generic image-editing words | Use (common) |
 | Liquify, Push, Twirl left, Twirl right, Pinch, Bloat, Strength | Generic image-editing words (liquify is the common term) | Use (common) |
+| Controller, Stop, Add Stop | Generic animation words for a slider that drives a rig | Use (common) |
 | Rigging (tool), Deformer, Bone chain, Curve, Envelope, Build, Pose, Reach, Fit to Drawing | Generic animation and rigging words used descriptively across many 2D and 3D apps | Use (common) |
 | Line ends (Round, Flat, Square), Corners (Round, Sharp, Cut) | Generic drawing words | Use (common) |
 | Clone stamp, Copy from, Aligned, Hardness | Generic painting words (clone stamp is the common term) | Use (common) |

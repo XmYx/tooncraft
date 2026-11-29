@@ -12,6 +12,7 @@
 pub mod camera;
 pub mod colour_art;
 pub mod comp;
+pub mod controller;
 pub mod deform;
 mod exposure;
 pub mod guides;
@@ -118,6 +119,16 @@ pub enum DocError {
     TooManyPoses,
     #[error("none of the pose's pegs is in the shot")]
     PoseFitsNoPeg,
+    #[error("there is no controller {0}")]
+    NoSuchController(usize),
+    #[error("a shot can keep at most {} controllers", controller::MAX_CONTROLLERS)]
+    TooManyControllers,
+    #[error("a controller can have at most {} stops", controller::MAX_STOPS)]
+    TooManyStops,
+    #[error("the controller has no stop {0}")]
+    NoSuchStop(usize),
+    #[error("the controller has no stops yet: add a pose to it first")]
+    NoStops,
     #[error("a drawing could not be read back from the page file")]
     PageRead,
     #[error("a drawing could not be written to the page file (is the disk full?)")]
@@ -524,6 +535,8 @@ pub struct Project {
     pub comp: comp::CompGraph,
     /// Named poses of pegs, to put back on any frame.
     pub poses: Vec<pose::Pose>,
+    /// Master controllers: keyed sliders that drive the rig between poses.
+    pub controllers: Vec<controller::Controller>,
     next_drawing: u64,
     next_layer: u64,
 }
@@ -555,6 +568,7 @@ impl PartialEq for Project {
             && self.rulers == o.rulers
             && self.comp == o.comp
             && self.poses == o.poses
+            && self.controllers == o.controllers
     }
 }
 
@@ -598,6 +612,7 @@ impl Project {
             rulers: rulers::Rulers::default(),
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
+            controllers: Vec::new(),
             light_table: LightTable::default(),
             sounds: Vec::new(),
             audio_tracks: Vec::new(),
@@ -636,6 +651,7 @@ impl Project {
             rulers: rulers::Rulers::default(),
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
+            controllers: Vec::new(),
             light_table: LightTable::default(),
             sounds: Vec::new(),
             audio_tracks: Vec::new(),

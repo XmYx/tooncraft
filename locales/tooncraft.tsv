@@ -34,6 +34,7 @@ tooncraft	A palette holds up to {n} commands
 tooncraft	A picture to draw from, with an eyedropper	
 tooncraft	A short bouncing-ball shot to try things on	
 tooncraft	A shot keeps at least one layer	
+tooncraft	A slider that drives the rig between poses	
 tooncraft	A take holds at most {n} keys: the rest was not recorded	
 tooncraft	A track per layer and a clip per exposure, for editing and pipeline tools	
 tooncraft	A window of its own	
@@ -49,6 +50,7 @@ tooncraft	Add Area
 tooncraft	Add Camera	
 tooncraft	Add Colour Layer	
 tooncraft	Add Concentric Ruler	
+tooncraft	Add Controller	
 tooncraft	Add Current Brush	
 tooncraft	Add Current Colour	
 tooncraft	Add Curve Ruler	
@@ -269,6 +271,9 @@ tooncraft	Comic
 tooncraft	Command	
 tooncraft	Concentric ruler	
 tooncraft	Contour	
+tooncraft	Controller name	
+tooncraft	Controller {n}	
+tooncraft	Controllers	
 tooncraft	Copied	
 tooncraft	Copied {frames} frames from {layers} layers	
 tooncraft	Copies	
@@ -316,6 +321,7 @@ tooncraft	Default size
 tooncraft	Deformer	
 tooncraft	Delete	
 tooncraft	Delete Brush	
+tooncraft	Delete Controller	
 tooncraft	Delete Current Layer	
 tooncraft	Delete Deformer	
 tooncraft	Delete Frame	
@@ -938,6 +944,7 @@ tooncraft	Next panel
 tooncraft	No Colour	
 tooncraft	No Mark	
 tooncraft	No command matches	
+tooncraft	No controllers yet: save poses, add a controller, then give it stops	
 tooncraft	No cuts: the main camera films the whole shot	
 tooncraft	No deformers on this layer: lay one out in Build mode	
 tooncraft	No drawing files yet: save an item here to use it in other shots.	
@@ -972,6 +979,7 @@ tooncraft	No room for more palettes
 tooncraft	No settings folder on this system, so My Drawings is not available.	
 tooncraft	No shape yet: nothing is kept	
 tooncraft	No sound in this shot.	
+tooncraft	No stops: pick a pose above, choose where on the slider, then Add Stop	
 tooncraft	No such layer	
 tooncraft	No symmetry	
 tooncraft	No video chosen	
@@ -1206,6 +1214,7 @@ tooncraft	Pull its points towards their neighbours
 tooncraft	Purge Unused Drawings	
 tooncraft	Push	
 tooncraft	Put the current layer in a new folder inside its folder	
+tooncraft	Put the picked pose on the controller's slider at this value	
 tooncraft	Put this brush's own settings back (the colour stays)	
 tooncraft	Put this tab's settings back	
 tooncraft	Put {pin} back where it was drawn	
@@ -1280,6 +1289,7 @@ tooncraft	Remove Marker
 tooncraft	Remove Marker Here	
 tooncraft	Remove Pose Key	
 tooncraft	Remove Sound	
+tooncraft	Remove Stop {n}	
 tooncraft	Remove Unused Drawings	
 tooncraft	Remove clip {n}	
 tooncraft	Remove clip {n} volume key	
@@ -1530,6 +1540,7 @@ tooncraft	Steps before
 tooncraft	Stop	
 tooncraft	Stop Following the Line Layer	
 tooncraft	Stop Recording and Save Macro… ({n} steps)	
+tooncraft	Stop at	
 tooncraft	Stop {n}	
 tooncraft	Stopped recording: no steps were recorded	
 tooncraft	Stopped recording; the macro was not saved	
@@ -1790,6 +1801,7 @@ tooncraft	the file is larger than {mb} MB
 tooncraft	the file is too large	
 tooncraft	to	
 tooncraft	x {x}  y {y}	
+tooncraft	{at} · {name}	
 tooncraft	{command}: {reason}	
 tooncraft	{done} steps, {undone} to redo	
 tooncraft	{drawings} drawings ({unused} not exposed)	

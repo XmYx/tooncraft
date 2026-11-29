@@ -41,6 +41,8 @@ mod context_menus_ui_tests;
 mod contour_tool;
 #[cfg(test)]
 mod contour_ui_tests;
+#[cfg(test)]
+mod controllers_ui_tests;
 mod curves;
 #[cfg(test)]
 mod curves_ui_tests;

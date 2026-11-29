@@ -4,6 +4,18 @@
 use serde::{Deserialize, Serialize};
 
 use crate::peg::{MAX_PEGS, Peg, PegId, PegKey};
+use crate::{Layer, LayerId};
+
+/// Most deformer poses one pose holds.
+pub const MAX_DEFORM_POSES: usize = 1024;
+
+/// A deformer's points in a pose: deformer `index` of layer `layer`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DeformPose {
+    pub layer: LayerId,
+    pub index: usize,
+    pub points: Vec<(f32, f32)>,
+}
 
 /// Most poses a shot keeps.
 pub const MAX_POSES: usize = 512;
@@ -16,6 +28,9 @@ pub struct Pose {
     /// Each peg's own key (its frame is ignored when the pose is applied). The first is the peg
     /// the pose was saved from.
     pub keys: Vec<(PegId, PegKey)>,
+    /// The points of the deformers on layers that hang from those pegs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deformers: Vec<DeformPose>,
 }
 
 /// `root` and every peg that hangs from it, directly or through others, `root` first and the
@@ -55,7 +70,77 @@ impl Pose {
                 (p.id, k)
             })
             .collect();
-        Some(Pose { name: name.to_owned(), keys }.sanitized())
+        Some(Pose { name: name.to_owned(), keys, deformers: Vec::new() }.sanitized())
+    }
+
+    /// [`Pose::capture`], plus the points at `frame` of every deformer on a layer that hangs
+    /// from one of the pose's pegs (the whole rig: bones and pegs together).
+    pub fn capture_rig(pegs: &[Peg], layers: &[Layer], root: PegId, frame: u32, name: &str) -> Option<Pose> {
+        let mut pose = Pose::capture(pegs, root, frame, name)?;
+        let ids: Vec<PegId> = pose.keys.iter().map(|(i, _)| *i).collect();
+        for l in layers.iter().filter(|l| l.peg.is_some_and(|p| ids.contains(&p))) {
+            for (index, d) in l.deformers.iter().enumerate() {
+                if pose.deformers.len() < MAX_DEFORM_POSES {
+                    pose.deformers.push(DeformPose { layer: l.id, index, points: d.points_at(frame) });
+                }
+            }
+        }
+        Some(pose)
+    }
+
+    /// The pose `t` of the way from `self` to `other` (0: this one, 1: the other): peg values and
+    /// deformer points in both blend linearly; one in only one pose keeps its value; eases come
+    /// from the nearer pose.
+    pub fn lerp(&self, other: &Pose, t: f32) -> Pose {
+        let t = if t.is_finite() { t.clamp(0.0, 1.0) } else { 0.0 };
+        let l = |a: f32, b: f32| a + (b - a) * t;
+        let mut keys = self.keys.clone();
+        for (id, k) in keys.iter_mut() {
+            if let Some((_, o)) = other.keys.iter().find(|(i, _)| i == id) {
+                *k = PegKey {
+                    frame: 0,
+                    x: l(k.x, o.x),
+                    y: l(k.y, o.y),
+                    angle: l(k.angle, o.angle),
+                    scale_x: l(k.scale_x, o.scale_x),
+                    scale_y: l(k.scale_y, o.scale_y),
+                    skew: l(k.skew, o.skew),
+                    ease: if t < 0.5 { k.ease } else { o.ease },
+                };
+            }
+        }
+        for (id, k) in &other.keys {
+            if !keys.iter().any(|(i, _)| i == id) {
+                keys.push((*id, *k));
+            }
+        }
+        let mut deformers = self.deformers.clone();
+        for d in deformers.iter_mut() {
+            if let Some(o) = other.deformers.iter().find(|o| o.layer == d.layer && o.index == d.index && o.points.len() == d.points.len()) {
+                for (p, q) in d.points.iter_mut().zip(&o.points) {
+                    *p = (l(p.0, q.0), l(p.1, q.1));
+                }
+            }
+        }
+        for o in &other.deformers {
+            if !deformers.iter().any(|d| d.layer == o.layer && d.index == o.index) {
+                deformers.push(o.clone());
+            }
+        }
+        Pose { name: self.name.clone(), keys, deformers }.sanitized()
+    }
+
+    /// Key the pose's deformers on the layers the shot still has at `frame` (a deformer whose
+    /// point count changed is skipped). Returns how many were keyed.
+    pub fn apply_deformers(&self, layers: &mut [Layer], frame: u32) -> usize {
+        let mut n = 0;
+        for d in &self.deformers {
+            let Some(def) = layers.iter_mut().find(|l| l.id == d.layer).and_then(|l| l.deformers.get_mut(d.index)) else { continue };
+            if def.set_key(frame, d.points.clone(), Default::default()) {
+                n += 1;
+            }
+        }
+        n
     }
 
     /// Hostile-input repair: a bounded name, at most one key per peg, at most [`MAX_PEGS`] keys,
@@ -67,7 +152,14 @@ impl Pose {
                 keys.push((id, PegKey { frame: 0, ..k }.sanitized()));
             }
         }
-        Pose { name: self.name.trim().chars().take(MAX_POSE_NAME).collect(), keys }
+        let mut deformers: Vec<DeformPose> = Vec::new();
+        for d in self.deformers.into_iter().take(MAX_DEFORM_POSES) {
+            if d.points.len() <= crate::deform::MAX_POINTS && !deformers.iter().any(|e| e.layer == d.layer && e.index == d.index) {
+                let f = |v: f32| if v.is_finite() { v.clamp(-1.0e6, 1.0e6) } else { 0.0 };
+                deformers.push(DeformPose { points: d.points.into_iter().map(|p| (f(p.0), f(p.1))).collect(), ..d });
+            }
+        }
+        Pose { name: self.name.trim().chars().take(MAX_POSE_NAME).collect(), keys, deformers }
     }
 
     /// Key every peg of the pose that the shot still has at `frame`. Returns how many were keyed.
@@ -114,7 +206,7 @@ mod tests {
         assert_eq!(below(&pegs, PegId(3)), [PegId(3)]);
         assert_eq!(below(&pegs, PegId(1)), [PegId(1), PegId(2)], "the loop ends");
         let k = PegKey { x: f32::NAN, scale_x: f32::INFINITY, ..PegKey::rest(7) };
-        let p = Pose { name: "n".repeat(1000), keys: vec![(PegId(1), k); MAX_PEGS * 4] }.sanitized();
+        let p = Pose { name: "n".repeat(1000), keys: vec![(PegId(1), k); MAX_PEGS * 4], deformers: Vec::new() }.sanitized();
         assert_eq!(p.name.chars().count(), MAX_POSE_NAME);
         assert_eq!(p.keys.len(), 1, "one key per peg");
         assert_eq!((p.keys[0].1.frame, p.keys[0].1.x), (0, 0.0));

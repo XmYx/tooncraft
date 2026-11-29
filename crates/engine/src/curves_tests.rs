@@ -109,7 +109,7 @@ fn poses_are_saved_applied_renamed_and_removed_as_undo_steps() {
     // a pose whose pegs are all gone is refused
     e.apply(Command::RemovePose { index: 0 }).unwrap();
     assert!(e.project.poses.is_empty());
-    e.project.poses.push(tooncraft_doc::pose::Pose { name: "Lost".into(), keys: vec![(PegId(77), tooncraft_doc::PegKey::rest(0))] });
+    e.project.poses.push(tooncraft_doc::pose::Pose { name: "Lost".into(), keys: vec![(PegId(77), tooncraft_doc::PegKey::rest(0))], deformers: Vec::new() });
     let before = e.project.clone();
     assert!(e.apply(Command::ApplyPose { index: 0, frame: 1 }).is_err());
     assert_eq!(e.project, before);
