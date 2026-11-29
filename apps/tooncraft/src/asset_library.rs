@@ -220,7 +220,7 @@ pub fn use_file(app: &mut ToonApp, kind: Kind, path: &Path) {
             }
         }
         Kind::Palettes => crate::colour_tools::open_file(app, path),
-        Kind::Brushes => match app.library.library.import(path, &tl!("Asset library")) {
+        Kind::Brushes => match app.library.library.import(path, tl!("Asset library")) {
             Ok(id) => {
                 crate::brush_library::use_brush(app, &id);
                 app.set_status(tl!("Brush added to your brushes"));
