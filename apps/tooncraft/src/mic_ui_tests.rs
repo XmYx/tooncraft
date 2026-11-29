@@ -44,9 +44,8 @@ fn record_voice_adds_the_take_as_a_clip_at_the_current_frame() {
     h.get_by_label("Record Voice").click();
     h.run();
     assert!(h.state().mic.recording());
-    let rate = 24_000u32;
-    let voice: Vec<f32> = (0..rate / 2).map(|i| (i as f32 * 0.07).sin() * 0.5).collect();
-    h.state_mut().mic.feed(rate, &voice);
+    let voice: Vec<f32> = (0..24_000).map(|i| (i as f32 * 0.07).sin() * 0.5).collect();
+    h.state_mut().mic.feed(&voice);
     h.run();
     assert!(h.state().mic.level > 0.3, "the meter shows the input");
     h.get_by_label("Stop Recording").click();
@@ -63,7 +62,7 @@ fn record_voice_adds_the_take_as_a_clip_at_the_current_frame() {
     // a second take goes to the next track
     h.get_by_label("Record Voice").click();
     h.run();
-    h.state_mut().mic.feed(rate, &voice[..1000]);
+    h.state_mut().mic.feed(&voice[..1000]);
     h.get_by_label("Stop Recording").click();
     h.run();
     assert_eq!(h.state().engine.project.sounds[1].track, 1);
@@ -79,4 +78,52 @@ fn an_empty_take_adds_nothing() {
     h.run();
     assert!(h.state().engine.project.sounds.is_empty());
     assert!(!dir.0.exists(), "nothing written");
+}
+
+#[test]
+fn a_take_whose_clip_is_refused_leaves_no_file() {
+    let dir = TempDir(std::env::temp_dir().join(format!("tooncraft-ui-mic-refused-{}", std::process::id())));
+    let mut h = harness();
+    h.state_mut().mic.folder = Some(dir.0.clone());
+    let clip = tooncraft_doc::Soundtrack::new("x.wav", 0, std::sync::Arc::new(Vec::new()));
+    h.state_mut().engine.project.sounds = vec![clip; tooncraft_doc::sound::MAX_SOUNDS];
+    crate::mic::toggle(h.state_mut());
+    h.state_mut().mic.feed(&[0.3; 4800]);
+    crate::mic::toggle(h.state_mut());
+    h.run();
+    assert_eq!(h.state().engine.project.sounds.len(), tooncraft_doc::sound::MAX_SOUNDS);
+    assert_eq!(std::fs::read_dir(&dir.0).map(|d| d.count()).unwrap_or(0), 0, "the orphaned take was deleted");
+}
+
+#[test]
+fn a_lost_microphone_ends_the_take_and_keeps_it() {
+    let dir = TempDir(std::env::temp_dir().join(format!("tooncraft-ui-mic-lost-{}", std::process::id())));
+    let mut h = harness();
+    h.state_mut().mic.folder = Some(dir.0.clone());
+    crate::mic::toggle(h.state_mut());
+    h.state_mut().mic.feed(&[0.3; 4800]);
+    h.state_mut().mic.fail("device unplugged");
+    h.run();
+    assert!(!h.state().mic.recording(), "the take ended");
+    assert_eq!(h.state().engine.project.sounds.len(), 1, "what was recorded is kept");
+    assert!(h.state().status.contains("device unplugged"), "{}", h.state().status);
+}
+
+#[test]
+fn silence_warns_and_escape_cancels() {
+    let dir = TempDir(std::env::temp_dir().join(format!("tooncraft-ui-mic-silent-{}", std::process::id())));
+    let mut h = harness();
+    h.state_mut().mic.folder = Some(dir.0.clone());
+    h.state_mut().workspace.raise(crate::dock::Pane::Sound);
+    h.run();
+    h.get_by_label("Record Voice").click();
+    h.run();
+    h.state_mut().mic.feed(&vec![0.0; 48_000 * 3]);
+    h.run();
+    assert!(h.state().status.contains("only silence"), "{}", h.state().status);
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert!(!h.state().mic.recording());
+    assert!(h.state().engine.project.sounds.is_empty(), "a cancelled take adds nothing");
+    assert!(!dir.0.exists(), "and writes nothing");
 }

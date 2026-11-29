@@ -2,11 +2,15 @@
 //! stops, it is written as a WAV file next to the shot (`<shot> takes/voice-<time>.wav`, or the
 //! user's `recordings` folder for an unsaved shot) and added as a new sound clip starting at that
 //! frame, as one undo step ([`Command::AddSound`]). The shot can play while the take runs so the
-//! voice can be timed against the picture.
+//! voice can be timed against the picture. Escape (or Cancel Take) drops a take without saving.
 //!
-//! The take is mixed to mono in the audio callback and capped at [`MAX_TAKE_SAMPLES`] samples (ten
-//! minutes at 48 kHz) so a forgotten recording cannot fill the memory; the take stops by itself at
-//! the cap and says so.
+//! Takes stay in the takes folder when their clip is undone or removed, like any recording; a take
+//! whose clip could not be added is deleted again.
+//!
+//! The audio callback never allocates: it mixes to mono into chunks the UI thread prepares ahead
+//! ([`refill`]), and drops samples (and says so) if the UI falls behind. A take is capped at
+//! [`MAX_TAKE_SECONDS`] at the device's rate and stops by itself there; a device that fails
+//! mid-take stops it with a message.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -15,39 +19,110 @@ use tooncraft_engine::Command;
 
 use crate::app::ToonApp;
 
-/// Most samples one take keeps (ten minutes of 48 kHz mono, 110 MB).
-pub const MAX_TAKE_SAMPLES: usize = 48_000 * 600;
+/// Longest take, seconds.
+pub const MAX_TAKE_SECONDS: usize = 600;
+/// Samples per chunk of a take.
+const CHUNK: usize = 16_384;
+/// Empty chunks kept ready for the audio callback (about 1.4 s at 48 kHz).
+const SPARE: usize = 4;
+/// Seconds of nothing but silence before the take warns that the microphone may be blocked.
+const SILENT_WARNING: f64 = 2.0;
 
 /// The samples of the take being recorded, filled by the audio callback.
 #[derive(Default)]
 struct Captured {
     rate: u32,
-    samples: Vec<f32>,
+    /// Filled chunks, the last one being filled.
+    chunks: Vec<Vec<f32>>,
+    /// Empty chunks with room for [`CHUNK`] samples, prepared by the UI thread.
+    spare: Vec<Vec<f32>>,
+    len: usize,
+    /// Most samples of the take ([`MAX_TAKE_SECONDS`] at `rate`).
+    cap: usize,
     /// Loudest sample since the meter last read it.
     peak: f32,
-    /// The take reached [`MAX_TAKE_SAMPLES`].
+    /// A sample that was not silence arrived.
+    heard: bool,
+    /// The take reached its cap.
     full: bool,
+    /// Samples were dropped because no chunk was ready.
+    overrun: bool,
+    /// The device failed.
+    failed: Option<String>,
 }
 
 impl Captured {
-    /// Append interleaved frames of `channels` channels, mixed to mono. Non-finite samples
-    /// (a broken driver) are silence.
+    fn new(rate: u32) -> Self {
+        let rate = rate.max(1);
+        let cap = MAX_TAKE_SECONDS * rate as usize;
+        let mut c = Captured { rate, cap, ..Default::default() };
+        // room for every chunk pointer of the longest take, so pushing a chunk never reallocates
+        c.chunks.reserve(cap / CHUNK + 2);
+        c.spare = (0..SPARE).map(|_| Vec::with_capacity(CHUNK)).collect();
+        c
+    }
+
+    /// Append interleaved frames of `channels` channels, mixed to mono. Non-finite samples (a
+    /// broken driver) are silence. Never allocates.
     fn push(&mut self, data: &[f32], channels: usize) {
         let channels = channels.max(1);
         for frame in data.chunks(channels) {
-            if self.samples.len() >= MAX_TAKE_SAMPLES {
+            if self.len >= self.cap {
                 self.full = true;
                 return;
             }
+            if self.chunks.last().is_none_or(|c| c.len() >= CHUNK) {
+                match self.spare.pop() {
+                    Some(c) if self.chunks.len() < self.chunks.capacity() => self.chunks.push(c),
+                    Some(c) => {
+                        self.spare.push(c);
+                        self.overrun = true;
+                        return;
+                    }
+                    None => {
+                        self.overrun = true;
+                        return;
+                    }
+                }
+            }
             let s = frame.iter().map(|s| if s.is_finite() { s.clamp(-1.0, 1.0) } else { 0.0 }).sum::<f32>() / frame.len().max(1) as f32;
             self.peak = self.peak.max(s.abs());
-            self.samples.push(s);
+            self.heard |= s != 0.0;
+            if let Some(c) = self.chunks.last_mut() {
+                c.push(s);
+                self.len += 1;
+            }
         }
+    }
+
+    /// How many empty chunks to add so the callback has [`SPARE`] ready.
+    fn wanted(&self) -> usize {
+        SPARE.saturating_sub(self.spare.len())
+    }
+
+    /// The whole take, in order.
+    fn take_samples(&mut self) -> Vec<f32> {
+        let mut out = Vec::with_capacity(self.len);
+        for c in self.chunks.drain(..) {
+            out.extend_from_slice(&c);
+        }
+        self.len = 0;
+        out
     }
 }
 
 fn lock(m: &Mutex<Captured>) -> std::sync::MutexGuard<'_, Captured> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Give the callback its empty chunks, allocated outside the lock.
+fn refill(buf: &Mutex<Captured>) {
+    let n = lock(buf).wanted();
+    if n == 0 {
+        return;
+    }
+    let fresh: Vec<Vec<f32>> = (0..n).map(|_| Vec::with_capacity(CHUNK)).collect();
+    lock(buf).spare.extend(fresh);
 }
 
 struct Take {
@@ -59,6 +134,9 @@ struct Take {
     start_frame: u32,
     /// The take started the shot playing (and stops it again).
     playing: bool,
+    /// Warnings already given (silence, dropped samples).
+    warned_silent: bool,
+    warned_overrun: bool,
 }
 
 #[derive(Default)]
@@ -70,11 +148,22 @@ pub struct Mic {
     pub play_along: bool,
     /// The input devices found when the list was last refreshed.
     pub devices: Vec<String>,
+    /// The device list was read since the panel was first shown.
+    listed: bool,
     /// The meter's level (0..1), falling slowly.
     pub level: f32,
     /// Where takes are written instead of beside the shot (tests).
     #[cfg(test)]
     pub folder: Option<PathBuf>,
+}
+
+/// What [`Mic::tick`] found.
+enum Tick {
+    Going,
+    /// Stop the take and keep it, saying why.
+    Stop(String),
+    /// Tell the user something; the take goes on.
+    Warn(String),
 }
 
 impl Mic {
@@ -86,12 +175,13 @@ impl Mic {
     pub fn seconds(&self) -> f64 {
         self.take.as_ref().map_or(0.0, |t| {
             let c = lock(&t.buf);
-            c.samples.len() as f64 / c.rate.max(1) as f64
+            c.len as f64 / c.rate.max(1) as f64
         })
     }
 
     /// Look for the input devices again.
     pub fn refresh_devices(&mut self) {
+        self.listed = true;
         #[cfg(not(test))]
         {
             use cpal::traits::{DeviceTrait, HostTrait};
@@ -100,7 +190,7 @@ impl Mic {
     }
 
     #[cfg(not(test))]
-    fn open(&self, buf: Arc<Mutex<Captured>>) -> Result<cpal::Stream, String> {
+    fn open(&self) -> Result<(cpal::Stream, Arc<Mutex<Captured>>), String> {
         use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
         let host = cpal::default_host();
         let dev = match &self.device {
@@ -113,32 +203,45 @@ impl Mic {
         };
         let cfg = dev.default_input_config().map_err(|e| e.to_string())?;
         let channels = cfg.channels().max(1) as usize;
-        lock(&buf).rate = cfg.sample_rate().0.max(1);
+        let buf = Arc::new(Mutex::new(Captured::new(cfg.sample_rate().0)));
         let config: cpal::StreamConfig = cfg.clone().into();
-        let err = |e: cpal::StreamError| log::warn!("microphone: {e}");
+        let failed = buf.clone();
+        // the device went away or failed: the UI ends the take with this message
+        let err = move |e: cpal::StreamError| {
+            log::warn!("microphone: {e}");
+            lock(&failed).failed = Some(e.to_string());
+        };
+        // conversion buffers made once here, so the callback only reuses them; longer callbacks
+        // are converted in parts of this size
+        let part = (1usize << 15) / channels * channels;
+        let cb = buf.clone();
         let stream = match cfg.sample_format() {
-            cpal::SampleFormat::F32 => dev.build_input_stream(&config, move |d: &[f32], _: &_| lock(&buf).push(d, channels), err, None),
+            cpal::SampleFormat::F32 => dev.build_input_stream(&config, move |d: &[f32], _: &_| lock(&cb).push(d, channels), err, None),
             cpal::SampleFormat::I16 => {
-                let mut tmp = Vec::new();
+                let mut tmp = Vec::with_capacity(part);
                 dev.build_input_stream(
                     &config,
                     move |d: &[i16], _: &_| {
-                        tmp.clear();
-                        tmp.extend(d.iter().map(|s| *s as f32 / 32768.0));
-                        lock(&buf).push(&tmp, channels);
+                        for p in d.chunks(part) {
+                            tmp.clear();
+                            tmp.extend(p.iter().map(|s| *s as f32 / 32768.0));
+                            lock(&cb).push(&tmp, channels);
+                        }
                     },
                     err,
                     None,
                 )
             }
             cpal::SampleFormat::U16 => {
-                let mut tmp = Vec::new();
+                let mut tmp = Vec::with_capacity(part);
                 dev.build_input_stream(
                     &config,
                     move |d: &[u16], _: &_| {
-                        tmp.clear();
-                        tmp.extend(d.iter().map(|s| (*s as f32 - 32768.0) / 32768.0));
-                        lock(&buf).push(&tmp, channels);
+                        for p in d.chunks(part) {
+                            tmp.clear();
+                            tmp.extend(p.iter().map(|s| (*s as f32 - 32768.0) / 32768.0));
+                            lock(&cb).push(&tmp, channels);
+                        }
                     },
                     err,
                     None,
@@ -148,7 +251,7 @@ impl Mic {
         }
         .map_err(|e| e.to_string())?;
         stream.play().map_err(|e| e.to_string())?;
-        Ok(stream)
+        Ok((stream, buf))
     }
 
     /// Start a take at shot frame `frame`.
@@ -156,13 +259,10 @@ impl Mic {
         if self.take.is_some() {
             return Ok(());
         }
-        let buf = Arc::new(Mutex::new(Captured::default()));
         #[cfg(not(test))]
-        let stream = self.open(buf.clone())?;
+        let (stream, buf) = self.open()?;
         #[cfg(test)]
-        {
-            lock(&buf).rate = 48_000;
-        }
+        let buf = Arc::new(Mutex::new(Captured::new(48_000)));
         self.level = 0.0;
         self.take = Some(Take {
             #[cfg(not(test))]
@@ -170,34 +270,64 @@ impl Mic {
             buf,
             start_frame: frame,
             playing: false,
+            warned_silent: false,
+            warned_overrun: false,
         });
         Ok(())
     }
 
-    /// Feed the take as a microphone would (tests have no sound device).
+    /// Feed the take as a microphone's callback would (tests have no sound device).
     #[cfg(test)]
-    pub fn feed(&mut self, rate: u32, samples: &[f32]) {
+    pub fn feed(&mut self, samples: &[f32]) {
         if let Some(t) = &self.take {
-            let mut c = lock(&t.buf);
-            c.rate = rate;
-            c.push(samples, 1);
+            for part in samples.chunks(1024) {
+                refill(&t.buf);
+                lock(&t.buf).push(part, 1);
+            }
         }
     }
 
-    /// Update the meter; true when the take reached its cap and must stop.
-    fn tick(&mut self) -> bool {
-        let Some(t) = &self.take else { return false };
+    /// Make the device fail as an unplugged microphone would (tests).
+    #[cfg(test)]
+    pub fn fail(&mut self, why: &str) {
+        if let Some(t) = &self.take {
+            lock(&t.buf).failed = Some(why.into());
+        }
+    }
+
+    /// Update the meter, top the chunks up and look for the end of the take.
+    fn tick(&mut self) -> Tick {
+        let Some(t) = &mut self.take else { return Tick::Going };
+        refill(&t.buf);
         let mut c = lock(&t.buf);
         self.level = (self.level * 0.85).max(c.peak.min(1.0));
         c.peak = 0.0;
-        c.full
+        if let Some(e) = c.failed.take() {
+            return Tick::Stop(tlf!("The microphone stopped: {error}", error = e).to_string());
+        }
+        if c.full {
+            return Tick::Stop(tlf!("The recording reached {minutes} minutes and was stopped", minutes = MAX_TAKE_SECONDS / 60).to_string());
+        }
+        if c.overrun && !t.warned_overrun {
+            t.warned_overrun = true;
+            return Tick::Warn(tl!("Some of the recording was lost: the computer was too busy").to_string());
+        }
+        let secs = c.len as f64 / c.rate.max(1) as f64;
+        if !c.heard && secs >= SILENT_WARNING && !t.warned_silent {
+            t.warned_silent = true;
+            return Tick::Warn(
+                tl!("The microphone gives only silence: check it is on, and that ToonCraft may use it (on macOS: System Settings, Privacy & Security, Microphone)")
+                    .to_string(),
+            );
+        }
+        Tick::Going
     }
 
     /// Stop the take: its rate and mono samples, the start frame and whether it played the shot.
     fn stop(&mut self) -> Option<(u32, Vec<f32>, u32, bool)> {
         let t = self.take.take()?;
         let mut c = lock(&t.buf);
-        let samples = std::mem::take(&mut c.samples);
+        let samples = c.take_samples();
         self.level = 0.0;
         Some((c.rate.max(1), samples, t.start_frame, t.playing))
     }
@@ -250,13 +380,25 @@ pub fn toggle(app: &mut ToonApp) {
     }
 }
 
-/// Stop the take, write it and add it as a clip on the next free track.
-pub fn finish(app: &mut ToonApp) {
-    let Some((rate, samples, start, playing)) = app.mic.stop() else { return };
+fn stop_playback(app: &mut ToonApp, playing: bool) {
     if playing && app.playback.playing {
         app.playback.stop();
         app.sound.stop();
     }
+}
+
+/// Drop the take without saving it.
+pub fn cancel(app: &mut ToonApp) {
+    if let Some((_, _, _, playing)) = app.mic.stop() {
+        stop_playback(app, playing);
+        app.set_status(tl!("Recording cancelled"));
+    }
+}
+
+/// Stop the take, write it and add it as a clip on the next free track.
+pub fn finish(app: &mut ToonApp) {
+    let Some((rate, samples, start, playing)) = app.mic.stop() else { return };
+    stop_playback(app, playing);
     if samples.is_empty() {
         app.set_status(tl!("Nothing was recorded"));
         return;
@@ -276,33 +418,49 @@ pub fn finish(app: &mut ToonApp) {
             let secs = pcm.seconds();
             if app.run(Command::AddSound { path: path.to_string_lossy().into_owned(), offset: start as i32, track }) {
                 app.set_status(tlf!("Recorded {seconds} s into {file}", seconds = format!("{secs:.1}"), file = path.display()));
+            } else {
+                // the clip was refused (the status bar says why): no take without its clip
+                let _ = std::fs::remove_file(&path);
             }
         }
         Err(e) => app.set_status(tlf!("The recording was not saved: {error}", error = e)),
     }
 }
 
-/// Keep the meter moving while recording, and stop at the cap.
+/// Keep the meter moving while recording, and end the take when it must end.
 pub fn tick(app: &mut ToonApp, ctx: &egui::Context) {
     if !app.mic.recording() {
         return;
     }
-    if app.mic.tick() {
-        finish(app);
-        app.set_status(tl!("The recording reached ten minutes and was stopped"));
-        return;
+    match app.mic.tick() {
+        Tick::Going => {}
+        Tick::Warn(w) => app.set_status(w),
+        Tick::Stop(why) => {
+            finish(app);
+            app.set_status(why);
+            return;
+        }
     }
     ctx.request_repaint_after(std::time::Duration::from_millis(50));
 }
 
 /// The record controls of the Sound panel.
 pub fn controls(app: &mut ToonApp, ui: &mut egui::Ui) {
+    if !app.mic.listed {
+        app.mic.refresh_devices();
+    }
+    if app.mic.recording() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        cancel(app);
+    }
     ui.horizontal(|ui| {
         let label = if app.mic.recording() { tl!("Stop Recording") } else { tl!("Record Voice") };
         if ui.button(label).on_hover_text(tl!("Record from the microphone, starting at the current frame")).clicked() {
             toggle(app);
         }
         if app.mic.recording() {
+            if ui.button(tl!("Cancel Take")).on_hover_text(tl!("Drop this take without saving it (Escape)")).clicked() {
+                cancel(app);
+            }
             ui.label(tlf!("{seconds} s", seconds = format!("{:.1}", app.mic.seconds())));
             let meter = egui::ProgressBar::new(app.mic.level).desired_width(120.0);
             ui.add(meter).on_hover_text(tl!("Input level"));
@@ -337,14 +495,38 @@ mod tests {
 
     #[test]
     fn a_take_is_mixed_to_mono_cleaned_and_capped() {
-        let mut c = Captured::default();
-        c.push(&[0.5, -0.5, 1.0, 1.0, f32::NAN, 0.2, 9.0, 9.0], 2);
-        assert_eq!(c.samples, vec![0.0, 1.0, 0.1, 1.0]);
+        let buf = Mutex::new(Captured::new(8));
+        lock(&buf).push(&[0.5, -0.5, 1.0, 1.0, f32::NAN, 0.2, 9.0, 9.0], 2);
+        let mut c = lock(&buf);
         assert!((c.peak - 1.0).abs() < 1e-6);
-        let mut c = Captured { samples: vec![0.0; MAX_TAKE_SAMPLES - 1], ..Default::default() };
-        c.push(&[0.1, 0.2, 0.3], 1);
-        assert_eq!(c.samples.len(), MAX_TAKE_SAMPLES);
+        assert_eq!(c.take_samples(), vec![0.0, 1.0, 0.1, 1.0]);
+        let mut c = Captured::new(8);
+        c.cap = 4;
+        c.push(&[0.1, 0.2, 0.3, 0.4, 0.5], 1);
+        assert_eq!(c.len, 4);
         assert!(c.full, "the cap stops the take");
+        assert_eq!(Captured::new(96_000).cap, 96_000 * MAX_TAKE_SECONDS, "the cap is ten minutes at any rate");
+    }
+
+    #[test]
+    fn the_callback_never_grows_a_buffer_and_says_when_it_ran_out() {
+        let mut c = Captured::new(48_000);
+        let ptrs: Vec<usize> = c.spare.iter().map(|v| v.as_ptr() as usize).collect();
+        let outer = c.chunks.capacity();
+        c.push(&vec![0.25; CHUNK * SPARE], 1);
+        assert_eq!(c.len, CHUNK * SPARE);
+        assert!(!c.overrun);
+        assert_eq!(c.chunks.capacity(), outer, "the chunk list was not reallocated");
+        assert!(c.chunks.iter().all(|ch| ch.capacity() == CHUNK && ptrs.contains(&(ch.as_ptr() as usize))), "only the prepared chunks were used");
+        // no chunk ready: samples are dropped, not allocated for
+        c.push(&[0.5; 10], 1);
+        assert!(c.overrun);
+        assert_eq!(c.len, CHUNK * SPARE);
+        assert_eq!(c.wanted(), SPARE);
+        let buf = Mutex::new(c);
+        refill(&buf);
+        lock(&buf).push(&[0.5; 10], 1);
+        assert_eq!(lock(&buf).len, CHUNK * SPARE + 10);
     }
 
     #[test]

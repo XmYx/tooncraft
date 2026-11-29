@@ -184,6 +184,7 @@ tooncraft	Camera {n}
 tooncraft	Cancel	
 tooncraft	Cancel Distort	
 tooncraft	Cancel Mesh Warp	
+tooncraft	Cancel Take	
 tooncraft	Cannot read this video: {reason}	
 tooncraft	Cannot record: {error}	
 tooncraft	Canvas	
@@ -379,6 +380,7 @@ tooncraft	Drawn shape
 tooncraft	Dream	
 tooncraft	Drop shadow	
 tooncraft	Drop the text (Escape)	
+tooncraft	Drop this take without saving it (Escape)	
 tooncraft	Dry chalk	
 tooncraft	Dry wash	
 tooncraft	Drying	
@@ -1232,6 +1234,7 @@ tooncraft	Recorded motion on {n} frames
 tooncraft	Recorded {seconds} s into {file}	
 tooncraft	Recording	
 tooncraft	Recording a macro: every step from now on is kept until you stop	
+tooncraft	Recording cancelled	
 tooncraft	Recording from frame {frame}…	
 tooncraft	Recording motion: Escape drops the take	
 tooncraft	Recover	
@@ -1476,6 +1479,7 @@ tooncraft	Soft pencil
 tooncraft	Soft smudge	
 tooncraft	Softness	
 tooncraft	Solo {track}	
+tooncraft	Some of the recording was lost: the computer was too busy	
 tooncraft	Sound	
 tooncraft	Sound {file} added	
 tooncraft	Sound {name}, starts at frame {frame}	
@@ -1584,12 +1588,14 @@ tooncraft	The layer is locked
 tooncraft	The layers from the side, at their depth; drag one to move it nearer or farther	
 tooncraft	The layers marked Reference layer, and this one	
 tooncraft	The microphone gives an unsupported sample format ({format})	
+tooncraft	The microphone gives only silence: check it is on, and that ToonCraft may use it (on macOS: System Settings, Privacy & Security, Microphone)	
+tooncraft	The microphone stopped: {error}	
 tooncraft	The microphone {name} is not connected	
 tooncraft	The other tools of this group	
 tooncraft	The painted area is too detailed to make a selection from	
 tooncraft	The picker in a window of its own	
 tooncraft	The radial menu's palette is empty: add commands to it in the Tool Palette panel	
-tooncraft	The recording reached ten minutes and was stopped	
+tooncraft	The recording reached {minutes} minutes and was stopped	
 tooncraft	The recording was not saved: {error}	
 tooncraft	The selection is too detailed to keep; nothing changed	
 tooncraft	The shot has as many palettes as it can hold	
