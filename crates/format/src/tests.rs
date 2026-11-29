@@ -221,3 +221,14 @@ fn a_damaged_profile_in_a_shot_falls_back_to_srgb_and_keeps_the_shot() {
     assert_eq!(back.colour.proof, tooncraft_doc::colour::ColourSettings::default().proof);
     assert_eq!(back.layers.len(), p.layers.len());
 }
+
+#[test]
+fn an_oversized_profile_entry_is_not_read_and_the_shot_falls_back_to_srgb() {
+    use tooncraft_doc::colour::{MAX_PROFILE_BYTES, ProfileChoice};
+    let mut p = sample();
+    // larger than the cap: the reader stops at MAX_PROFILE_BYTES instead of loading it
+    p.colour.working = ProfileChoice { id: String::new(), name: "huge".into(), icc: Some(std::sync::Arc::new(vec![1; MAX_PROFILE_BYTES + 1])), file: None };
+    let back = from_bytes(&to_bytes(&p).unwrap()).unwrap();
+    assert!(back.colour.working.is_srgb());
+    assert_eq!(back.layers.len(), p.layers.len());
+}

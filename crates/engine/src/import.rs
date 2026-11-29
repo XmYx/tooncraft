@@ -70,7 +70,9 @@ fn decode(path: &str, max_side: u32, premultiplied: bool, working: &ProfileChoic
     let (w, h) = (img.width(), img.height());
     let mut rgba = img.to_rgba8();
     // a profile that does not parse is ignored: the colours are taken as sRGB
-    let source = img.icc.clone().and_then(|b| ProfileChoice::loaded(b).ok()).unwrap_or_default();
+    // grey and press (CMYK) profiles describe a file the decoder already turned into RGB, so
+    // only an RGB profile is converted from
+    let source = img.icc.clone().and_then(|b| ProfileChoice::loaded(b).ok()).filter(|p| p.check_working().is_ok()).unwrap_or_default();
     if !premultiplied && !source.same_as(working) {
         let c = Converter::new(&source, working, RenderIntent::Relative, true).map_err(|e| e.to_string())?;
         c.straight_rgba(&mut rgba);

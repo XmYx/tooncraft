@@ -402,13 +402,26 @@ mod tests {
         assert_eq!(a.rgb([255, 0, 0]), b.rgb([255, 0, 0]));
     }
 
+    fn near(got: [u8; 3], want: [u8; 3]) -> bool {
+        got.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 1)
+    }
+
     #[test]
-    fn srgb_red_is_less_saturated_in_p3_and_white_stays_white() {
-        let c = Converter::new(&ProfileChoice::default(), &ProfileChoice::builtin(Builtin::DisplayP3), RenderIntent::Relative, false).unwrap();
-        let red = c.rgb([255, 0, 0]);
-        assert!(red[0] < 245 && red[1] > 20, "{red:?}");
-        let white = c.rgb([255, 255, 255]);
-        assert!(white.iter().all(|v| *v >= 253), "{white:?}");
+    fn conversions_match_the_published_values() {
+        // sRGB red in Display P3 (same white, D65): (0.9175, 0.2003, 0.1386) → 8 bits
+        let p3 = Converter::new(&ProfileChoice::default(), &ProfileChoice::builtin(Builtin::DisplayP3), RenderIntent::Relative, false).unwrap();
+        let red = p3.rgb([255, 0, 0]);
+        assert!(near(red, [234, 51, 35]), "{red:?}");
+        assert!(near(p3.rgb([255, 255, 255]), [255, 255, 255]));
+        // the sRGB curve: 128/255 is 0.2158 in linear light (55 of 255), and back again
+        let lin = ProfileChoice::builtin(Builtin::LinearSrgb);
+        let to_linear = Converter::new(&ProfileChoice::default(), &lin, RenderIntent::Relative, false).unwrap();
+        let grey = to_linear.rgb([128, 128, 128]);
+        assert!(near(grey, [55, 55, 55]), "{grey:?}");
+        assert!(near(to_linear.rgb([255, 0, 0]), [255, 0, 0]), "same primaries");
+        let back = Converter::new(&lin, &ProfileChoice::default(), RenderIntent::Relative, false).unwrap();
+        assert!(near(back.rgb([55, 55, 55]), [128, 128, 128]));
+        assert!(near(back.rgb([0, 0, 0]), [0, 0, 0]));
     }
 
     #[test]
