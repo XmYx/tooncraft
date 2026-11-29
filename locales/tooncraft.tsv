@@ -814,6 +814,7 @@ tooncraft	Light X
 tooncraft	Light Y	
 tooncraft	Light colour	
 tooncraft	Light direction	
+tooncraft	Light from	
 tooncraft	Light from normals	
 tooncraft	Light height	
 tooncraft	Light or dark theme	
@@ -1097,6 +1098,7 @@ tooncraft	Paint
 tooncraft	Paint Like This Drawing	
 tooncraft	Paint bucket	
 tooncraft	Paint creeps a little way past the edge of the stroke into the paper	
+tooncraft	Paint depth	
 tooncraft	Paint into the mask to hide parts of this layer	
 tooncraft	Paint on Layer Mask	
 tooncraft	Paint on top of the drawing, behind it (only filling gaps), or only where there is already paint	
@@ -1464,6 +1466,7 @@ tooncraft	Shift and trace: move {pin} across; the drawing does not change
 tooncraft	Shift and trace: move {pin} down; the drawing does not change	
 tooncraft	Shift and trace: turn {pin}; the drawing does not change	
 tooncraft	Shift: 15° lines, squares, circles	
+tooncraft	Shine	
 tooncraft	Shortcut changed	
 tooncraft	Shortcut…	
 tooncraft	Shot	
@@ -1631,6 +1634,7 @@ tooncraft	The current colour, half way
 tooncraft	The current layer's drawing alone; draw here too	
 tooncraft	The current layer, from this frame	
 tooncraft	The current tool is not a brush of this kind	
+tooncraft	The direction the light comes from: 0° from the right, -90° from the top	
 tooncraft	The display profile could not be read ({error}); showing sRGB	
 tooncraft	The display profile is not an RGB profile; showing sRGB	
 tooncraft	The drawing's own shape	
@@ -1650,6 +1654,7 @@ tooncraft	The layer is locked
 tooncraft	The layers from the side, at their depth; drag one to move it nearer or farther	
 tooncraft	The layers marked Reference layer, and this one	
 tooncraft	The other tools of this group	
+tooncraft	The paint stands up from the paper, thicker where it is laid over and over, and is lit from one side when the stroke ends	
 tooncraft	The painted area is too detailed to make a selection from	
 tooncraft	The picker in a window of its own	
 tooncraft	The radial menu's palette is empty: add commands to it in the Tool Palette panel	
@@ -1663,6 +1668,7 @@ tooncraft	The whole picture in the second view
 tooncraft	The working space, the display profile and soft proofing	
 tooncraft	There is no layer above	
 tooncraft	There is no layer below	
+tooncraft	Thick paint	
 tooncraft	Thicken lines	
 tooncraft	Thins the paint: watery paint goes on as a pale glaze	
 tooncraft	This drawing's vector lines are pixels now (Undo brings the lines back)	
@@ -1769,6 +1775,7 @@ tooncraft	Use for This Shot
 tooncraft	Use for {mouth}	
 tooncraft	Use in the radial menu	
 tooncraft	Use the Selection as the Shape	
+tooncraft	Use thick paint	
 tooncraft	Vector Lines	
 tooncraft	Vector lines	
 tooncraft	Vertical	
