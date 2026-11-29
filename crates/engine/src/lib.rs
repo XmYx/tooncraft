@@ -19,6 +19,7 @@ mod cells_tests;
 pub mod clone;
 #[cfg(test)]
 mod clone_tests;
+mod colour;
 mod command;
 #[cfg(test)]
 mod curves_tests;
@@ -84,6 +85,8 @@ pub enum EngineError {
     NoDrawing(u32),
     #[error("a stroke is already in progress")]
     Busy,
+    #[error("colour management: {0}")]
+    Colour(String),
     #[error("no stroke is in progress")]
     NotStroking,
     #[error("nothing to undo")]
@@ -695,6 +698,8 @@ impl Engine {
 
 #[cfg(test)]
 mod colour_art_tests;
+#[cfg(test)]
+mod colour_tests;
 #[cfg(test)]
 mod comp_tests;
 #[cfg(test)]

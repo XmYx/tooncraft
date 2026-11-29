@@ -59,6 +59,11 @@ pub struct Prefs {
     pub tool_rail: std::collections::BTreeMap<String, String>,
     /// The custom tool palettes and the radial menu's palette.
     pub palettes: crate::tool_palettes::Palettes,
+    // colour management
+    /// The display's profile: a built-in profile's id (empty: sRGB).
+    pub display_profile: String,
+    /// The display's profile as an ICC file (wins over `display_profile` when set).
+    pub display_profile_file: String,
     /// The plugins the user enabled, as `<folder name>@<fingerprint>`: a plugin whose files
     /// changed since is off again until enabled again (none until enabled).
     pub plugins_enabled: Vec<String>,
@@ -95,6 +100,8 @@ impl Default for Prefs {
             wintab: false,
             tool_rail: Default::default(),
             palettes: Default::default(),
+            display_profile: String::new(),
+            display_profile_file: String::new(),
             plugins_enabled: Vec::new(),
             script_slots: Vec::new(),
         }

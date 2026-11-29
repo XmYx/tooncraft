@@ -312,6 +312,18 @@ pub static ALL: &[Cmd] = &[
         |a| a.engine.project.onion.enabled,
     ),
     toggle(cmd("view.vector_lines", tlm!("Vector Lines"), None, G::View, NoKey, |a, _, _| a.aids.vector_lines = !a.aids.vector_lines), |a| a.aids.vector_lines),
+    toggle(
+        cmd("view.soft_proof", tlm!("Soft Proof"), None, G::View, NoKey, |a, _, _| {
+            a.colour_view.soft_proof = !a.colour_view.soft_proof;
+            let s = if a.colour_view.soft_proof {
+                tlf!("Soft proof on: {profile}", profile = crate::colour_manage::profile_name(&a.engine.project.colour.proof))
+            } else {
+                tl!("Soft proof off").to_string()
+            };
+            a.set_status(s);
+        }),
+        |a| a.colour_view.soft_proof,
+    ),
     toggle(cmd("view.mirror", tlm!("Mirror view"), Some(Icon::Mirror), G::View, Remap("M"), |a, _, _| a.view.flip = !a.view.flip), |a| a.view.flip),
     cmd("view.pin", tlm!("Pin frame to the light table"), Some(Icon::LightTable), G::View, Remap("Shift+L"), |a, _, _| {
         let (layer, frame) = layer_frame(a);
