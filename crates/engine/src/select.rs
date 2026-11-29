@@ -165,7 +165,7 @@ pub fn colour_mask(e: &Engine, layer: usize, frame: u32, rgb: [u8; 3], tolerance
     if w as u64 * h as u64 > select::MAX_SELECTION_PIXELS {
         return None;
     }
-    let opts = tooncraft_doc::RenderOptions { paper: false, only_layer: Some(layer), effects: false, ..Default::default() };
+    let opts = tooncraft_doc::RenderOptions { paper: false, only_layer: Some(layer), effects: false, guides: true, ..Default::default() };
     let img = tooncraft_doc::render_region(&e.project, frame, (0, 0, w, h), opts);
     let near = |p: &[u8; 4]| p[3] > 0 && (0..3).all(|k| tooncraft_raster::unpremultiply(*p)[k].abs_diff(rgb[k]) <= tolerance);
     let data: Vec<u8> = img.data.as_chunks::<4>().0.iter().map(|p| if near(p) { 255 } else { 0 }).collect();

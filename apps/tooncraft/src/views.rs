@@ -309,7 +309,7 @@ fn camera(app: &mut ToonApp, ui: &mut Ui, rect: Rect) {
         let (tx, rx) = mpsc::channel();
         let frame = app.frame;
         let spawned = std::thread::Builder::new().name("tooncraft-camera-look".into()).spawn(move || {
-            let img = tooncraft_doc::render::render_camera(&project, frame, tooncraft_doc::render::RenderOptions::default());
+            let img = tooncraft_doc::render::render_camera(&project, frame, tooncraft_doc::render::RenderOptions { guides: true, ..Default::default() });
             let _ = tx.send(img);
         });
         match spawned {

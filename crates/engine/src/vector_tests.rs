@@ -340,3 +340,75 @@ fn shapes_on_a_vector_layer_are_lines() {
     e.apply(Command::EditVector { layer: 0, frame: 0, edit: VectorEdit::MovePoint { stroke: 0, point: corner, x: 180.0, y: 180.0 } }).unwrap();
     assert!(!ink(&e, 160, 118));
 }
+
+fn line_at(e: &mut Engine, frame: u32, pts: &[(f32, f32)]) {
+    e.apply(Command::VectorStroke {
+        layer: 0,
+        frame,
+        color: [0, 0, 0, 255],
+        points: pts.iter().map(|(x, y)| VPoint::new(*x, *y, 6.0)).collect(),
+        tolerance: 0.6,
+        style: Default::default(),
+    })
+    .unwrap();
+}
+
+#[test]
+fn generated_inbetweens_morph_the_keys_lines_along_the_chart_in_one_undo_step() {
+    let mut e = engine();
+    line_at(&mut e, 0, &[(20.0, 40.0), (180.0, 40.0)]);
+    line_at(&mut e, 8, &[(20.0, 120.0), (180.0, 120.0)]);
+    let before = e.project.clone();
+    let depth = e.undo_len();
+    let cmd: Command = serde_json::from_str(r#"{"cmd":"generate_inbetweens","layer":0,"frame":0,"count":3,"ease":{"kind":"linear"}}"#).unwrap();
+    e.apply(cmd).unwrap();
+    assert_eq!(e.undo_len(), depth + 1);
+    assert_eq!(e.undo_label(), Some("Generate inbetweens"));
+    // frames 2, 4 and 6, each a quarter of the way further down, held until the next
+    for (f, y) in [(2u32, 60u32), (3, 60), (4, 80), (6, 100), (7, 100)] {
+        assert!(e.pick_color(f, 100, y)[0] < 100, "frame {f} has its line at {y}");
+        assert!(e.pick_color(f, 100, 40)[0] > 200 && e.pick_color(f, 100, 120)[0] > 200, "frame {f} is not a key");
+    }
+    let mid = e.project.drawing_at(0, 4).unwrap();
+    let v = e.project.vectors.get(&mid).unwrap();
+    assert!(v.strokes.len() == 1 && v.generated, "the inbetween keeps editable lines, marked as generated");
+    // exactly halfway down (40 → 120), from end to end
+    assert!(v.strokes[0].points.iter().all(|p| (p.y - 80.0).abs() < 1e-3), "{:?}", v.strokes[0].points.first());
+    assert!((v.strokes[0].points[0].x - 20.0).abs() < 1e-3 && (v.strokes[0].points.last().unwrap().x - 180.0).abs() < 1e-3);
+    assert_ne!(Some(mid), e.project.drawing_at(0, 0));
+    // a second run, from a generated frame, finds the same keys and replaces the first run
+    let first_run = e.project.clone();
+    e.apply(Command::GenerateInbetweens { layer: 0, frame: 4, count: 1, ease: tooncraft_doc::Ease::Linear }).unwrap();
+    let keys: Vec<u32> = (0..10).filter(|f| matches!(e.project.layers[0].cells.get(*f as usize), Some(tooncraft_doc::Cell::Key(_)))).collect();
+    assert_eq!(keys, [0, 4, 8], "one inbetween now, halfway; the three from before are gone");
+    let mid = e.project.drawing_at(0, 4).unwrap();
+    assert!(e.project.vectors.get(&mid).unwrap().strokes[0].points.iter().all(|p| (p.y - 80.0).abs() < 1e-3), "morphed from the keys, not the first run");
+    assert!(e.pick_color(2, 100, 60)[0] > 200, "the first run's frame 2 inbetween is gone");
+    e.undo().unwrap();
+    assert_eq!(e.project, first_run);
+    e.undo().unwrap();
+    assert_eq!(e.project, before, "one undo takes every inbetween back");
+}
+
+#[test]
+fn generated_inbetweens_need_two_vector_keys_and_room() {
+    let mut e = engine();
+    line_at(&mut e, 0, &[(20.0, 40.0), (180.0, 40.0)]);
+    let make = |e: &mut Engine, frame, count| e.apply(Command::GenerateInbetweens { layer: 0, frame, count, ease: tooncraft_doc::Ease::Linear });
+    assert!(make(&mut e, 0, 2).is_err(), "no second key");
+    line_at(&mut e, 3, &[(20.0, 120.0), (180.0, 120.0)]);
+    let keyed = e.project.clone();
+    assert!(make(&mut e, 0, 3).is_err(), "three do not fit between frames 1 and 4");
+    assert!(make(&mut e, 0, 0).is_err() && make(&mut e, 0, 99).is_err());
+    assert_eq!(e.project, keyed, "refusals change nothing");
+    // a raster key cannot be morphed
+    let mut r = Engine::new(Project::new("R", 64, 64, 24, 6).unwrap());
+    let dot = |e: &mut Engine, frame: u32| {
+        let brush = tooncraft_brush::Brush::preset(tooncraft_brush::BrushKind::Ink);
+        let s = tooncraft_brush::Sample { x: 30.0, y: 30.0, pressure: 1.0, tilt_x: 0.0, tilt_y: 0.0, time: 0.0, rotation: 0.0 };
+        e.apply(Command::Stroke { layer: 0, frame, brush, samples: vec![s] }).unwrap();
+    };
+    dot(&mut r, 0);
+    dot(&mut r, 4);
+    assert!(matches!(r.apply(Command::GenerateInbetweens { layer: 0, frame: 0, count: 1, ease: Default::default() }), Err(EngineError::NotVector)));
+}
