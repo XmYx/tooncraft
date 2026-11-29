@@ -20,6 +20,15 @@ for f in range(0, length(), 2) {
 }
 ```
 
+## In the app
+
+The Script panel (Window ▸ Script, or the Script workspace in the top bar, `--layout scripting`)
+edits a script and runs it on the open shot: Run or Ctrl+Enter in the editor. The run starts on the
+current frame and layer, is one undo step named after the script file, and is limited to 5 seconds
+because it runs on the window's thread. What the script prints goes to the log below the editor;
+an error says where, Go to Line puts the cursor there, and nothing is changed. Arguments are
+`name=value` pairs separated by `;`. The panel's `⋯` menu opens, saves and clears.
+
 ## Model
 
 - **Changes are commands.** `run(#{cmd: …, …})` applies one `tooncraft_engine::Command`, written

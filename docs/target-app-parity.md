@@ -452,7 +452,7 @@ Weight: 4
 | Headless command line: create, script, export, check | TV TB | D | M | `tooncraft-cli`; every action is an engine command |
 | Replay recorded actions (macros) | TV CS | D | M | Edit ▸ Record Macro keeps every command and stroke (undo takes a step out, redo puts it back) up to 256 steps, saved as a JSON-lines command file; Edit ▸ Play Macro… plays one back as a single undo step that changes nothing when a step fails; the same files run with `tooncraft-cli run` |
 | Batch processing of many shots | TV TB | D | S | `tooncraft-cli batch-script <script> <shots…> [--out-dir]` runs a script on every shot, reports each, carries on past a failing shot and fails the batch at the end; tested |
-| Embedded scripting language with an object API | TV TB | P | L | Rhai in `tooncraft-script`: commands through `run(#{cmd: …})` and an object API (the shot, layers and pegs as live handles whose property setters are commands), the current frame and layer, sandboxed with limits, one undo step per run and a full rollback on failure (`tooncraft-cli run-script`, [scripting.md](scripting.md)); not yet run from the app |
+| Embedded scripting language with an object API | TV TB | D | L | Rhai in `tooncraft-script`: commands through `run(#{cmd: …})` and an object API (the shot, layers and pegs as live handles whose property setters are commands), starting on the user's frame and layer, sandboxed with limits, one undo step per run and a full rollback on failure; run from the Script panel in the app and from `tooncraft-cli run-script` ([scripting.md](scripting.md)) |
 | Control from other programs over a socket | TB | M | M | **Ours:** planned on craft-control with an MCP server for agents |
 | Custom tool buttons that run scripts | TV TB | M | S | |
 | Plugin interface for effects and tools | TV TB CS | M | L | |
@@ -494,7 +494,7 @@ exists. `cargo xtask parity` reports this area's row parity as the UI parity.
 | Start screen with recent shots and a new-shot form | TB | D | S | With no shot to open: a new-shot form with size presets, the recent shots (missing ones marked), Open… and the demo shot; waits for a recovery offer to be answered; turn it off in Preferences (`--open start` shows it) |
 | Named workspaces picked from a bar | TB | D | S | Segments in the top bar (Draw, Time, Ink & Paint, Sheet; right-click one to reset it or save it as a named workspace); the same and the saved ones in Window ▸ Workspace (`--layout`) |
 | Compositing workspace with a node view | TB | M | XL | No node view |
-| Scripting workspace with a script editor and log | TB | M | L | No scripting panels |
+| Scripting workspace with a script editor and log | TB | D | L | The Script workspace (`--layout scripting`): the canvas, the Script panel (editor, arguments, Run or Ctrl+Enter, the list of functions and objects, a log with Go to Line on errors, open and save `.rhai` files) and the undo history; `script_ui_tests` |
 | Panels that can be closed and added back | TB | D | S | Every panel but the canvas closes from its tab; the Window menu puts it back where it was (`panels_ui_tests`) |
 | Many tabs in one stack stay readable | TB | D | S | Every tab shows its panel's glyph and name; a stack narrower than 220 px, or too crowded for whole names, shows glyphs only, each naming its panel on hover and to screen readers |
 | Dark theme and a light theme | TB | D | S | Contrast tested |

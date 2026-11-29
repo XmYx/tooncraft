@@ -131,6 +131,9 @@ mod scene_menus;
 mod scene_presets;
 #[cfg(test)]
 mod scene_ui_tests;
+mod script_panel;
+#[cfg(test)]
+mod script_ui_tests;
 mod selection_tools;
 #[cfg(test)]
 mod selection_ui_tests;
