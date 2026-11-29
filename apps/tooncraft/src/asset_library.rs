@@ -9,8 +9,9 @@
 //! - `shots/`: shots used as templates (a rig, a layout, a set of layers), opened as new unsaved
 //!   shots.
 //!
-//! Adding to the library always writes a new file under a name not in use, so two artists adding at
-//! once never overwrite each other. Folders are read with a cap on entries ([`MAX_SCAN`]) and files
+//! Adding to the library always makes a new file: the bytes go to a file of their own first, which
+//! is then linked under the first free name, and a name someone took in the meantime is skipped,
+//! so two artists adding at once never overwrite each other ([`publish`]). Folders are read with a cap on entries ([`MAX_SCAN`]) and files
 //! ([`MAX_FILES`]) so a huge or slow folder cannot stall the panel; each kind is read when shown.
 
 use std::path::{Path, PathBuf};
@@ -115,15 +116,56 @@ fn scan(dir: &Path, kind: Kind) -> Vec<PathBuf> {
     files
 }
 
-/// `<dir>/<name>.<ext>`, or with ` 2`, ` 3` … when that name is taken. The name is made safe for
-/// the file system.
-pub fn free_path(dir: &Path, name: &str, ext: &str) -> PathBuf {
+/// Most names tried for one file (`name`, `name 2` … `name 10000`).
+const MAX_NAMES: usize = 10_000;
+
+/// The names to try for a new file: `<dir>/<name>.<ext>`, then with ` 2`, ` 3` …; the name is
+/// made safe for the file system.
+fn candidates(dir: &Path, name: &str, ext: &str) -> impl Iterator<Item = PathBuf> {
     let base = tooncraft_interop::safe_file_name(if name.trim().is_empty() { "untitled" } else { name.trim() });
-    let first = dir.join(format!("{base}.{ext}"));
-    if !first.exists() {
-        return first;
+    let dir = dir.to_path_buf();
+    let ext = ext.to_string();
+    (1..=MAX_NAMES).map(move |n| if n == 1 { dir.join(format!("{base}.{ext}")) } else { dir.join(format!("{base} {n}.{ext}")) })
+}
+
+/// Write `bytes` as a new file in `dir` named after `name`, never replacing a file: the bytes go
+/// to a temporary file first, which is then hard-linked under the first name not taken (a link
+/// fails when the name exists, even if another artist took it a moment ago). Without hard links
+/// (some shares) each name is created exclusively and written in place.
+pub fn publish(dir: &Path, name: &str, ext: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+    use std::io::Write;
+    static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = dir.join(format!(".adding-{}-{n}.tmp", std::process::id()));
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    let written = f.write_all(bytes).and_then(|_| f.sync_all());
+    drop(f);
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("{}: {e}", tmp.display()));
     }
-    (2..10_000).map(|n| dir.join(format!("{base} {n}.{ext}"))).find(|p| !p.exists()).unwrap_or(first)
+    let mut result = Err(tl!("Every name for this asset is taken").to_string());
+    for path in candidates(dir, name, ext) {
+        let made = match std::fs::hard_link(&tmp, &path) {
+            Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {
+                std::fs::OpenOptions::new().write(true).create_new(true).open(&path).and_then(|mut f| f.write_all(bytes).and_then(|_| f.sync_all()))
+            }
+            other => other,
+        };
+        match made {
+            Ok(()) => {
+                result = Ok(path);
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => {
+                result = Err(format!("{}: {e}", path.display()));
+                break;
+            }
+        }
+    }
+    let _ = std::fs::remove_file(&tmp);
+    result
 }
 
 /// The kind's folder in the library, made when missing.
@@ -136,10 +178,7 @@ fn kind_dir(app: &ToonApp, kind: Kind) -> Result<PathBuf, String> {
 
 /// Write `bytes` to a new file of `kind` named after `name`.
 fn add_bytes(app: &ToonApp, kind: Kind, name: &str, ext: &str, bytes: &[u8]) -> Result<PathBuf, String> {
-    let dir = kind_dir(app, kind)?;
-    let path = free_path(&dir, name, ext);
-    craft_atomic::atomic_write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(path)
+    publish(&kind_dir(app, kind)?, name, ext, bytes)
 }
 
 /// Put the current shot's asset of `kind` into the library: the chosen drawing-library item, the
@@ -151,11 +190,14 @@ pub fn add_current(app: &mut ToonApp, ctx: &egui::Context, kind: Kind) {
             let item = crate::drawing_library::chosen_item(ctx, app);
             match item.and_then(|i| app.engine.project.library.get(i).map(|it| (i, it.name.clone()))) {
                 Some((item, name)) => kind_dir(app, kind).and_then(|d| {
-                    let path = free_path(&d, &name, tooncraft_interop::drawing_file::EXTENSION);
-                    if app.run(Command::SaveLibraryFile { item, path: path.to_string_lossy().into_owned() }) {
-                        Ok(path)
-                    } else {
-                        Err(tl!("The item was not saved").to_string())
+                    // the item's file is made beside the library, then published under a free name
+                    let tmp = d.join(format!(".item-{}.tmp", std::process::id()));
+                    let made = app.run(Command::SaveLibraryFile { item, path: tmp.to_string_lossy().into_owned() });
+                    let bytes = std::fs::read(&tmp);
+                    let _ = std::fs::remove_file(&tmp);
+                    match (made, bytes) {
+                        (true, Ok(b)) => publish(&d, &name, tooncraft_interop::drawing_file::EXTENSION, &b),
+                        _ => Err(tl!("The item was not saved").to_string()),
                     }
                 }),
                 None => Err(tl!("Choose an item in the Drawing Library first").to_string()),
@@ -184,10 +226,9 @@ pub fn add_current(app: &mut ToonApp, ctx: &egui::Context, kind: Kind) {
             let typed = app.library.new_name.trim().to_string();
             let name = if typed.is_empty() { format!("{:?}", b.kind) } else { typed };
             let tip = b.tip.and_then(|id| app.engine.project.tips.get(&id).cloned());
-            kind_dir(app, kind).and_then(|d| {
-                let path = free_path(&d, &name, tooncraft_engine::preset::EXTENSION);
-                tooncraft_engine::preset::save(&path, &name, &b, tip.as_deref()).map(|_| path)
-            })
+            tooncraft_engine::preset::Preset::new(&name, &b, tip.as_deref(), None)
+                .to_bytes()
+                .and_then(|bytes| add_bytes(app, kind, &name, tooncraft_engine::preset::EXTENSION, &bytes))
         }
         Kind::Shots => {
             let name = app.engine.project.name.clone();
@@ -320,12 +361,30 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("tooncraft-assets-free-{}", std::process::id()));
         let _rm = Rm(dir.clone());
         std::fs::create_dir_all(dir.join("sounds")).unwrap();
-        let a = free_path(&dir, "../Blink", "gpl");
+        let a = publish(&dir, "../Blink", "gpl", b"one").unwrap();
         assert_eq!(a.parent(), Some(dir.as_path()), "a name cannot leave the folder");
-        std::fs::write(&a, b"x").unwrap();
-        let b = free_path(&dir, "../Blink", "gpl");
+        let b = publish(&dir, "../Blink", "gpl", b"two").unwrap();
         assert_ne!(a, b);
-        assert_eq!(free_path(&dir, "  ", "gpl").file_name().and_then(|s| s.to_str()), Some("untitled.gpl"));
+        assert_eq!(std::fs::read(&a).unwrap(), b"one", "the first file is kept");
+        assert_eq!(publish(&dir, "  ", "gpl", b"x").unwrap().file_name().and_then(|s| s.to_str()), Some("untitled.gpl"));
+        // many artists adding the same name at once all keep their files
+        let made: Vec<PathBuf> = std::thread::scope(|s| {
+            let hs: Vec<_> = (0..8u8)
+                .map(|i| {
+                    let dir = dir.clone();
+                    s.spawn(move || publish(&dir, "Same", "gpl", &[i]).unwrap())
+                })
+                .collect();
+            hs.into_iter().filter_map(|h| h.join().ok()).collect()
+        });
+        let mut names: Vec<_> = made.iter().collect();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), 8, "eight different files");
+        let mut contents: Vec<u8> = made.iter().map(|p| std::fs::read(p).unwrap()[0]).collect();
+        contents.sort();
+        assert_eq!(contents, (0..8).collect::<Vec<u8>>(), "nobody's file was replaced");
+        assert!(std::fs::read_dir(&dir).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".tmp")), "no temporary files left");
         // the scan sees only its kind's files
         std::fs::write(dir.join("sounds/line.WAV"), b"x").unwrap();
         std::fs::write(dir.join("sounds/notes.txt"), b"x").unwrap();

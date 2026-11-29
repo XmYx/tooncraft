@@ -66,6 +66,8 @@ fn sounds_and_palettes_go_through_the_shared_folder() {
     h.run();
     let p = &h.state().engine.project;
     assert_eq!((p.sounds.len(), p.sounds[0].offset), (1, 4));
+    h.state_mut().undo();
+    assert!(h.state().engine.project.sounds.is_empty(), "adding the sound is one undo step");
     // palettes: the current one is written as a GIMP palette and read back as a new palette
     h.state_mut().assets.kind = Kind::Palettes;
     h.state_mut().assets.rescan();
@@ -99,4 +101,61 @@ fn a_shot_template_opens_as_a_new_unsaved_shot() {
     h.run();
     assert_eq!(h.state().engine.project.layers.len(), layers, "the template's layers");
     assert!(h.state().path.is_none(), "not saved anywhere yet: Save asks where");
+}
+
+fn kind(h: &mut Harness<'static, ToonApp>, k: Kind) {
+    h.state_mut().assets.kind = k;
+    h.state_mut().assets.rescan();
+    h.run();
+}
+
+#[test]
+fn drawings_brushes_and_shots_go_through_the_panel_one_undo_step_each() {
+    let dir = TempDir(std::env::temp_dir().join(format!("tooncraft-ui-assets-kinds-{}", std::process::id())));
+    let brushes = dir.0.join("my brushes");
+    let mut h = harness(&dir.0);
+    // never the user's own brush folder
+    h.state_mut().library = crate::brush_library::State::new(Some(brushes.clone()));
+    // a drawing item: frame 1 filled, saved to the shot's drawing library
+    h.state_mut().run(Command::NewDrawing { layer: 0, frame: 0 });
+    h.state_mut().run(Command::Fill { layer: 0, frame: 0, x: 4, y: 4, color: [200, 30, 30, 255], options: Default::default(), reference: Default::default() });
+    assert!(h.state_mut().run(Command::SaveToLibrary { layer: 0, from: 0, to: 0, name: "Blink".into() }));
+    kind(&mut h, Kind::Drawings);
+    h.get_by_label("Add Chosen Drawing Item").click();
+    h.run();
+    assert!(dir.0.join("drawings/Blink.toondrawings").is_file(), "{}", h.state().status);
+    h.get_by_label("Blink.toondrawings").click();
+    h.run();
+    h.get_by_label("Add to Shot Library").click();
+    h.run();
+    assert_eq!(h.state().engine.project.library.len(), 2);
+    h.state_mut().undo();
+    assert_eq!(h.state().engine.project.library.len(), 1, "inserting an asset is one undo step");
+    // brushes
+    kind(&mut h, Kind::Brushes);
+    h.get_by_label("Add Current Brush").click();
+    h.run();
+    let files: Vec<_> = std::fs::read_dir(dir.0.join("brushes")).unwrap().filter_map(|e| e.ok()).collect();
+    assert_eq!(files.len(), 1);
+    let name = files[0].file_name().to_string_lossy().into_owned();
+    h.get_by_label(&name).click();
+    h.run();
+    h.get_by_label("Use Brush").click();
+    h.run();
+    assert!(std::fs::read_dir(&brushes).unwrap().count() >= 1, "the brush joined the user's brushes: {}", h.state().status);
+    // shot templates, through the panel
+    h.state_mut().run(Command::AddLayer { name: "Rig".into(), index: None });
+    let layers = h.state().engine.project.layers.len();
+    kind(&mut h, Kind::Shots);
+    h.get_by_label("Add This Shot as a Template").click();
+    h.run();
+    h.state_mut().run(Command::AddLayer { name: "Extra".into(), index: None });
+    h.state_mut().engine.mark_saved();
+    let file = std::fs::read_dir(dir.0.join("shots")).unwrap().filter_map(|e| e.ok()).next().map(|e| e.file_name().to_string_lossy().into_owned()).unwrap();
+    h.get_by_label(&file).click();
+    h.run();
+    h.get_by_label("New Shot from Template").click();
+    h.run();
+    assert_eq!(h.state().engine.project.layers.len(), layers);
+    assert!(h.state().path.is_none());
 }
