@@ -1081,7 +1081,7 @@ fn import_options_by_name_into_a_layer_and_placement() {
 }
 
 /// Removes a test's folder when the test ends, also when it fails.
-struct Gone(std::path::PathBuf);
+pub(crate) struct Gone(std::path::PathBuf);
 
 impl Drop for Gone {
     fn drop(&mut self) {
@@ -1125,7 +1125,7 @@ fn video_export_in_every_codec_and_container() {
 }
 
 /// An empty folder for one test, and the guard that removes it.
-fn scratch_dir(name: &str) -> (std::path::PathBuf, Gone) {
+pub(crate) fn scratch_dir(name: &str) -> (std::path::PathBuf, Gone) {
     let d = scratch(name);
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();

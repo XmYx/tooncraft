@@ -1,0 +1,1 @@
+- 2026-11-29: Effects can run their blurs and lookup tables on an accelerator that is checked against the CPU first; the GPU one follows the shared GPU filters in craft-libs.

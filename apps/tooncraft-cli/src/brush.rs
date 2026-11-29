@@ -70,6 +70,7 @@ pub fn run(positional: &[String], name: Option<&str>, size: (u32, u32)) -> Resul
                 "version": tooncraft_engine::preset::VERSION,
                 "tip": p.tip.as_ref().map(|t| serde_json::json!({"name": t.name, "size": [t.width, t.height]})),
                 "grain_image": p.grain.as_ref().map(|t| serde_json::json!({"name": t.name, "size": [t.width, t.height]})),
+                "dual_image": p.dual.as_ref().map(|t| serde_json::json!({"name": t.name, "size": [t.width, t.height]})),
                 "mappings": mappings,
                 "brush": p.brush,
             });
@@ -79,7 +80,11 @@ pub fn run(positional: &[String], name: Option<&str>, size: (u32, u32)) -> Resul
         Some("preview") => {
             let p = Preset::load(Path::new(positional.get(1).ok_or_else(usage)?))?;
             let out = positional.get(2).ok_or_else(usage)?;
-            let images = Images { tip: p.tip.clone().map(std::sync::Arc::new), grain: p.grain.clone().map(std::sync::Arc::new) };
+            let images = Images {
+                tip: p.tip.clone().map(std::sync::Arc::new),
+                grain: p.grain.clone().map(std::sync::Arc::new),
+                dual: p.dual.clone().map(std::sync::Arc::new),
+            };
             // the stroke is drawn in the brush's own colour on paper
             let img = tooncraft_engine::preview::render(p.brush, images, size.0, size.1).ok_or("the preview size must be between 8 and 4096 px")?;
             let mut sheet = tooncraft_raster::RgbaImage::filled(size.0, size.1, [246, 243, 236, 255]);

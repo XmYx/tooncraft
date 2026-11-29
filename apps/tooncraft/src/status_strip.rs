@@ -59,7 +59,12 @@ pub fn show(app: &mut ToonApp, ui: &mut Ui) {
             let perf = if app.playback.playing {
                 tlf!("{fps} fps playback · {ms} ms/frame", fps = format!("{:.0}", app.stats.playback_fps), ms = format!("{:.1}", app.stats.frame_ms))
             } else {
-                tlf!("stroke {ms} ms", ms = format!("{:.2}", app.stats.stroke_ms))
+                match app.latency.last() {
+                    Some(screen) => {
+                        tlf!("stroke {ms} ms, on screen in {screen} ms", ms = format!("{:.2}", app.stats.stroke_ms), screen = format!("{screen:.1}"))
+                    }
+                    None => tlf!("stroke {ms} ms", ms = format!("{:.2}", app.stats.stroke_ms)),
+                }
             };
             ui.label(weak(perf));
             ui.label(weak(tlf!(
