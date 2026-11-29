@@ -39,7 +39,9 @@ tooncraft	A track per layer and a clip per exposure, for editing and pipeline to
 tooncraft	A window of its own	
 tooncraft	A4	
 tooncraft	ABR brush files	
+tooncraft	ACEScg	
 tooncraft	About ToonCraft	
+tooncraft	Absolute colorimetric	
 tooncraft	Across	
 tooncraft	Actual Size	
 tooncraft	Actual size	
@@ -126,6 +128,9 @@ tooncraft	Around
 tooncraft	Arrange	
 tooncraft	As a GIMP palette (.gpl)	
 tooncraft	As a gradient swatch in the palette shown	
+tooncraft	Assign	
+tooncraft	Assign Profile File…	
+tooncraft	Assign keeps the colour numbers; Convert keeps the look. Exports carry the working space's profile.	
 tooncraft	At most (0: as many as fit)	
 tooncraft	At most {n} offsets	
 tooncraft	Audio tracks	
@@ -143,6 +148,7 @@ tooncraft	Bicubic (sharp)
 tooncraft	Bigger brush	
 tooncraft	Bilinear (smooth)	
 tooncraft	Black and white	
+tooncraft	Black point compensation	
 tooncraft	Blank frame: drawing here starts a new drawing.	
 tooncraft	Bleeding	
 tooncraft	Blend	
@@ -247,8 +253,12 @@ tooncraft	Close gaps by default
 tooncraft	Close gaps up to about {n} px	
 tooncraft	Closed (M B P)	
 tooncraft	Clouds	
+tooncraft	Coated press (CMYK)	
+tooncraft	Coated press FOGRA39 (CMYK)	
 tooncraft	Colour	
 tooncraft	Colour #{hex}	
+tooncraft	Colour Management	
+tooncraft	Colour Management…	
 tooncraft	Colour Picker	
 tooncraft	Colour burn	
 tooncraft	Colour dodge	
@@ -270,6 +280,9 @@ tooncraft	Comic
 tooncraft	Command	
 tooncraft	Concentric ruler	
 tooncraft	Contour	
+tooncraft	Convert every colour of the shot into an ICC profile from a file	
+tooncraft	Convert to	
+tooncraft	Convert to Profile File…	
 tooncraft	Copied	
 tooncraft	Copied {frames} frames from {layers} layers	
 tooncraft	Copies	
@@ -343,6 +356,9 @@ tooncraft	Discard
 tooncraft	Discard Changes	
 tooncraft	Displace by layer	
 tooncraft	Display	
+tooncraft	Display P3	
+tooncraft	Display Profile File…	
+tooncraft	Display profile	
 tooncraft	Dissolve	
 tooncraft	Distance	
 tooncraft	Distance from the drawing plane for the camera: above 0 is further away, below 0 nearer	
@@ -569,6 +585,7 @@ tooncraft	Full size
 tooncraft	Functions and objects	
 tooncraft	GIMP palette (.gpl) or Photoshop swatches (.aco)	
 tooncraft	Gamma	
+tooncraft	Gamut warning (grey where the proof cannot reach)	
 tooncraft	Gaps	
 tooncraft	General	
 tooncraft	Ghosts	
@@ -603,6 +620,9 @@ tooncraft	Grain strength
 tooncraft	Grain texture	
 tooncraft	Gravity	
 tooncraft	Green	
+tooncraft	Grey, 20 % dot gain	
+tooncraft	Grey, gamma 2.2	
+tooncraft	Grey, sRGB curve	
 tooncraft	Grid	
 tooncraft	Grow	
 tooncraft	Grow Selection	
@@ -655,6 +675,7 @@ tooncraft	Hue Wheel
 tooncraft	Hue and saturation	
 tooncraft	Hue jitter	
 tooncraft	Hue wheel	
+tooncraft	ICC profile	
 tooncraft	Icon Reference	
 tooncraft	Image	
 tooncraft	Images	
@@ -742,6 +763,7 @@ tooncraft	Keys Only
 tooncraft	Keys and breakdowns stay put; the drawings between them follow the spacing	
 tooncraft	Keys only	
 tooncraft	Kind	
+tooncraft	Lab D50	
 tooncraft	Label Colour	
 tooncraft	Label colour	
 tooncraft	Label colour of {name}	
@@ -794,6 +816,7 @@ tooncraft	Light X
 tooncraft	Light Y	
 tooncraft	Light colour	
 tooncraft	Light direction	
+tooncraft	Light from	
 tooncraft	Light from normals	
 tooncraft	Light height	
 tooncraft	Light or dark theme	
@@ -812,6 +835,7 @@ tooncraft	Line {n}
 tooncraft	Linear	
 tooncraft	Linear burn	
 tooncraft	Linear light	
+tooncraft	Linear sRGB	
 tooncraft	Lip Sync	
 tooncraft	Lip sync	
 tooncraft	Liquify	
@@ -1078,6 +1102,7 @@ tooncraft	Paint
 tooncraft	Paint Like This Drawing	
 tooncraft	Paint bucket	
 tooncraft	Paint creeps a little way past the edge of the stroke into the paper	
+tooncraft	Paint depth	
 tooncraft	Paint into the mask to hide parts of this layer	
 tooncraft	Paint on Layer Mask	
 tooncraft	Paint on top of the drawing, behind it (only filling gaps), or only where there is already paint	
@@ -1127,6 +1152,7 @@ tooncraft	Pen rotation
 tooncraft	Pen side buttons over the canvas (while the pen is near)	
 tooncraft	Pencil	
 tooncraft	Pencils	
+tooncraft	Perceptual	
 tooncraft	Perspective, one point	
 tooncraft	Perspective, three points	
 tooncraft	Perspective, two points	
@@ -1202,6 +1228,8 @@ tooncraft	ProRes 422 HQ (MOV)
 tooncraft	ProRes 422 HQ (MOV)…	
 tooncraft	ProRes 4444 with Alpha (MOV)	
 tooncraft	ProRes 4444 with Alpha (MOV)…	
+tooncraft	Proof Profile File…	
+tooncraft	Proof profile	
 tooncraft	Pucker (U W Q)	
 tooncraft	Pull its points towards their neighbours	
 tooncraft	Purge Unused Drawings	
@@ -1218,6 +1246,7 @@ tooncraft	Quick mask off: the painted area is selected
 tooncraft	Quick mask: paint to select, erase to deselect; the red is not selected	
 tooncraft	QuickTime MOV, H.264…	
 tooncraft	Quit	
+tooncraft	ROMM RGB	
 tooncraft	Radial	
 tooncraft	Radial menu	
 tooncraft	Radial, mirrored	
@@ -1231,7 +1260,9 @@ tooncraft	Re-time Layer
 tooncraft	Re-time the selected frames (or the whole layer)	
 tooncraft	Re-timed on {n}s; no drawing was deleted	
 tooncraft	Reach	
+tooncraft	Read the colours as they are in an ICC profile from a file	
 tooncraft	Read the pen through WinTab (turn Windows Ink off in the tablet driver; on restart)	
+tooncraft	Rec. 2020	
 tooncraft	Recent	
 tooncraft	Recent colour #{hex}	
 tooncraft	Recent colours	
@@ -1270,6 +1301,7 @@ tooncraft	Reference layer
 tooncraft	Reference layers	
 tooncraft	Reference picture {name}: click, or arrows and Enter, to pick a colour	
 tooncraft	Reference {name} open: click it to pick a colour	
+tooncraft	Relative colorimetric	
 tooncraft	Reload	
 tooncraft	Reload Library	
 tooncraft	Remove	
@@ -1303,6 +1335,7 @@ tooncraft	Rename Layer
 tooncraft	Rename Layer…	
 tooncraft	Rename Pose	
 tooncraft	Rename Swatch…	
+tooncraft	Rendering intent	
 tooncraft	Repaint	
 tooncraft	Repeat Selected Frames	
 tooncraft	Resampling	
@@ -1438,6 +1471,7 @@ tooncraft	Shift and trace: move {pin} across; the drawing does not change
 tooncraft	Shift and trace: move {pin} down; the drawing does not change	
 tooncraft	Shift and trace: turn {pin}; the drawing does not change	
 tooncraft	Shift: 15° lines, squares, circles	
+tooncraft	Shine	
 tooncraft	Shortcut changed	
 tooncraft	Shortcut…	
 tooncraft	Shot	
@@ -1474,6 +1508,7 @@ tooncraft	Side
 tooncraft	Side look: {layer} at depth {depth}	
 tooncraft	Silence below	
 tooncraft	Similar pixels	
+tooncraft	Simulate paper white	
 tooncraft	Size	
 tooncraft	Size jitter	
 tooncraft	Size preset	
@@ -1497,6 +1532,7 @@ tooncraft	Smudges
 tooncraft	Snap strokes to grid lines	
 tooncraft	Snap to grid	
 tooncraft	Snow	
+tooncraft	Soft Proof	
 tooncraft	Soft airbrush	
 tooncraft	Soft blur	
 tooncraft	Soft edge: moving, erasing, copying and filling the selection fade out over this many pixels	
@@ -1504,6 +1540,10 @@ tooncraft	Soft eraser
 tooncraft	Soft light	
 tooncraft	Soft mask	
 tooncraft	Soft pencil	
+tooncraft	Soft proof	
+tooncraft	Soft proof off	
+tooncraft	Soft proof on the canvas	
+tooncraft	Soft proof on: {profile}	
 tooncraft	Soft smudge	
 tooncraft	Softness	
 tooncraft	Solo {track}	
@@ -1593,11 +1633,15 @@ tooncraft	That brush is not in the library
 tooncraft	The basic palette cannot be changed; add the colour to a palette of the shot	
 tooncraft	The canvas is too large for quick mask	
 tooncraft	The canvas stays in its place	
+tooncraft	The colours of this shot's drawings are in this space.	
 tooncraft	The contour tool edits lines on a vector layer (Layers: Vector lines)	
 tooncraft	The current colour, half way	
 tooncraft	The current layer's drawing alone; draw here too	
 tooncraft	The current layer, from this frame	
 tooncraft	The current tool is not a brush of this kind	
+tooncraft	The direction the light comes from: 0° from the right, -90° from the top	
+tooncraft	The display profile could not be read ({error}); showing sRGB	
+tooncraft	The display profile is not an RGB profile; showing sRGB	
 tooncraft	The drawing's own shape	
 tooncraft	The drawings' own colours	
 tooncraft	The fainter tip	
@@ -1615,6 +1659,7 @@ tooncraft	The layer is locked
 tooncraft	The layers from the side, at their depth; drag one to move it nearer or farther	
 tooncraft	The layers marked Reference layer, and this one	
 tooncraft	The other tools of this group	
+tooncraft	The paint stands up from the paper, thicker where it is laid over and over, and is lit from one side when the stroke ends	
 tooncraft	The painted area is too detailed to make a selection from	
 tooncraft	The picker in a window of its own	
 tooncraft	The radial menu's palette is empty: add commands to it in the Tool Palette panel	
@@ -1625,8 +1670,10 @@ tooncraft	The shot has no sound
 tooncraft	The size changes around the centre; Canvas Size… keeps another part in place. Each change is one undo step.	
 tooncraft	The tool has no brush	
 tooncraft	The whole picture in the second view	
+tooncraft	The working space, the display profile and soft proofing	
 tooncraft	There is no layer above	
 tooncraft	There is no layer below	
+tooncraft	Thick paint	
 tooncraft	Thicken lines	
 tooncraft	Thins the paint: watery paint goes on as a pale glaze	
 tooncraft	This drawing's vector lines are pixels now (Undo brings the lines back)	
@@ -1733,6 +1780,7 @@ tooncraft	Use for This Shot
 tooncraft	Use for {mouth}	
 tooncraft	Use in the radial menu	
 tooncraft	Use the Selection as the Shape	
+tooncraft	Use thick paint	
 tooncraft	Vector Lines	
 tooncraft	Vector lines	
 tooncraft	Vertical	
@@ -1763,6 +1811,7 @@ tooncraft	Wet wash
 tooncraft	What a script prints, and how it ended, shows up here	
 tooncraft	Whole shot (1 to {n})	
 tooncraft	Wide (E)	
+tooncraft	Wide RGB (1998 primaries)	
 tooncraft	Wide chalk	
 tooncraft	Width	
 tooncraft	Width and height must be more than zero	
@@ -1770,6 +1819,7 @@ tooncraft	Window
 tooncraft	Window puts it back	
 tooncraft	Wipe	
 tooncraft	With its opacity, to the palette shown (on Basic, a new shot palette)	
+tooncraft	Working space	
 tooncraft	Workspace	
 tooncraft	Wrote {file}	
 tooncraft	X	
@@ -1777,6 +1827,7 @@ tooncraft	XDTS Exposure Sheet with Drawings
 tooncraft	XDTS Exposure Sheet with Drawings…	
 tooncraft	Y	
 tooncraft	Yellow	
+tooncraft	Your monitor's ICC profile, kept in the preferences	
 tooncraft	Zoom	
 tooncraft	Zoom In	
 tooncraft	Zoom Out	
@@ -1808,6 +1859,7 @@ tooncraft	none
 tooncraft	not set	
 tooncraft	of {total}	
 tooncraft	peg key	
+tooncraft	sRGB	
 tooncraft	stroke {ms} ms	
 tooncraft	stroke {ms} ms, on screen in {screen} ms	
 tooncraft	the file is larger than {mb} MB	
