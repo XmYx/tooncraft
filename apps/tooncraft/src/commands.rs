@@ -254,6 +254,7 @@ pub static ALL: &[Cmd] = &[
     cmd("flip.prev", tlm!("Flip to the previous chosen frame"), None, G::Frame, Remap("Ctrl+Alt+Left"), |a, _, _| a.flip_step(false)),
     cmd("frame.prev_key", tlm!("Previous key drawing"), Some(Icon::MarkKey), G::Frame, Remap("Ctrl+Shift+Left"), |a, _, _| a.step_key(false)),
     cmd("frame.next_key", tlm!("Next key drawing"), Some(Icon::MarkKey), G::Frame, Remap("Ctrl+Shift+Right"), |a, _, _| a.step_key(true)),
+    cmd("layer.clean_scans", tlm!("Clean Up Scans…"), Some(Icon::Drawings), G::Layer, NoKey, |a, _, _| a.scan_ui.open = true),
     cmd("layer.prev", tlm!("Layer below"), None, G::Layer, Remap("Ctrl+Down"), |a, _, _| a.step_layer(false)),
     cmd("layer.next", tlm!("Layer above"), None, G::Layer, Remap("Ctrl+Up"), |a, _, _| a.step_layer(true)),
     cmd("frame.first", tlm!("First frame"), Some(Icon::First), G::Frame, Remap("Home"), |a, _, _| a.frame = 0),

@@ -367,6 +367,8 @@ pub struct ToonApp {
     pub shape_drag: Option<((f32, f32), (f32, f32))>,
     /// Shape modes, lasso fill, gradient, symmetry, hold to straighten, grid snapping.
     pub aids: crate::draw_aids::DrawAids,
+    /// The Clean Up Scans window.
+    pub scan_ui: crate::scan_ui::ScanUi,
     /// The review pen and the Review panel's state.
     pub review: crate::review_ui::ReviewUi,
     /// Colour management on the canvas: the display profile, soft proofing.
@@ -542,6 +544,7 @@ impl ToonApp {
             shape: tooncraft_engine::shapes::ShapeKind::Line,
             shape_drag: None,
             aids: crate::draw_aids::DrawAids::default(),
+            scan_ui: Default::default(),
             review: crate::review_ui::ReviewUi::default(),
             colour_view: Default::default(),
             fill_every_frame: false,
@@ -571,6 +574,7 @@ impl ToonApp {
         }
         match cli.open.as_deref() {
             Some("preferences") => app.preferences.open = true,
+            Some("scans") => app.scan_ui.open = true,
             Some("colour") => app.colour_view.open = true,
             Some("pen") => {
                 app.preferences.open = true;
@@ -2067,6 +2071,7 @@ impl ToonApp {
         crate::scene_menus::window(self, ctx);
         crate::unsaved::window(self, ctx);
         crate::canvas_tools::dialog(self, ctx);
+        crate::scan_ui::window(self, ctx);
         crate::colour_manage::window(self, ctx);
         crate::tool_palettes::radial(self, ctx);
         if let Some(offer) = &self.recovery {

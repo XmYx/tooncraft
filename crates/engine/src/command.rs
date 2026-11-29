@@ -244,6 +244,14 @@ pub enum Command {
         #[serde(default = "recolour_tolerance")]
         tolerance: u8,
     },
+    /// Clean up the scanned drawings of `layer` (one undo step): find the peg holes along an
+    /// edge and line every sheet up with the first, erase the holes, make the paper transparent
+    /// and remove specks (see `crate::scan`).
+    CleanScans {
+        layer: usize,
+        #[serde(default)]
+        options: crate::scan::ScanCleanup,
+    },
     /// Symmetry drawing for the following strokes (a setting, not an undo step).
     SetSymmetry {
         symmetry: tooncraft_doc::symmetry::Symmetry,
@@ -1486,6 +1494,7 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
         Command::SaveLibraryFile { item, path } => crate::drawing_library::save_file(e, item, &path),
         Command::OpenLibraryFile { path, placement } => crate::drawing_library::open_file(e, &path, placement),
         Command::RecolourLayer { layer, from, to, tolerance } => crate::drawing::recolour(e, layer, from, to, tolerance),
+        Command::CleanScans { layer, options } => crate::scan::clean_scans(e, layer, options),
         Command::SetSymmetry { symmetry } => {
             e.project.symmetry = symmetry.sanitized();
             e.touch();

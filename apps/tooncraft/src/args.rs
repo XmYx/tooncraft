@@ -13,8 +13,8 @@ Options:
                              curves, palette, view2, navigator, tool-properties, script, review,
                              compositing)
   --open <NAME>              open a window: preferences, export, shortcuts, find, new-shot, canvas-size,
-                             start, scene, colour-picker, colour, reference, icons, radial, import-video, pen,
-                             print-frames, script-tools
+                             start, scene, colour-picker, colour, scans, reference, icons, radial, import-video,
+                             pen, print-frames, script-tools
   --second-view <LOOK>       show the second view in a look: shot, drawing, camera, side
   --layout <NAME>            start in a layout: drawing, timing, ink-paint, sheet, scripting, compositing
   --vertical                 show the exposure sheet down the page
@@ -96,7 +96,7 @@ pub struct Cli {
 }
 
 /// The windows `--open` knows.
-pub const OPEN_NAMES: [&str; 17] = [
+pub const OPEN_NAMES: [&str; 18] = [
     "preferences",
     "export",
     "shortcuts",
@@ -106,6 +106,7 @@ pub const OPEN_NAMES: [&str; 17] = [
     "start",
     "scene",
     "colour-picker",
+    "scans",
     "colour",
     "reference",
     "icons",
