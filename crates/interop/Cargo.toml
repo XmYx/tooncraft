@@ -32,6 +32,7 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+craft-timeline = { workspace = true }
 # Ubuntu Light for the sheet PDF tests (Ubuntu font licence)
 epaint_default_fonts = "0.37"
 proptest = { workspace = true }
