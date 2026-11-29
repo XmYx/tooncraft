@@ -453,7 +453,7 @@ Weight: 4
 | Replay recorded actions (macros) | TV CS | D | M | Edit ▸ Record Macro keeps every command and stroke (undo takes a step out, redo puts it back) up to 256 steps, saved as a JSON-lines command file; Edit ▸ Play Macro… plays one back as a single undo step that changes nothing when a step fails; the same files run with `tooncraft-cli run` |
 | Batch processing of many shots | TV TB | D | S | `tooncraft-cli batch-script <script> <shots…> [--out-dir]` runs a script on every shot, reports each, carries on past a failing shot and fails the batch at the end; tested |
 | Embedded scripting language with an object API | TV TB | D | L | Rhai in `tooncraft-script`: commands through `run(#{cmd: …})` and an object API (the shot, layers and pegs as live handles whose property setters are commands), starting on the user's frame and layer, sandboxed with limits, one undo step per run and a full rollback on failure; run from the Script panel in the app and from `tooncraft-cli run-script` ([scripting.md](scripting.md)) |
-| Control from other programs over a socket | TB | M | M | **Ours:** planned on craft-control with an MCP server for agents |
+| Control from other programs over a socket | TB | D | M | craft-control's loopback channel in the window (off until Preferences ▸ General allows it or `--control`; 127.0.0.1 only, a per-launch token in a file only the user reads): shot info, commands, batches as one undo step, scripts, undo and redo, go to, save; `tooncraft-cli control` is the client ([control-protocol.md](control-protocol.md)); `control_tests` drive a real connection |
 | Custom tool buttons that run scripts | TV TB | M | S | |
 | Plugin interface for effects and tools | TV TB CS | M | L | |
 

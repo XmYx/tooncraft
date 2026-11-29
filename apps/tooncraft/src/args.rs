@@ -16,6 +16,7 @@ Options:
   --second-view <LOOK>       show the second view in a look: shot, drawing, camera, side
   --layout <NAME>            start in a layout: drawing, timing, ink-paint, sheet, scripting
   --vertical                 show the exposure sheet down the page
+  --control <PORT|auto>      let other programs control this window over 127.0.0.1 (docs/control-protocol.md)
   --tool <NAME>              start with a tool (pencil, ink, fill, gradient, select, shape …)
   --bench-playback <SECONDS> play the shot for SECONDS, print frame timing and quit
   --select <A..B>            start with frames A to B (1-based) of the top layer selected
@@ -72,6 +73,8 @@ pub struct Cli {
     pub context_menu: Option<String>,
     /// The loop (in and out) range, 0-based, for screenshots of the ruler.
     pub loop_range: Option<(u32, u32)>,
+    /// `--control <PORT|auto>`: let other programs control this window (0: the usual port).
+    pub control: Option<u16>,
 }
 
 /// The windows `--open` knows.
@@ -179,6 +182,10 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Launch, String> {
                 cli.layout = Some(v);
             }
             "--vertical" => cli.vertical = true,
+            "--control" => {
+                let v = it.next().ok_or("--control needs a port or auto")?;
+                cli.control = Some(if v == "auto" { 0 } else { v.parse().map_err(|_| format!("--control: {v} is not a port or auto"))? });
+            }
             "--fx" => cli.fx.extend(it.next().ok_or("--fx needs effect ids")?.split(',').map(|v| v.trim().to_string()).filter(|v| !v.is_empty())),
             "--context-menu" => {
                 let v = it.next().ok_or("--context-menu needs a target")?;

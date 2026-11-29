@@ -281,6 +281,7 @@ tooncraft	Copy the layer with its drawings, just above it
 tooncraft	Corners	
 tooncraft	Could not add to the palette: it is full	
 tooncraft	Could not keep the workspace: {error}	
+tooncraft	Could not listen for other programs: {error}	
 tooncraft	Could not make the folder {dir}: {error}	
 tooncraft	Could not open the effects: {error}	
 tooncraft	Could not open the palette: {error}	
@@ -773,6 +774,7 @@ tooncraft	Length
 tooncraft	Length (0: to the end)	
 tooncraft	Lengthen the shot to fit the video	
 tooncraft	Lens flare	
+tooncraft	Let other programs control ToonCraft	
 tooncraft	Letter spacing	
 tooncraft	Levels	
 tooncraft	Library	
@@ -1043,6 +1045,8 @@ tooncraft	Or hold Shift to add, Alt to subtract, both to intersect
 tooncraft	Orange	
 tooncraft	Original colours	
 tooncraft	Other consonants	
+tooncraft	Other programs can control ToonCraft on port {port}	
+tooncraft	Other programs can no longer control ToonCraft	
 tooncraft	Other values	
 tooncraft	Out	
 tooncraft	Out (the layer leaves)	
@@ -1374,6 +1378,7 @@ tooncraft	Scene Settings…
 tooncraft	Screen	
 tooncraft	Script	
 tooncraft	Scripting: the script editor and its log beside the canvas, with the undo history	
+tooncraft	Scripts and agents on this computer can drive the open shot over 127.0.0.1, with a token only you can read	
 tooncraft	Search	
 tooncraft	Search brushes	
 tooncraft	Search commands	

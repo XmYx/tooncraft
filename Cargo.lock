@@ -888,6 +888,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-control"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=0649a07aa11834fa5bd7052c8b97a861db532a22#0649a07aa11834fa5bd7052c8b97a861db532a22"
+dependencies = [
+ "getrandom 0.3.4",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "craft-dds"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=0649a07aa11834fa5bd7052c8b97a861db532a22#0649a07aa11834fa5bd7052c8b97a861db532a22"
@@ -4412,6 +4422,7 @@ dependencies = [
  "cpal",
  "craft-atomic",
  "craft-audio",
+ "craft-control",
  "craft-fonts-build",
  "craft-i18n",
  "craft-keymap",
@@ -4453,6 +4464,7 @@ dependencies = [
 name = "tooncraft-cli"
 version = "0.2.0"
 dependencies = [
+ "craft-control",
  "craft-psd",
  "epaint_default_fonts",
  "serde_json",
@@ -4547,7 +4559,9 @@ dependencies = [
 name = "tooncraft-interop"
 version = "0.2.0"
 dependencies = [
+ "chrono",
  "craft-atomic",
+ "craft-control",
  "craft-gif",
  "craft-image-codecs",
  "craft-media",

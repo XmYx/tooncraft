@@ -21,6 +21,8 @@ craft-zip = { workspace = true }
 craft-ora = { workspace = true }
 craft-gif = { workspace = true, features = ["frames"] }
 craft-atomic = { workspace = true }
+craft-control = { workspace = true }
+chrono = { workspace = true }
 craft-image-codecs = { workspace = true }
 craft-video = { workspace = true }
 craft-media = { workspace = true }

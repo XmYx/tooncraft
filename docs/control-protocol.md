@@ -103,3 +103,43 @@ Example:
 costs recorded in [performance.md](performance.md). `tooncraft-cli import`, `import-layers`, `import-gif`, `import-video`, `import-sheet` and `set-sound` bring work in.
 
 An MCP server on craft-control is planned (see [roadmap.md](roadmap.md)).
+
+## Control channel: driving a running window
+
+Other programs on the same computer (scripts, pipeline tools, agents) can drive an open ToonCraft
+window over craft-control's loopback channel. It is **off** until the user turns on Preferences ▸
+General ▸ Let other programs control ToonCraft, or the window is launched with
+`tooncraft --control <PORT|auto>` (`auto`: port 27310, or the next free one of 16).
+
+- It listens on 127.0.0.1 only, never on the network.
+- Each launch makes a random token. It goes into `<settings>/control/<port>.token`, a file only
+  this user can read, and every connection's first request must carry it. `TOONCRAFT_CONTROL_TOKEN`
+  fixes the token, and `TOONCRAFT_CONTROL_DIR` moves the files. `<settings>` is the folder the
+  shortcuts and preferences are in (`TOONCRAFT_CONFIG_DIR` overrides it).
+- The window answers requests between frames, at most 32 a frame. A request sees and changes
+  exactly what the animator sees: changes are engine commands with the usual undo, and a request
+  never runs while a stroke is half drawn.
+
+One JSON object per line goes each way. A request is `{"token", "id", "method", "params"}`; the
+token is only needed on a connection's first line. The reply is `{"id", "ok": true, "result"}` or
+`{"id", "ok": false, "error"}`.
+
+| Method | Params | Does |
+|---|---|---|
+| `shot.info` | | Name, file, size, rate, length, layers, current frame and layer, unsaved, the last undo step |
+| `shot.revision` | | The shot's name and a number that moves on every change |
+| `engine.apply` | one command, as in a command file | Applies it: one undo step |
+| `engine.batch` | `commands` (a list), `label` | Applies them all as one undo step, or none of them |
+| `script.run` | `source`, `args` (`{name: value}`), `label` | Runs a script ([scripting.md](scripting.md)) as one undo step. Its output and any error are in the result; a failed script changes nothing |
+| `edit.undo`, `edit.redo` | | One step |
+| `view.go_to` | `frame`, `layer` (from 0) | Moves the current frame and layer |
+| `file.save` | | Saves to the shot's file; refused when it has none yet |
+| `control.capabilities`, `control.running`, `control.cancel`, `control.pending` | | craft-control's own methods |
+
+From a shell, `tooncraft-cli control` finds the port and the token on its own:
+
+```
+tooncraft-cli control shot.info
+tooncraft-cli control engine.apply '{"cmd":"add_layer","name":"Rough"}'
+tooncraft-cli control script examples/scripts/note_drawings.rhai
+```

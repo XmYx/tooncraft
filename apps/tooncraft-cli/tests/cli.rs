@@ -387,3 +387,20 @@ fn scripts_run_and_batch() {
     let (ok, out) = cli(&["batch-script", &ex("mark_seconds.rhai"), missing.to_str().unwrap(), b]);
     assert!(!ok && out.contains("1 of 2 shots failed"), "{out}");
 }
+
+#[test]
+fn control_without_a_window_says_so() {
+    // a port nothing listens on: bind one, then let it go
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let dir = std::env::temp_dir().join(format!("tooncraft-cli-control-none-{}", std::process::id()));
+    let out = Command::new(env!("CARGO_BIN_EXE_tooncraft-cli"))
+        .args(["control", "shot.info", "--port", &port.to_string()])
+        // never the user's settings folder
+        .env("TOONCRAFT_CONFIG_DIR", &dir)
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(!out.status.success(), "{text}");
+    assert!(text.contains("ToonCraft"), "the message names the app to start: {text}");
+}
