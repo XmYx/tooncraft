@@ -147,6 +147,13 @@ impl GpuProvider for GpuDabs {
         let [original, current, coverage] = job.inputs[..] else {
             return Err(GpuFault::InvalidJob("a dab job takes three inputs".into()));
         };
+        // the sizes first: a wrong-sized input is refused before anything is read or allocated
+        let pixels = region.pixels() as usize;
+        for (handle, len) in [(original, pixels * 4), (current, pixels * 4), (coverage, pixels * 4)] {
+            if ctx.buffer_len(handle)? != len {
+                return Err(GpuFault::InvalidJob("a dab job input does not match its region".into()));
+            }
+        }
         let original = ctx.read_buffer(original)?;
         let mut current = ctx.read_buffer(current)?;
         let mut coverage = unpack_coverage(&ctx.read_buffer(coverage)?);

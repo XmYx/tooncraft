@@ -9,12 +9,14 @@ use tooncraft_raster::{Surface, premultiply};
 
 use crate::{GpuDabs, Region, RoundDab, pack_coverage, unpack_coverage};
 
-/// A device from any adapter, or `None` (the test then has nothing to compare and says so).
+/// The dab path on a device from any adapter, or `None` when the machine has no adapter or the
+/// adapter gives no device (the test then has nothing to compare and says so). A device that
+/// refuses the shader or pipeline is a failure, not a skip.
 fn device() -> Option<GpuDabs> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()?;
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()?;
-    GpuDabs::new(device, queue).ok()
+    Some(GpuDabs::new(device, queue).expect("the dab pipeline builds on a working device"))
 }
 
 const W: u32 = 260;
@@ -185,4 +187,8 @@ fn the_dab_job_runs_through_the_craft_gpu_envelope() {
     let mut short = dab.job(region, inputs, [HandleId(0), HandleId(0)]);
     short.inputs.truncate(2);
     assert!(gpu.run(&mut ctx, &short).is_err());
+    // an input of the wrong size for the region is refused before it is read
+    let small = ctx.upload_buffer("small", &[0u8; 16]).unwrap();
+    let wrong = dab.job(region, [inputs[0], small, inputs[2]], [HandleId(0), HandleId(0)]);
+    assert!(matches!(gpu.run(&mut ctx, &wrong), Err(GpuFault::InvalidJob(_))));
 }
