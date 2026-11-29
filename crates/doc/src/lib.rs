@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 
 pub mod camera;
+pub mod colour;
 pub mod colour_art;
 pub mod comp;
 mod exposure;
@@ -23,6 +24,7 @@ pub mod palette;
 pub mod peg;
 pub mod pose;
 pub mod render;
+pub mod review;
 pub mod rulers;
 pub mod sound;
 pub mod symmetry;
@@ -507,10 +509,14 @@ pub struct Project {
     pub library: Vec<library::Item>,
     /// Stroke rulers and grid snapping (a drawing aid stored with the shot).
     pub rulers: rulers::Rulers,
+    /// Working space and soft-proof setup (see [`colour`]).
+    pub colour: colour::ColourSettings,
     /// The compositing graph (when switched on, it builds the frame instead of the layer stack).
     pub comp: comp::CompGraph,
     /// Named poses of pegs, to put back on any frame.
     pub poses: Vec<pose::Pose>,
+    /// Comments on frames and notes drawn over them; never rendered (see [`review`]).
+    pub review: review::Review,
     next_drawing: u64,
     next_layer: u64,
 }
@@ -540,8 +546,10 @@ impl PartialEq for Project {
             && self.palettes == o.palettes
             && self.library == o.library
             && self.rulers == o.rulers
+            && self.colour == o.colour
             && self.comp == o.comp
             && self.poses == o.poses
+            && self.review == o.review
     }
 }
 
@@ -583,8 +591,10 @@ impl Project {
             vectors: BTreeMap::new(),
             library: Vec::new(),
             rulers: rulers::Rulers::default(),
+            colour: colour::ColourSettings::default(),
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
+            review: review::Review::default(),
             light_table: LightTable::default(),
             sounds: Vec::new(),
             audio_tracks: Vec::new(),
@@ -621,8 +631,10 @@ impl Project {
             vectors: BTreeMap::new(),
             library: Vec::new(),
             rulers: rulers::Rulers::default(),
+            colour: colour::ColourSettings::default(),
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
+            review: review::Review::default(),
             light_table: LightTable::default(),
             sounds: Vec::new(),
             audio_tracks: Vec::new(),

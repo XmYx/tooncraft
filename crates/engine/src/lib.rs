@@ -19,6 +19,7 @@ mod cells_tests;
 pub mod clone;
 #[cfg(test)]
 mod clone_tests;
+mod colour;
 mod command;
 #[cfg(test)]
 mod curves_tests;
@@ -43,6 +44,7 @@ pub mod paging;
 pub mod playback;
 pub mod preset;
 pub mod preview;
+pub mod review;
 pub mod select;
 pub mod shapes;
 pub mod text;
@@ -84,6 +86,8 @@ pub enum EngineError {
     NoDrawing(u32),
     #[error("a stroke is already in progress")]
     Busy,
+    #[error("colour management: {0}")]
+    Colour(String),
     #[error("no stroke is in progress")]
     NotStroking,
     #[error("nothing to undo")]
@@ -116,6 +120,10 @@ pub enum EngineError {
     NoLineArt(u32),
     #[error("there is no library item {0}")]
     NoLibraryItem(usize),
+    #[error("there is no comment {0}")]
+    NoComment(u64),
+    #[error("a comment needs some text")]
+    EmptyComment,
     #[error("text: {0}")]
     Text(String),
     #[error("there is no grain image {0} in this shot")]
@@ -440,6 +448,7 @@ impl Engine {
         let images = tooncraft_brush::Images {
             tip: brush.tip.and_then(|id| self.project.tips.get(&id).cloned()),
             grain: brush.grain_image.and_then(|id| self.project.tips.get(&id).cloned()),
+            dual: brush.dual.and_then(|d| d.tip).and_then(|id| self.project.tips.get(&id).cloned()),
         };
         let surface = self.project.drawing_mut(drawing).ok_or(EngineError::NoDrawing(frame))?;
         let stroke = Stroke::begin_with(surface, brush, images);
@@ -695,6 +704,8 @@ impl Engine {
 #[cfg(test)]
 mod colour_art_tests;
 #[cfg(test)]
+mod colour_tests;
+#[cfg(test)]
 mod comp_tests;
 #[cfg(test)]
 mod history_tests;
@@ -706,6 +717,8 @@ mod layerops_tests;
 mod library_tests;
 #[cfg(test)]
 mod menu_tests;
+#[cfg(test)]
+mod review_tests;
 #[cfg(test)]
 mod swatch_tests;
 #[cfg(test)]

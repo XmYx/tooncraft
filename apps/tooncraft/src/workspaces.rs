@@ -27,11 +27,12 @@ pub enum Kind {
     Time,
     InkPaint,
     Sheet,
+    Script,
     Composite,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 5] = [Kind::Draw, Kind::Time, Kind::InkPaint, Kind::Sheet, Kind::Composite];
+    pub const ALL: [Kind; 6] = [Kind::Draw, Kind::Time, Kind::InkPaint, Kind::Sheet, Kind::Script, Kind::Composite];
 
     /// The launch name (`--layout <name>`), also the key in the saved file.
     pub fn name(self) -> &'static str {
@@ -41,6 +42,7 @@ impl Kind {
             Kind::InkPaint => "ink-paint",
             Kind::Sheet => "sheet",
             Kind::Composite => "compositing",
+            Kind::Script => "scripting",
         }
     }
 
@@ -56,6 +58,7 @@ impl Kind {
             Kind::InkPaint => tl!("Ink & Paint"),
             Kind::Sheet => tl!("Sheet"),
             Kind::Composite => tl!("Composite"),
+            Kind::Script => tl!("Script"),
         }
         .to_string()
     }
@@ -68,6 +71,7 @@ impl Kind {
             Kind::InkPaint => tl!("Ink and paint: the canvas, colour and layers, a short timeline"),
             Kind::Sheet => tl!("Exposure sheet: the sheet down the right side, layers as columns"),
             Kind::Composite => tl!("Compositing: the canvas as the viewer, the compositing graph and effects beside it"),
+            Kind::Script => tl!("Scripting: the script editor and its log beside the canvas, with the undo history"),
         }
         .to_string()
     }

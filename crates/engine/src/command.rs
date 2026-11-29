@@ -252,6 +252,27 @@ pub enum Command {
     SetRulers {
         rulers: tooncraft_doc::rulers::Rulers,
     },
+    /// The shot's working space (one undo step): `{"id": "display-p3"}` for a built-in profile or
+    /// `{"file": "monitor.icc"}` for an ICC file. `convert` converts every colour of the shot so
+    /// it looks the same; without it the colour numbers are kept and read in the new space.
+    SetWorkingSpace {
+        profile: tooncraft_doc::colour::ProfileChoice,
+        #[serde(default)]
+        convert: bool,
+    },
+    /// The soft-proof setup: the profile simulated, the rendering intent, black point
+    /// compensation, paper white and the gamut warning (a view setting, not an undo step).
+    SetProofSetup {
+        proof: tooncraft_doc::colour::ProfileChoice,
+        #[serde(default)]
+        intent: tooncraft_doc::colour::RenderIntent,
+        #[serde(default = "yes")]
+        black_point: bool,
+        #[serde(default)]
+        paper_white: bool,
+        #[serde(default)]
+        gamut_warning: bool,
+    },
     /// Paint text into the drawing (one undo step): `x`, `y` is the anchor at the top of the
     /// first line (its left edge, centre or right edge by the alignment).
     Text {
@@ -956,6 +977,43 @@ pub enum Command {
     RemoveMarker {
         frame: u32,
     },
+    /// Comment on a frame as `author` (the app sends the name set in its preferences).
+    AddComment {
+        frame: u32,
+        author: String,
+        text: String,
+    },
+    /// Answer a comment.
+    ReplyToComment {
+        id: u64,
+        author: String,
+        text: String,
+    },
+    /// Change the text of a comment.
+    EditComment {
+        id: u64,
+        text: String,
+    },
+    /// Mark a comment dealt with (or open again).
+    ResolveComment {
+        id: u64,
+        resolved: bool,
+    },
+    RemoveComment {
+        id: u64,
+    },
+    /// Draw a review note over a frame: a stroke through `points` (canvas pixels). Review notes
+    /// show over the canvas only; they are never part of the picture or of an export.
+    AddReviewNote {
+        frame: u32,
+        points: Vec<(f32, f32)>,
+        colour: [u8; 4],
+        width: f32,
+    },
+    /// Remove the review notes over a frame, or over every frame (`frame: null`).
+    ClearReviewNotes {
+        frame: Option<u32>,
+    },
     /// Re-time `from..=to` with a timing preset (each drawing held as the preset says).
     ApplyTiming {
         layer: usize,
@@ -1388,6 +1446,10 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             e.project.rulers = rulers.sanitized();
             e.touch();
             Ok(())
+        }
+        Command::SetWorkingSpace { profile, convert } => crate::colour::set_working_space(e, profile, convert),
+        Command::SetProofSetup { proof, intent, black_point, paper_white, gamut_warning } => {
+            crate::colour::set_proof(e, proof, intent, black_point, paper_white, gamut_warning)
         }
         Command::Text { layer, frame, text, x, y, style } => {
             frame_ok(e, frame)?;
@@ -2060,6 +2122,19 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             e.push(Entry { label: "Remove marker".into(), parts: vec![before] });
             Ok(())
         }
+        Command::AddComment { frame, author, text } => {
+            frame_ok(e, frame)?;
+            crate::review::add_comment(e, frame, &author, &text)
+        }
+        Command::ReplyToComment { id, author, text } => crate::review::reply(e, id, &author, &text),
+        Command::EditComment { id, text } => crate::review::edit(e, id, &text),
+        Command::ResolveComment { id, resolved } => crate::review::resolve(e, id, resolved),
+        Command::RemoveComment { id } => crate::review::remove(e, id),
+        Command::AddReviewNote { frame, points, colour, width } => {
+            frame_ok(e, frame)?;
+            crate::review::add_note(e, frame, points, colour, width)
+        }
+        Command::ClearReviewNotes { frame } => crate::review::clear_notes(e, frame),
         Command::ApplyTiming { layer, from, to, preset } => edit_layers(e, "Timing preset", |e| {
             e.check_unlocked(layer)?;
             e.project.layer_mut(layer)?.apply_timing(from, to, &preset).map_err(DocError::from)?;

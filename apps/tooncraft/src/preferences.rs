@@ -29,6 +29,8 @@ pub struct Prefs {
     pub start_screen: bool,
     /// The interface language's code (`de`, `pt-br`); empty follows the system.
     pub language: String,
+    /// Your name, on comments and replies you write (empty: the account's name).
+    pub name: String,
     // drawing
     pub smoothing: f32,
     pub gap: u8,
@@ -59,6 +61,16 @@ pub struct Prefs {
     pub tool_rail: std::collections::BTreeMap<String, String>,
     /// The custom tool palettes and the radial menu's palette.
     pub palettes: crate::tool_palettes::Palettes,
+    // colour management
+    /// The display's profile: a built-in profile's id (empty: sRGB).
+    pub display_profile: String,
+    /// The display's profile as an ICC file (wins over `display_profile` when set).
+    pub display_profile_file: String,
+    /// The plugins the user enabled, as `<folder name>@<fingerprint>`: a plugin whose files
+    /// changed since is off again until enabled again (none until enabled).
+    pub plugins_enabled: Vec<String>,
+    /// The tool script in each command slot (`script.slot_1`…), by key; "" for an empty slot.
+    pub script_slots: Vec<String>,
 }
 
 pub const AUTOSAVE_RANGE: (u32, u32) = (10, 900);
@@ -70,6 +82,7 @@ impl Default for Prefs {
             autosave_seconds: 45,
             start_screen: true,
             language: String::new(),
+            name: String::new(),
             undo_megabytes: (tooncraft_engine::DEFAULT_UNDO_BUDGET >> 20) as u32,
             smoothing: 0.3,
             gap: 3,
@@ -90,6 +103,10 @@ impl Default for Prefs {
             wintab: false,
             tool_rail: Default::default(),
             palettes: Default::default(),
+            display_profile: String::new(),
+            display_profile_file: String::new(),
+            plugins_enabled: Vec::new(),
+            script_slots: Vec::new(),
         }
     }
 }
@@ -118,7 +135,10 @@ impl Prefs {
             // a command that no longer exists (or never did) is dropped
             pen_buttons: self.pen_buttons.clone().map(|id| if crate::commands::get(&id).is_some() { id } else { String::new() }),
             palettes: self.palettes.clone().sanitized(),
+            plugins_enabled: self.plugins_enabled.iter().filter(|id| id.len() <= 200).take(crate::plugins_ui::MAX_ENABLED).cloned().collect(),
+            script_slots: self.script_slots.iter().take(crate::plugins_ui::SLOTS).map(|k| if k.len() <= 300 { k.clone() } else { String::new() }).collect(),
             language: sanitized_language(&self.language),
+            name: self.name.trim().chars().filter(|c| !c.is_control()).take(tooncraft_doc::review::MAX_AUTHOR).collect(),
             ..self
         }
     }
@@ -337,6 +357,9 @@ pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
                     ui.checkbox(&mut p.start_screen, tl!("Show the start window when opening with no shot"));
                     ui.end_row();
                     language_picker(ui, &mut p.language);
+                    ui.end_row();
+                    let l = ui.label(tl!("Your name"));
+                    ui.add(egui::TextEdit::singleline(&mut p.name).hint_text(tl!("On your comments")).desired_width(200.0)).labelled_by(l.id);
                     ui.end_row();
                 }
                 Tab::Drawing => {
