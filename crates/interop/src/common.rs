@@ -68,7 +68,7 @@ pub fn decode_png(bytes: &[u8], max_side: u32) -> Result<RgbaImage> {
         return Err(InteropError::Decode("the picture's pixel data has the wrong size".into()));
     }
     premultiply_in_place(&mut data);
-    Ok(RgbaImage { width: w, height: h, data })
+    Ok(RgbaImage { width: w, height: h, data, fine: None })
 }
 
 /// Read a whole file of at most [`MAX_IMPORT_FILE`] bytes.

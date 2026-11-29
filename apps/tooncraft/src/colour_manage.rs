@@ -209,6 +209,19 @@ pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
         });
         ui.weak(tl!("Assign keeps the colour numbers; Convert keeps the look. Exports carry the working space's profile."));
         ui.separator();
+        ui.label(egui::RichText::new(tl!("Bit depth")).strong());
+        ui.horizontal(|ui| {
+            let deep = app.engine.project.is_deep();
+            if ui.radio(!deep, tl!("8 bits per channel")).clicked() && deep {
+                cmds.push(Command::SetBitDepth { deep: false });
+            }
+            if ui.radio(deep, tl!("16 bits per channel")).on_hover_text(tl!("Smooth glazes and gradients; PNG and TIFF exports keep 16 bits")).clicked()
+                && !deep
+            {
+                cmds.push(Command::SetBitDepth { deep: true });
+            }
+        });
+        ui.separator();
         ui.label(egui::RichText::new(tl!("Display")).strong());
         egui::Grid::new("colour-display").num_columns(2).spacing(egui::vec2(10.0, 6.0)).show(ui, |ui| {
             let l = ui.label(tl!("Display profile"));

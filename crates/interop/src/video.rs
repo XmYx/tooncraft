@@ -273,7 +273,7 @@ fn to_rgba(p: &Planes<'_>) -> Result<RgbaImage> {
             data[o + 3] = 255;
         }
     }
-    Ok(RgbaImage { width: w, height: h, data })
+    Ok(RgbaImage { width: w, height: h, data, fine: None })
 }
 
 /// Test movies: an H.264 MP4 written with craft-video's encoder and craft-media's muxer.

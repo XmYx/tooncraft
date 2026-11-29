@@ -40,7 +40,7 @@ pub use onion::{
     PickError, Pin, PinShift,
 };
 pub use peg::{Channel, Ease, Peg, PegId, PegKey};
-pub use render::{RenderOptions, render_camera, render_frame, render_region};
+pub use render::{RenderOptions, render_camera, render_comp_node, render_frame, render_region};
 pub use sound::{AudioTrack, Soundtrack, VolumeKey};
 pub use timing::{Mark, TimingPreset};
 pub use tooncraft_raster::select::Affine;
@@ -554,6 +554,8 @@ pub struct Project {
     pub rulers: rulers::Rulers,
     /// Working space and soft-proof setup (see [`colour`]).
     pub colour: colour::ColourSettings,
+    /// The drawings keep 16 bits per channel.
+    deep: bool,
     /// The compositing graph (when switched on, it builds the frame instead of the layer stack).
     pub comp: comp::CompGraph,
     /// Named poses of pegs, to put back on any frame.
@@ -592,6 +594,7 @@ impl PartialEq for Project {
             && self.library == o.library
             && self.rulers == o.rulers
             && self.colour == o.colour
+            && self.deep == o.deep
             && self.comp == o.comp
             && self.poses == o.poses
             && self.review == o.review
@@ -637,6 +640,7 @@ impl Project {
             library: Vec::new(),
             rulers: rulers::Rulers::default(),
             colour: colour::ColourSettings::default(),
+            deep: false,
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
             bends: Default::default(),
@@ -678,6 +682,7 @@ impl Project {
             library: Vec::new(),
             rulers: rulers::Rulers::default(),
             colour: colour::ColourSettings::default(),
+            deep: false,
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
             bends: Default::default(),
@@ -934,8 +939,29 @@ impl Project {
 
     /// A drawing to edit (a paged one becomes resident).
     pub fn drawing_mut(&mut self, id: DrawingId) -> Option<&mut Surface> {
-        let (w, h) = (self.width, self.height);
-        self.drawings.get_mut(&id)?.make_resident(w, h)
+        let (w, h, deep) = (self.width, self.height, self.deep);
+        let s = self.drawings.get_mut(&id)?.make_resident(w, h)?;
+        // every edit goes through here, so painting follows the shot's bit depth
+        s.set_deep(deep);
+        Some(s)
+    }
+
+    /// Whether the drawings keep 16 bits per channel (see `tooncraft_raster::deep`).
+    pub fn is_deep(&self) -> bool {
+        self.deep
+    }
+
+    /// Paint with 16 bits per channel from now on, or back to 8 (which drops every drawing's
+    /// residuals; the 8-bit colours stay as they are).
+    pub fn set_deep(&mut self, deep: bool) {
+        self.deep = deep;
+        // drawings in memory now; paged ones when they are next edited (a long shot is not read
+        // back all at once)
+        for slot in self.drawings.values_mut() {
+            if let paging::Slot::Resident(s) = slot {
+                s.set_deep(deep);
+            }
+        }
     }
 
     /// Every drawing (paged ones are read back and cached; prefer [`Project::drawing_ids`] with
