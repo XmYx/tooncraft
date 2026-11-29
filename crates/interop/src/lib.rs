@@ -43,6 +43,7 @@ pub mod otio;
 pub mod palette;
 pub mod prores;
 pub mod psd;
+pub mod scene;
 pub mod sheet_pdf;
 pub mod video;
 pub mod xdts;
