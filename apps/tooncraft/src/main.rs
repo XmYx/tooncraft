@@ -10,6 +10,9 @@
 mod i18n;
 mod app;
 mod args;
+mod asset_library;
+#[cfg(test)]
+mod asset_library_ui_tests;
 #[cfg(test)]
 mod auto_paint_ui_tests;
 mod brush_editor;

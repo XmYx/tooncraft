@@ -29,6 +29,8 @@ pub struct Prefs {
     pub start_screen: bool,
     /// The interface language's code (`de`, `pt-br`); empty follows the system.
     pub language: String,
+    /// The asset library folder shared between shots (empty: the user's own `assets` folder).
+    pub asset_folder: String,
     // drawing
     pub smoothing: f32,
     pub gap: u8,
@@ -70,6 +72,7 @@ impl Default for Prefs {
             autosave_seconds: 45,
             start_screen: true,
             language: String::new(),
+            asset_folder: String::new(),
             undo_megabytes: (tooncraft_engine::DEFAULT_UNDO_BUDGET >> 20) as u32,
             smoothing: 0.3,
             gap: 3,
@@ -119,6 +122,7 @@ impl Prefs {
             pen_buttons: self.pen_buttons.clone().map(|id| if crate::commands::get(&id).is_some() { id } else { String::new() }),
             palettes: self.palettes.clone().sanitized(),
             language: sanitized_language(&self.language),
+            asset_folder: self.asset_folder.trim().chars().filter(|c| !c.is_control()).take(4096).collect(),
             ..self
         }
     }
@@ -337,6 +341,9 @@ pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
                     ui.checkbox(&mut p.start_screen, tl!("Show the start window when opening with no shot"));
                     ui.end_row();
                     language_picker(ui, &mut p.language);
+                    ui.end_row();
+                    let l = ui.label(tl!("Asset library folder"));
+                    ui.add(egui::TextEdit::singleline(&mut p.asset_folder).hint_text(tl!("Your own folder")).desired_width(260.0)).labelled_by(l.id);
                     ui.end_row();
                 }
                 Tab::Drawing => {

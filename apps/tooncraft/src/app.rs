@@ -349,6 +349,8 @@ pub struct ToonApp {
     pub shape_drag: Option<((f32, f32), (f32, f32))>,
     /// Shape modes, lasso fill, gradient, symmetry, hold to straighten, grid snapping.
     pub aids: crate::draw_aids::DrawAids,
+    /// The Asset Library panel's state.
+    pub assets: crate::asset_library::Assets,
     /// Paint-bucket clicks fill the point in every drawing of the layer.
     pub fill_every_frame: bool,
     /// Bigger timeline cells with drawing thumbnails.
@@ -509,6 +511,7 @@ impl ToonApp {
             shape: tooncraft_engine::shapes::ShapeKind::Line,
             shape_drag: None,
             aids: crate::draw_aids::DrawAids::default(),
+            assets: crate::asset_library::Assets::default(),
             fill_every_frame: false,
             thumbnails: false,
             thumbs: std::collections::HashMap::new(),
@@ -1181,6 +1184,17 @@ impl ToonApp {
     pub fn open_dialog(&mut self) {
         if let Some(p) = rfd::FileDialog::new().add_filter(tl!("ToonCraft shot"), &[tooncraft_format::EXTENSION]).pick_file() {
             self.open(&p);
+        }
+    }
+
+    /// Open a copy of the shot at `p` as a new shot that has not been saved anywhere yet.
+    pub fn open_template(&mut self, p: &Path) {
+        match open_checked(p) {
+            Ok(e) => {
+                self.replace_engine(e, None);
+                self.set_status(tlf!("New shot from {file}", file = p.display()));
+            }
+            Err(e) => self.set_status(e),
         }
     }
 

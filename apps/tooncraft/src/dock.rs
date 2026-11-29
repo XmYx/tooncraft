@@ -32,11 +32,12 @@ pub enum Pane {
     SecondView,
     Navigator,
     ToolProperties,
+    Assets,
 }
 
 impl Pane {
     /// Every panel, in the Window menu's order.
-    pub const ALL: [Pane; 20] = [
+    pub const ALL: [Pane; 21] = [
         Pane::Canvas,
         Pane::Timeline,
         Pane::Colour,
@@ -57,6 +58,7 @@ impl Pane {
         Pane::SecondView,
         Pane::Navigator,
         Pane::ToolProperties,
+        Pane::Assets,
     ];
 
     /// The panel's title (from the panel registry).
@@ -103,7 +105,10 @@ impl Default for Workspace {
         let right = Node::Split {
             axis: SplitAxis::Vertical,
             size: SplitSize::Ratio(0.5),
-            first: Box::new(tabs(&[Pane::Colour, Pane::Brush, Pane::Library, Pane::Drawings, Pane::Palette, Pane::SecondView, Pane::ToolProperties], 0)),
+            first: Box::new(tabs(
+                &[Pane::Colour, Pane::Brush, Pane::Library, Pane::Drawings, Pane::Palette, Pane::SecondView, Pane::ToolProperties, Pane::Assets],
+                0,
+            )),
             second: Box::new(tabs(
                 &[Pane::Layers, Pane::Navigator, Pane::Onion, Pane::Camera, Pane::Pegs, Pane::Effects, Pane::Sound, Pane::LipSync, Pane::Timing, Pane::History],
                 0,
