@@ -750,8 +750,8 @@ pub fn camera(app: &mut ToonApp, ui: &mut egui::Ui) {
             app.run(Command::RemoveCameraKey { frame, camera: index });
         }
     });
-    turn(app, ui, index);
     crate::pegs::shakes(app, ui);
+    turn(app, ui, index);
     ui.separator();
     let keys: Vec<u32> = crate::camera_path::edited(app).keys.iter().map(|k| k.frame).collect();
     egui::ScrollArea::vertical().id_salt("camera-keys").show(ui, |ui| {
