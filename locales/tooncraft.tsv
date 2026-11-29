@@ -25,13 +25,13 @@ tooncraft	7 frames
 tooncraft	75 %	
 tooncraft	8 frames	
 tooncraft	A copy of the clip starting at the current frame	
-tooncraft	A folder everyone on the team can reach, such as a network share	
 tooncraft	A layer below for colour that follows this layer's drawings and timing	
 tooncraft	A new camera, starting as a copy of the one being edited	
 tooncraft	A new layer	
 tooncraft	A new peg; with a peg selected, the new one hangs from it	
 tooncraft	A palette holds up to {n} commands	
 tooncraft	A picture to draw from, with an eyedropper	
+tooncraft	A script is at most {n} bytes; the rest was cut off	
 tooncraft	A short bouncing-ball shot to try things on	
 tooncraft	A shot keeps at least one layer	
 tooncraft	A take holds at most {n} keys: the rest was not recorded	
@@ -47,12 +47,10 @@ tooncraft	Add
 tooncraft	Add All to Palette	
 tooncraft	Add Area	
 tooncraft	Add Camera	
-tooncraft	Add Chosen Drawing Item	
 tooncraft	Add Colour Layer	
 tooncraft	Add Concentric Ruler	
 tooncraft	Add Current Brush	
 tooncraft	Add Current Colour	
-tooncraft	Add Current Palette	
 tooncraft	Add Curve Ruler	
 tooncraft	Add Ellipse Ruler	
 tooncraft	Add File to Shot Library	
@@ -65,15 +63,11 @@ tooncraft	Add Marker
 tooncraft	Add Marker Here	
 tooncraft	Add One-Point Perspective	
 tooncraft	Add Other	
-tooncraft	Add Palette to Shot	
 tooncraft	Add Peg	
 tooncraft	Add Shake Here	
-tooncraft	Add Sound Clip Here	
-tooncraft	Add Sound at Current Frame	
 tooncraft	Add Sound…	
 tooncraft	Add Stop	
 tooncraft	Add Straight Ruler	
-tooncraft	Add This Shot as a Template	
 tooncraft	Add Three-Point Perspective	
 tooncraft	Add Two-Point Perspective	
 tooncraft	Add a Peg for This Layer	
@@ -86,12 +80,9 @@ tooncraft	Add or remove a marker on this frame
 tooncraft	Add or remove this frame from the flip set	
 tooncraft	Add point	
 tooncraft	Add the effects saved in a .toonfx file to this layer	
-tooncraft	Add to Shot Library	
 tooncraft	Add to or Remove from Flip Set	
 tooncraft	Add {command}	
 tooncraft	Add {name} to favourites	
-tooncraft	Added to the shot's Drawing Library	
-tooncraft	Added {file} to the asset library	
 tooncraft	Added {n} effects	
 tooncraft	Adjustment	
 tooncraft	Adjustment Layer	
@@ -130,13 +121,11 @@ tooncraft	Apply Distort
 tooncraft	Apply Mesh Warp	
 tooncraft	Apply Pose	
 tooncraft	Apply Skew	
+tooncraft	Arguments	
 tooncraft	Around	
 tooncraft	Arrange	
 tooncraft	As a GIMP palette (.gpl)	
 tooncraft	As a gradient swatch in the palette shown	
-tooncraft	Asset Library	
-tooncraft	Asset library	
-tooncraft	Asset library folder	
 tooncraft	At most (0: as many as fit)	
 tooncraft	At most {n} offsets	
 tooncraft	Audio tracks	
@@ -161,11 +150,12 @@ tooncraft	Bloat
 tooncraft	Blue	
 tooncraft	BoardCraft Board or Animatic…	
 tooncraft	Body	
+tooncraft	Both tips	
+tooncraft	Both tips: paint only where both cover. The fainter tip: the lesser of the two. Cut out: the second tip makes holes	
 tooncraft	Breakdown	
 tooncraft	Brightness	
 tooncraft	Brightness jitter	
 tooncraft	Brush	
-tooncraft	Brush added to your brushes	
 tooncraft	Brush deleted	
 tooncraft	Brush duplicated	
 tooncraft	Brush files	
@@ -217,12 +207,10 @@ tooncraft	Chalks
 tooncraft	Change every frame	
 tooncraft	Change {what}	
 tooncraft	Choose Change, then press the new key. Escape cancels.	
-tooncraft	Choose Folder…	
 tooncraft	Choose a brush tool first	
 tooncraft	Choose a brush tool to change its settings.	
 tooncraft	Choose a layer	
 tooncraft	Choose a video first	
-tooncraft	Choose an item in the Drawing Library first	
 tooncraft	Choose frames to flip first (Ctrl+Alt+Enter on each)	
 tooncraft	Choose keys to ease them	
 tooncraft	Choose…	
@@ -230,10 +218,12 @@ tooncraft	Chosen: {name}
 tooncraft	Cinema 2K, 24 fps	
 tooncraft	Cinema 4K, 24 fps	
 tooncraft	Clean ink	
+tooncraft	Clear	
 tooncraft	Clear Drawing	
 tooncraft	Clear Flip Set	
 tooncraft	Clear Frame	
 tooncraft	Clear In and Out	
+tooncraft	Clear Log	
 tooncraft	Clear Readings	
 tooncraft	Clear Recent Shots	
 tooncraft	Clear frame	
@@ -303,6 +293,8 @@ tooncraft	Could not play {name}: {error}
 tooncraft	Could not save the effects: {error}	
 tooncraft	Could not save the macro: {error}	
 tooncraft	Could not save the palette: {error}	
+tooncraft	Could not save the script: a script is at most {n} bytes	
+tooncraft	Could not save the script: {error}	
 tooncraft	Could not save: {error}	
 tooncraft	Create	
 tooncraft	Crop to Camera	
@@ -318,6 +310,7 @@ tooncraft	Cut
 tooncraft	Cut Frames	
 tooncraft	Cut Here	
 tooncraft	Cut Pixels	
+tooncraft	Cut out by the second tip	
 tooncraft	Cut the clip in two at the current frame	
 tooncraft	Cut to “{name}” at frame {n}	
 tooncraft	Dabs per step	
@@ -346,6 +339,7 @@ tooncraft	Difference
 tooncraft	Digits in frame numbers	
 tooncraft	Direction	
 tooncraft	Discard	
+tooncraft	Discard Changes	
 tooncraft	Displace by layer	
 tooncraft	Display	
 tooncraft	Dissolve	
@@ -354,6 +348,7 @@ tooncraft	Distance from the drawing plane for the camera: above 0 is further awa
 tooncraft	Distort	
 tooncraft	Divide	
 tooncraft	Done	
+tooncraft	Done: {n} commands in {ms} ms, one undo step	
 tooncraft	Don’t Save	
 tooncraft	Down	
 tooncraft	Drag a point to move it, Shift+drag to change the width there; click a line to choose it	
@@ -397,6 +392,7 @@ tooncraft	Drop the text (Escape)
 tooncraft	Dry chalk	
 tooncraft	Dry wash	
 tooncraft	Drying	
+tooncraft	Dual tip	
 tooncraft	Duplicate	
 tooncraft	Duplicate Brush	
 tooncraft	Duplicate Current Layer	
@@ -535,7 +531,6 @@ tooncraft	Folder for the layer sequences
 tooncraft	Folder for the layered OpenEXR frames	
 tooncraft	Folder {name}	
 tooncraft	Folder {n}	
-tooncraft	Folder: {folder}	
 tooncraft	Font	
 tooncraft	For review copies: a bar along the bottom of every frame	
 tooncraft	Format	
@@ -570,6 +565,7 @@ tooncraft	Full HD, 24 fps
 tooncraft	Full HD, 25 fps	
 tooncraft	Full HD, 30 fps	
 tooncraft	Full size	
+tooncraft	Functions and objects	
 tooncraft	GIMP palette (.gpl) or Photoshop swatches (.aco)	
 tooncraft	Gamma	
 tooncraft	Gaps	
@@ -588,6 +584,7 @@ tooncraft	Go
 tooncraft	Go To	
 tooncraft	Go To Frame	
 tooncraft	Go back to just after this step	
+tooncraft	Go to Line	
 tooncraft	Gradient	
 tooncraft	Gradient added to the palette	
 tooncraft	Gradient map	
@@ -709,6 +706,7 @@ tooncraft	JPEG Sequence
 tooncraft	JPEG Sequence…	
 tooncraft	Jitter	
 tooncraft	Joints	
+tooncraft	Keep Editing	
 tooncraft	Keep Overlap	
 tooncraft	Keep in place	
 tooncraft	Keep proportions	
@@ -823,6 +821,7 @@ tooncraft	Lock Transparency
 tooncraft	Lock transparency	
 tooncraft	Lock {layer}	
 tooncraft	Lock {name}	
+tooncraft	Log	
 tooncraft	Look at	
 tooncraft	Loop	
 tooncraft	Loop in	
@@ -844,6 +843,7 @@ tooncraft	Marker at frame {n}: {text}
 tooncraft	Marker removed from frame {n}	
 tooncraft	Markers	
 tooncraft	Mask shape	
+tooncraft	Masking	
 tooncraft	Matte	
 tooncraft	Matte layer	
 tooncraft	Matte: keep inside	
@@ -911,7 +911,7 @@ tooncraft	New Drawing
 tooncraft	New Folder	
 tooncraft	New Layer	
 tooncraft	New Palette	
-tooncraft	New Shot from Template	
+tooncraft	New Script	
 tooncraft	New Shot…	
 tooncraft	New drawing	
 tooncraft	New drawings between this drawing and the next, placed along the spacing	
@@ -923,7 +923,6 @@ tooncraft	New palette
 tooncraft	New per frame	
 tooncraft	New shot	
 tooncraft	New shot frame rate	
-tooncraft	New shot from {file}	
 tooncraft	New shot height	
 tooncraft	New shot length	
 tooncraft	New shot width	
@@ -941,7 +940,6 @@ tooncraft	Next marker
 tooncraft	Next panel	
 tooncraft	No Colour	
 tooncraft	No Mark	
-tooncraft	No asset library folder on this system.	
 tooncraft	No command matches	
 tooncraft	No cuts: the main camera films the whole shot	
 tooncraft	No drawing files yet: save an item here to use it in other shots.	
@@ -983,17 +981,16 @@ tooncraft	None
 tooncraft	Normal	
 tooncraft	Normals	
 tooncraft	Not a matte	
-tooncraft	Not added to the asset library: {error}	
 tooncraft	Note for frame {n}	
 tooncraft	Notes	
 tooncraft	Nothing copied yet	
-tooncraft	Nothing here yet.	
 tooncraft	Nothing is selected	
 tooncraft	Nothing moved: no motion recorded	
 tooncraft	Nothing to paint: no enclosed areas match this drawing's colours	
 tooncraft	Nothing to redo	
 tooncraft	Nothing to select there	
 tooncraft	Nothing to undo	
+tooncraft	Nothing was changed	
 tooncraft	Now showing drawing {id}	
 tooncraft	Nudge the selection (Shift: 10 px)	
 tooncraft	OK	
@@ -1035,6 +1032,7 @@ tooncraft	Open Drawing File…
 tooncraft	Open Image…	
 tooncraft	Open Palette…	
 tooncraft	Open Recent	
+tooncraft	Open Script…	
 tooncraft	Open Stack…	
 tooncraft	Open a picture to draw from	
 tooncraft	Open the Demo Shot	
@@ -1205,6 +1203,7 @@ tooncraft	Pull its points towards their neighbours
 tooncraft	Purge Unused Drawings	
 tooncraft	Push	
 tooncraft	Put the current layer in a new folder inside its folder	
+tooncraft	Put the cursor on line {n}	
 tooncraft	Put this brush's own settings back (the colour stays)	
 tooncraft	Put this tab's settings back	
 tooncraft	Put {pin} back where it was drawn	
@@ -1220,6 +1219,7 @@ tooncraft	Radial menu
 tooncraft	Radial, mirrored	
 tooncraft	Radius	
 tooncraft	Rain	
+tooncraft	Ran {name}	
 tooncraft	Random	
 tooncraft	Rays	
 tooncraft	Re-time Between Keys	
@@ -1338,6 +1338,9 @@ tooncraft	Roundness
 tooncraft	Ruler move cancelled	
 tooncraft	Rulers	
 tooncraft	Rulers on: strokes started near a grid line follow it; right-click Rulers to add a ruler	
+tooncraft	Run	
+tooncraft	Run Script	
+tooncraft	Run the script on the shot as one undo step ({key}, or Ctrl+Enter in the editor)	
 tooncraft	S-curve	
 tooncraft	Safe Areas	
 tooncraft	Safe area	
@@ -1355,10 +1358,13 @@ tooncraft	Save New Version
 tooncraft	Save Palette…	
 tooncraft	Save Pose	
 tooncraft	Save Preset…	
+tooncraft	Save Script	
+tooncraft	Save Script As…	
 tooncraft	Save Stack…	
 tooncraft	Save Workspace As…	
 tooncraft	Save as Preset	
 tooncraft	Save new version	
+tooncraft	Save the script (asks where the first time)	
 tooncraft	Save the shot before quitting?	
 tooncraft	Save this layer's effects to a file (.toonfx)	
 tooncraft	Save to Library	
@@ -1377,10 +1383,18 @@ tooncraft	Scene
 tooncraft	Scene Settings	
 tooncraft	Scene Settings…	
 tooncraft	Screen	
+tooncraft	Script	
+tooncraft	Scripting: the script editor and its log beside the canvas, with the undo history	
 tooncraft	Search	
 tooncraft	Search brushes	
 tooncraft	Search commands	
 tooncraft	Second View	
+tooncraft	Second tip	
+tooncraft	Second tip copies	
+tooncraft	Second tip hardness	
+tooncraft	Second tip image	
+tooncraft	Second tip scatter	
+tooncraft	Second tip size	
 tooncraft	Second view	
 tooncraft	Second view: {layer}, frame {frame}	
 tooncraft	Select	
@@ -1422,7 +1436,6 @@ tooncraft	Shift: 15° lines, squares, circles
 tooncraft	Shortcut changed	
 tooncraft	Shortcut…	
 tooncraft	Shot	
-tooncraft	Shot Templates	
 tooncraft	Shot colours	
 tooncraft	Shot length	
 tooncraft	Shots you open or save are listed here.	
@@ -1490,10 +1503,8 @@ tooncraft	Soft smudge
 tooncraft	Softness	
 tooncraft	Solo {track}	
 tooncraft	Sound	
-tooncraft	Sound added at the current frame	
 tooncraft	Sound {file} added	
 tooncraft	Sound {name}, starts at frame {frame}	
-tooncraft	Sounds	
 tooncraft	Sound…	
 tooncraft	Spacing	
 tooncraft	Spacing chart: no next drawing	
@@ -1510,6 +1521,7 @@ tooncraft	Spreads the line's mouths over the voiced frames of the sound, or hold
 tooncraft	Square	
 tooncraft	Square, 24 fps	
 tooncraft	Stamp	
+tooncraft	Stamp a second tip with every dab, scattered and turned on its own, that masks the first: dry-brush and sponge textures	
 tooncraft	Stand	
 tooncraft	Standard definition, 25 fps	
 tooncraft	Standard definition, 30 fps	
@@ -1583,10 +1595,10 @@ tooncraft	The current layer, from this frame
 tooncraft	The current tool is not a brush of this kind	
 tooncraft	The drawing's own shape	
 tooncraft	The drawings' own colours	
+tooncraft	The fainter tip	
 tooncraft	The fill bucket and the magic wand look at this layer when set to look at reference layers	
 tooncraft	The flip set holds at most {n} frames	
 tooncraft	The frame as the camera films it	
-tooncraft	The item was not saved	
 tooncraft	The last palette stays	
 tooncraft	The last save of this shot was interrupted and there is no backup.	
 tooncraft	The last save was interrupted and the backup does not open: {error}	
@@ -1601,13 +1613,13 @@ tooncraft	The other tools of this group
 tooncraft	The painted area is too detailed to make a selection from	
 tooncraft	The picker in a window of its own	
 tooncraft	The radial menu's palette is empty: add commands to it in the Tool Palette panel	
+tooncraft	The script reads them from ARGS	
 tooncraft	The selection is too detailed to keep; nothing changed	
 tooncraft	The shot has as many palettes as it can hold	
 tooncraft	The shot has no sound	
 tooncraft	The size changes around the centre; Canvas Size… keeps another part in place. Each change is one undo step.	
 tooncraft	The tool has no brush	
 tooncraft	The whole picture in the second view	
-tooncraft	There is no asset library folder on this system	
 tooncraft	There is no layer above	
 tooncraft	There is no layer below	
 tooncraft	Thicken lines	
@@ -1660,6 +1672,7 @@ tooncraft	Tool palette
 tooncraft	Tool: {tool}	
 tooncraft	ToonCraft found a recovery copy from {when} that is newer than the shot. Open it?	
 tooncraft	ToonCraft macro	
+tooncraft	ToonCraft script	
 tooncraft	ToonCraft shot	
 tooncraft	Top	
 tooncraft	Top and bottom	
@@ -1678,6 +1691,7 @@ tooncraft	Transition
 tooncraft	Trim start	
 tooncraft	Turbulence	
 tooncraft	Turn	
+tooncraft	Turn each copy at random	
 tooncraft	Twirl left	
 tooncraft	Twirl right	
 tooncraft	Two Colours	
@@ -1741,6 +1755,7 @@ tooncraft	WebP Image, Current Frame…
 tooncraft	Went to step {n}	
 tooncraft	Wet mixing	
 tooncraft	Wet wash	
+tooncraft	What a script prints, and how it ended, shows up here	
 tooncraft	Whole shot (1 to {n})	
 tooncraft	Wide (E)	
 tooncraft	Wide chalk	
@@ -1757,7 +1772,6 @@ tooncraft	XDTS Exposure Sheet with Drawings
 tooncraft	XDTS Exposure Sheet with Drawings…	
 tooncraft	Y	
 tooncraft	Yellow	
-tooncraft	Your own folder	
 tooncraft	Zoom	
 tooncraft	Zoom In	
 tooncraft	Zoom Out	
@@ -1768,6 +1782,7 @@ tooncraft	Zoom the timeline out
 tooncraft	Zoom view	
 tooncraft	a command or a key, like Ctrl+Z	
 tooncraft	a name or a key	
+tooncraft	a script is at most {n} bytes	
 tooncraft	and	
 tooncraft	becomes the current colour	
 tooncraft	blank	
@@ -1782,13 +1797,16 @@ tooncraft	frames
 tooncraft	hold	
 tooncraft	locked	
 tooncraft	name	
+tooncraft	name=value; name=value	
 tooncraft	no drawing	
 tooncraft	none	
 tooncraft	not set	
 tooncraft	of {total}	
 tooncraft	peg key	
 tooncraft	stroke {ms} ms	
+tooncraft	stroke {ms} ms, on screen in {screen} ms	
 tooncraft	the file is larger than {mb} MB	
+tooncraft	the file is not text (UTF-8)	
 tooncraft	the file is too large	
 tooncraft	to	
 tooncraft	x {x}  y {y}	
@@ -1804,13 +1822,17 @@ tooncraft	{key} was taken from “{command}”
 tooncraft	{layer}, frame {frame}	
 tooncraft	{layer}, frame {frame}: {cell}	
 tooncraft	{look} look	
+tooncraft	{name} (changed)	
 tooncraft	{name} (missing)	
 tooncraft	{name} ({n} frames)	
 tooncraft	{name} and {n} more	
 tooncraft	{name} bar	
 tooncraft	{name} curve: {count} keys	
+tooncraft	{name} failed: {error}	
+tooncraft	{name} has changes that are not saved. Discard them?	
 tooncraft	{name} is a favourite	
 tooncraft	{name} is no longer a favourite	
+tooncraft	{name} ran: {n} commands	
 tooncraft	{name} · {n} pegs	
 tooncraft	{name}, {category}	
 tooncraft	{name}, {category}, favourite	

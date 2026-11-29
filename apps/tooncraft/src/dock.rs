@@ -32,12 +32,13 @@ pub enum Pane {
     SecondView,
     Navigator,
     ToolProperties,
+    Script,
     Assets,
 }
 
 impl Pane {
     /// Every panel, in the Window menu's order.
-    pub const ALL: [Pane; 21] = [
+    pub const ALL: [Pane; 22] = [
         Pane::Canvas,
         Pane::Timeline,
         Pane::Colour,
@@ -58,6 +59,7 @@ impl Pane {
         Pane::SecondView,
         Pane::Navigator,
         Pane::ToolProperties,
+        Pane::Script,
         Pane::Assets,
     ];
 
@@ -110,7 +112,19 @@ impl Default for Workspace {
                 0,
             )),
             second: Box::new(tabs(
-                &[Pane::Layers, Pane::Navigator, Pane::Onion, Pane::Camera, Pane::Pegs, Pane::Effects, Pane::Sound, Pane::LipSync, Pane::Timing, Pane::History],
+                &[
+                    Pane::Layers,
+                    Pane::Navigator,
+                    Pane::Onion,
+                    Pane::Camera,
+                    Pane::Pegs,
+                    Pane::Effects,
+                    Pane::Sound,
+                    Pane::LipSync,
+                    Pane::Timing,
+                    Pane::History,
+                    Pane::Script,
+                ],
                 0,
             )),
         };
