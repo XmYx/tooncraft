@@ -9,6 +9,7 @@ A ZIP archive (PKWARE APPNOTE), written and read with craft-zip.
 | `drawings/<id>.tiles` | `TCT1`, u32 LE tile count, then per tile u32 LE tile index (row-major, 64 px tiles) and 16384 bytes of premultiplied RGBA8 |
 | `audio/sound-<n>` | a sound file as imported (any format craft-audio decodes), once per file |
 | `preview.png` | frame 1, at most 256 px |
+| `shots/<id>.toon` | each other shot of a project with several shots: a whole `.toon` of its own, without a shot list. `project.json` gains `shot_id` (this shot's id) and `shots` (the list in order: `id`, and `current` for the shot being edited). Files of one shot have neither, as before |
 
 `project` may also hold `pegs` (`id`, `name`, `parent`, `pivot`, `keys` with `frame`, `x`, `y`,
 `angle`, `scale_x`, `scale_y`, `skew`, `ease`) and `camera.shakes`; a layer may name its `peg` and its

@@ -192,3 +192,63 @@ fn hostile_poses_are_capped_and_repaired_on_load() {
     assert_eq!(q.poses[0].name, "Slump");
     assert_eq!((q.poses[0].keys[0].1.x, q.poses[0].keys[0].1.frame), (1.0e6, 0));
 }
+
+#[test]
+fn several_shots_round_trip_and_one_shot_files_stay_as_they_were() {
+    let mut p = sample();
+    let one = to_bytes(&p).unwrap();
+    let json = |bytes: &[u8]| -> serde_json::Value {
+        let mut zip = craft_zip::Archive::open(bytes, craft_zip::Limits { max_entries: 1000, max_total_bytes: 1 << 30 }).unwrap();
+        serde_json::from_slice(&zip.read("project.json", 1 << 26).unwrap().unwrap()).unwrap()
+    };
+    assert!(json(&one).get("shots").is_none() && json(&one).get("shot_id").is_none(), "a one-shot file has no shot list");
+    let second = p.add_shot("Second", 12, None).unwrap();
+    let mut third = p.add_shot("Third", 6, Some(0)).unwrap();
+    p.switch_shot(second).unwrap();
+    let d = p.add_drawing(None).unwrap();
+    p.layers[0].set_key(0, d);
+    let bytes = to_bytes(&p).unwrap();
+    let q = from_bytes(&bytes).unwrap();
+    assert_eq!(q, p, "every shot, its order and which one is edited come back");
+    assert_eq!(q.shot_list().iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Third", "Bounce", "Second"]);
+    validate(&bytes).unwrap();
+    // and the shots switch after loading
+    let mut q = q;
+    q.switch_shot(third).unwrap();
+    assert_eq!(q.name, "Third");
+    third = q.shot_id;
+    assert_eq!(third, q.shot_list()[0].id);
+}
+
+#[test]
+fn a_shot_list_inside_a_shot_is_ignored() {
+    // a hostile file: its one waiting shot carries a shot list of its own
+    let mut inner = sample();
+    inner.add_shot("deep", 2, None).unwrap();
+    let inner_bytes = to_bytes(&inner).unwrap();
+    let mut p = sample();
+    let id = p.add_shot("Inner", 4, None).unwrap();
+    let bytes = to_bytes(&p).unwrap();
+    let limits = craft_zip::Limits { max_entries: 1000, max_total_bytes: 1 << 30 };
+    let mut zip = craft_zip::Archive::open(&bytes, limits).unwrap();
+    let names: Vec<String> = zip.names().map(|n| n.into_owned()).collect();
+    let mut out = craft_zip::Writer::new();
+    for n in names {
+        let data = zip.read(&n, 1 << 30).unwrap().unwrap();
+        let data = if n == format!("shots/{}.toon", id.0) { inner_bytes.clone() } else { data };
+        let c = if n == "mimetype" { craft_zip::Compression::Stored } else { craft_zip::Compression::Deflated };
+        out.add(&n, &data, c).unwrap();
+    }
+    let q = from_bytes(&out.finish().unwrap()).unwrap();
+    assert!(q.shot(id).is_some_and(|s| s.shots.is_empty() && s.shot_id == id), "no lists inside lists");
+    // a listed shot whose entry is missing is a damaged file, not a crash
+    let mut out = craft_zip::Writer::new();
+    let mut zip = craft_zip::Archive::open(&bytes, limits).unwrap();
+    let names: Vec<String> = zip.names().map(|n| n.into_owned()).collect();
+    for n in names.iter().filter(|n| !n.starts_with("shots/")) {
+        let data = zip.read(n, 1 << 30).unwrap().unwrap();
+        let c = if n == "mimetype" { craft_zip::Compression::Stored } else { craft_zip::Compression::Deflated };
+        out.add(n, &data, c).unwrap();
+    }
+    assert!(matches!(from_bytes(&out.finish().unwrap()), Err(FormatError::Damaged(_))));
+}

@@ -25,12 +25,15 @@ tooncraft	7 frames
 tooncraft	75 %	
 tooncraft	8 frames	
 tooncraft	A copy of the clip starting at the current frame	
+tooncraft	A copy of this shot right after it	
 tooncraft	A layer below for colour that follows this layer's drawings and timing	
 tooncraft	A new camera, starting as a copy of the one being edited	
 tooncraft	A new layer	
 tooncraft	A new peg; with a peg selected, the new one hangs from it	
+tooncraft	A new shot after this one, with the same canvas and frame rate	
 tooncraft	A palette holds up to {n} commands	
 tooncraft	A picture to draw from, with an eyedropper	
+tooncraft	A project keeps at least one shot	
 tooncraft	A short bouncing-ball shot to try things on	
 tooncraft	A shot keeps at least one layer	
 tooncraft	A take holds at most {n} keys: the rest was not recorded	
@@ -390,6 +393,7 @@ tooncraft	Duplicate Brush
 tooncraft	Duplicate Current Layer	
 tooncraft	Duplicate Drawing	
 tooncraft	Duplicate Layer	
+tooncraft	Duplicate Shot	
 tooncraft	Duplicate Swatch	
 tooncraft	Duplicate clip {n} here	
 tooncraft	Duplicate drawing	
@@ -414,7 +418,9 @@ tooncraft	Edit Swatch…
 tooncraft	Edit palette	
 tooncraft	Edit swatch	
 tooncraft	Edit the curve of {source}	
+tooncraft	Edit this shot	
 tooncraft	Editing	
+tooncraft	Editing shot “{name}”	
 tooncraft	Effect stack	
 tooncraft	Effects	
 tooncraft	Effects on {layer}, frame {frame}	
@@ -870,6 +876,8 @@ tooncraft	Move Item Down
 tooncraft	Move Item Up	
 tooncraft	Move Layer Down	
 tooncraft	Move Layer Up	
+tooncraft	Move Shot Down	
+tooncraft	Move Shot Up	
 tooncraft	Move To	
 tooncraft	Move X	
 tooncraft	Move Y	
@@ -899,6 +907,7 @@ tooncraft	New Drawing
 tooncraft	New Folder	
 tooncraft	New Layer	
 tooncraft	New Palette	
+tooncraft	New Shot	
 tooncraft	New Shot…	
 tooncraft	New drawing	
 tooncraft	New drawings between this drawing and the next, placed along the spacing	
@@ -1260,6 +1269,7 @@ tooncraft	Remove Key
 tooncraft	Remove Layer Mask	
 tooncraft	Remove Marker	
 tooncraft	Remove Marker Here	
+tooncraft	Remove Shot	
 tooncraft	Remove Sound	
 tooncraft	Remove Unused Drawings	
 tooncraft	Remove clip {n}	
@@ -1269,6 +1279,7 @@ tooncraft	Remove opacity key
 tooncraft	Remove point	
 tooncraft	Remove this ruler	
 tooncraft	Remove this shake	
+tooncraft	Remove this shot and edit the next one (Undo brings it back)	
 tooncraft	Remove {command}	
 tooncraft	Remove {name}	
 tooncraft	Remove {name} from favourites	
@@ -1413,6 +1424,9 @@ tooncraft	Shortcut…
 tooncraft	Shot	
 tooncraft	Shot colours	
 tooncraft	Shot length	
+tooncraft	Shot name	
+tooncraft	Shot {n}	
+tooncraft	Shots	
 tooncraft	Shots you open or save are listed here.	
 tooncraft	Shoulder	
 tooncraft	Show	
@@ -1794,6 +1808,7 @@ tooncraft	{name} (missing)
 tooncraft	{name} ({n} frames)	
 tooncraft	{name} and {n} more	
 tooncraft	{name} bar	
+tooncraft	{name} copy	
 tooncraft	{name} curve: {count} keys	
 tooncraft	{name} is a favourite	
 tooncraft	{name} is no longer a favourite	
@@ -1809,6 +1824,8 @@ tooncraft	{n} images, from frame {frame}
 tooncraft	{n} keys	
 tooncraft	{n} points	
 tooncraft	{n} readings, hardest press {p} %	
+tooncraft	{n} shots in this project	
+tooncraft	{n}. {name} ({frames} frames)	
 tooncraft	{panel} is back in its place	
 tooncraft	{panel} panel menu	
 tooncraft	{seconds} s	

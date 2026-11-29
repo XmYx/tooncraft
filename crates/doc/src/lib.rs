@@ -24,6 +24,7 @@ pub mod peg;
 pub mod pose;
 pub mod render;
 pub mod rulers;
+pub mod shots;
 pub mod sound;
 pub mod symmetry;
 pub mod timing;
@@ -135,6 +136,12 @@ pub enum DocError {
     KeyInTheWay(u32),
     #[error("a key cannot move before the first frame")]
     KeyBeforeStart,
+    #[error("there is no shot {0}")]
+    NoShot(u64),
+    #[error("a project can have at most {} shots", shots::MAX_SHOTS)]
+    TooManyShots,
+    #[error("the shot being edited cannot be removed; switch to another shot first")]
+    CurrentShot,
 }
 
 pub type Result<T> = std::result::Result<T, DocError>;
@@ -511,6 +518,11 @@ pub struct Project {
     pub comp: comp::CompGraph,
     /// Named poses of pegs, to put back on any frame.
     pub poses: Vec<pose::Pose>,
+    /// This shot's id in the project's shot list.
+    pub shot_id: shots::ShotId,
+    /// The project's shot list, with the other shots waiting in it (see [`shots`]); empty for a
+    /// project of one shot.
+    pub shots: Vec<shots::Shot>,
     next_drawing: u64,
     next_layer: u64,
 }
@@ -542,6 +554,8 @@ impl PartialEq for Project {
             && self.rulers == o.rulers
             && self.comp == o.comp
             && self.poses == o.poses
+            && self.shot_id == o.shot_id
+            && self.shots == o.shots
     }
 }
 
@@ -585,6 +599,8 @@ impl Project {
             rulers: rulers::Rulers::default(),
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
+            shot_id: shots::ShotId::default(),
+            shots: Vec::new(),
             light_table: LightTable::default(),
             sounds: Vec::new(),
             audio_tracks: Vec::new(),
@@ -623,6 +639,8 @@ impl Project {
             rulers: rulers::Rulers::default(),
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
+            shot_id: shots::ShotId::default(),
+            shots: Vec::new(),
             light_table: LightTable::default(),
             sounds: Vec::new(),
             audio_tracks: Vec::new(),

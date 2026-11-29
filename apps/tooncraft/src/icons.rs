@@ -82,6 +82,7 @@ pub enum Icon {
     Sound,
     Effects,
     Timing,
+    Shots,
     Canvas,
     Timeline,
     Camera,
@@ -121,7 +122,7 @@ pub enum Icon {
 
 #[allow(dead_code, reason = "the shared icon family: the UI-pass shell, canvas and menu code draws from all of it; the tests paint every glyph")]
 impl Icon {
-    pub const ALL: [Icon; 95] = [
+    pub const ALL: [Icon; 96] = [
         Icon::Pencil,
         Icon::Ink,
         Icon::Airbrush,
@@ -184,6 +185,7 @@ impl Icon {
         Icon::Sound,
         Icon::Effects,
         Icon::Timing,
+        Icon::Shots,
         Icon::Canvas,
         Icon::Timeline,
         Icon::Camera,
@@ -293,6 +295,7 @@ impl Icon {
             Icon::Sound => tl!("Sound"),
             Icon::Effects => tl!("Effects"),
             Icon::Timing => tl!("Timing"),
+            Icon::Shots => tl!("Shots"),
             Icon::Add => tl!("Add"),
             Icon::Duplicate => tl!("Duplicate"),
             Icon::Delete => tl!("Delete"),
@@ -870,6 +873,14 @@ impl Glyph {
             }
             Icon::Effects => {
                 self.body(&[(0.0, -1.0), (0.22, -0.22), (1.0, 0.0), (0.22, 0.22), (0.0, 1.0), (-0.22, 0.22), (-1.0, 0.0), (-0.22, -0.22)]);
+            }
+            Icon::Shots => {
+                // three film frames side by side, the middle one held
+                self.rect_outline((-0.95, -0.55), (-0.4, 0.55));
+                self.rect((-0.27, -0.55), (0.27, 0.55));
+                self.rect_outline((0.4, -0.55), (0.95, 0.55));
+                self.line((-0.95, -0.85), (0.95, -0.85));
+                self.line((-0.95, 0.85), (0.95, 0.85));
             }
             Icon::Timing => {
                 self.circle((0.0, 0.15), 0.78);
