@@ -78,6 +78,7 @@ pub fn view(pane: Pane) -> PanelView {
         Pane::Palette => panel("palette", &["tool-palette"], Icon::ToolPalette, tlm!("Tool Palette"), crate::tool_palettes::panel),
         Pane::SecondView => panel("view2", &["second-view"], Icon::SecondView, tlm!("Second View"), crate::views::panel),
         Pane::Navigator => panel("navigator", &[], Icon::Navigator, tlm!("Navigator"), crate::views::navigator),
+        Pane::Review => panel("review", &["comments"], Icon::Label, tlm!("Review"), crate::review_ui::panel),
         Pane::ToolProperties => panel("tool-properties", &["properties"], Icon::Settings, tlm!("Tool Properties"), crate::tool_options::panel),
         Pane::Script => {
             with_menu(panel("script", &["scripts", "script-editor"], Icon::Script, tlm!("Script"), crate::script_panel::panel), crate::script_panel::menu)

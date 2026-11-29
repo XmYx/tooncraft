@@ -355,6 +355,10 @@ pub static ALL: &[Cmd] = &[
     cmd("marker.toggle", tlm!("Add or remove a marker on this frame"), Some(Icon::Label), G::Timeline, Remap("Shift+M"), |a, _, _| {
         crate::timeline_extras::toggle_here(a)
     }),
+    toggle(cmd("review.pen", tlm!("Review Pen"), Some(Icon::Label), G::Timeline, NoKey, |a, _, _| a.review.pen = !a.review.pen), |a| a.review.pen),
+    toggle(cmd("review.show_notes", tlm!("Show Review Notes"), None, G::View, NoKey, |a, _, _| a.review.show = !a.review.show), |a| a.review.show),
+    cmd("review.next_comment", tlm!("Next open comment"), None, G::Timeline, NoKey, |a, _, _| crate::review_ui::jump(a, true)),
+    cmd("review.prev_comment", tlm!("Previous open comment"), None, G::Timeline, NoKey, |a, _, _| crate::review_ui::jump(a, false)),
     cmd("marker.next", tlm!("Next marker"), None, G::Timeline, Remap("Alt+."), |a, _, _| crate::timeline_extras::jump(a, true)),
     cmd("marker.prev", tlm!("Previous marker"), None, G::Timeline, Remap("Alt+,"), |a, _, _| crate::timeline_extras::jump(a, false)),
     cmd("timeline.zoom_in", tlm!("Zoom the timeline in"), None, G::Timeline, Remap("Alt+="), |a, _, _| a.tl.zoom_by(1.25)),

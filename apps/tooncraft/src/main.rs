@@ -134,6 +134,9 @@ mod quick_mask_ui_tests;
 mod reference_viewer;
 #[cfg(test)]
 mod reference_viewer_ui_tests;
+mod review_ui;
+#[cfg(test)]
+mod review_ui_tests;
 mod rulers_ui;
 #[cfg(test)]
 mod rulers_ui_tests;
