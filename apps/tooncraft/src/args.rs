@@ -10,7 +10,7 @@ Options:
   --screenshot <PNG>         render the window once to PNG and quit
   --panel <NAME>             bring a panel to the front (timeline, layers, brush, colour, onion, camera,
                              pegs, library, effects, sound, lipsync, timing, history, drawings,
-                             curves, palette, view2, navigator, tool-properties)
+                             curves, palette, view2, navigator, tool-properties, review)
   --open <NAME>              open a window: preferences, export, shortcuts, find, new-shot, canvas-size,
                              start, scene, colour-picker, reference, icons, radial, import-video, pen, print-frames
   --second-view <LOOK>       show the second view in a look: shot, drawing, camera, side
@@ -20,6 +20,7 @@ Options:
   --bench-playback <SECONDS> play the shot for SECONDS, print frame timing and quit
   --select <A..B>            start with frames A to B (1-based) of the top layer selected
   --loop <A..B>              start with the loop range on frames A to B (1-based)
+  --review                   comments with a reply and review notes on the current frame, the Review panel raised
   --poses                    a peg rig with two saved poses, the Pegs panel raised (the pose library)
   --record-motion            hang the layer from a peg, pick the Transform tool and arm record motion
   --ik                       an arm of three pegs, the layer on the hand, Transform with IK on
@@ -53,6 +54,7 @@ pub struct Cli {
     pub ik: bool,
     pub cameras: bool,
     pub poses: bool,
+    pub review: bool,
     pub record_motion: bool,
     pub camera_path: bool,
     pub shift_trace: bool,
@@ -130,6 +132,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Launch, String> {
             "--ik" => cli.ik = true,
             "--cameras" => cli.cameras = true,
             "--poses" => cli.poses = true,
+            "--review" => cli.review = true,
             "--record-motion" => cli.record_motion = true,
             "--camera-path" => cli.camera_path = true,
             "--shift-trace" => (cli.light_table, cli.shift_trace) = (true, true),

@@ -41,6 +41,13 @@ single clip.
 never a hold). Its drawings are ordinary entries of `drawings`. Loading keeps at most 256 items of 1024
 cells, cuts names to 80 characters, turns keys to missing drawings into blanks and drops empty items.
 
+`project.review` holds the shot's review: `comments` (`[{"id", "frame", "author", "at", "text",
+"resolved", "replies": [{"author", "at", "text"}]}]`, frames 0-based, `at` an RFC 3339 UTC time),
+drawn `notes` (`[{"frame", "colour", "width", "points": [[x, y], …]}]` in canvas pixels) and `next_id`.
+Review notes are never rendered or exported. On load, comments and notes past the shot's end are
+dropped, texts and counts are capped (4096 comments, 256 replies each, 4000 characters, 8192 notes,
+one million note points in all) and duplicate ids are renumbered.
+
 ## Drawing files
 
 A `.toondrawings` file is one drawing-library item to use in other shots: a ZIP whose first entry is

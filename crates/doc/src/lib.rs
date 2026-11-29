@@ -23,6 +23,7 @@ pub mod palette;
 pub mod peg;
 pub mod pose;
 pub mod render;
+pub mod review;
 pub mod rulers;
 pub mod sound;
 pub mod symmetry;
@@ -511,6 +512,8 @@ pub struct Project {
     pub comp: comp::CompGraph,
     /// Named poses of pegs, to put back on any frame.
     pub poses: Vec<pose::Pose>,
+    /// Comments on frames and notes drawn over them; never rendered (see [`review`]).
+    pub review: review::Review,
     next_drawing: u64,
     next_layer: u64,
 }
@@ -542,6 +545,7 @@ impl PartialEq for Project {
             && self.rulers == o.rulers
             && self.comp == o.comp
             && self.poses == o.poses
+            && self.review == o.review
     }
 }
 
@@ -585,6 +589,7 @@ impl Project {
             rulers: rulers::Rulers::default(),
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
+            review: review::Review::default(),
             light_table: LightTable::default(),
             sounds: Vec::new(),
             audio_tracks: Vec::new(),
@@ -623,6 +628,7 @@ impl Project {
             rulers: rulers::Rulers::default(),
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
+            review: review::Review::default(),
             light_table: LightTable::default(),
             sounds: Vec::new(),
             audio_tracks: Vec::new(),

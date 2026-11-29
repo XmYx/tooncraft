@@ -185,6 +185,8 @@ struct ProjectJson {
     poses: Vec<tooncraft_doc::pose::Pose>,
     #[serde(default, skip_serializing_if = "tooncraft_doc::comp::CompGraph::is_empty")]
     comp: tooncraft_doc::comp::CompGraph,
+    #[serde(default, skip_serializing_if = "tooncraft_doc::review::Review::is_empty")]
+    review: tooncraft_doc::review::Review,
 }
 
 fn no_rulers(r: &tooncraft_doc::rulers::Rulers) -> bool {
@@ -258,6 +260,7 @@ pub fn to_bytes(p: &Project) -> Result<Vec<u8>> {
             rulers: p.rulers.clone(),
             poses: p.poses.clone(),
             comp: p.comp.clone(),
+            review: p.review.clone(),
             camera: p.camera.clone(),
             cameras: p.cameras.clone(),
             camera_cuts: p.camera_cuts.clone(),
@@ -409,6 +412,7 @@ fn decode(bytes: &[u8], paging: Option<(&std::sync::Arc<tooncraft_doc::paging::P
     p.palettes = tooncraft_doc::palette::sanitize_all(pj.palettes);
     p.rulers = pj.rulers.sanitized();
     p.comp = pj.comp.sanitized();
+    p.review = pj.review.sanitized(p.length());
     p.poses = pj.poses.into_iter().take(tooncraft_doc::pose::MAX_POSES).map(tooncraft_doc::pose::Pose::sanitized).collect();
     let none = std::collections::BTreeSet::new();
     for d in &m.drawings {

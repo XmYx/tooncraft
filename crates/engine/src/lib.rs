@@ -43,6 +43,7 @@ pub mod paging;
 pub mod playback;
 pub mod preset;
 pub mod preview;
+pub mod review;
 pub mod select;
 pub mod shapes;
 pub mod text;
@@ -116,6 +117,10 @@ pub enum EngineError {
     NoLineArt(u32),
     #[error("there is no library item {0}")]
     NoLibraryItem(usize),
+    #[error("there is no comment {0}")]
+    NoComment(u64),
+    #[error("a comment needs some text")]
+    EmptyComment,
     #[error("text: {0}")]
     Text(String),
     #[error("there is no grain image {0} in this shot")]
@@ -706,6 +711,8 @@ mod layerops_tests;
 mod library_tests;
 #[cfg(test)]
 mod menu_tests;
+#[cfg(test)]
+mod review_tests;
 #[cfg(test)]
 mod swatch_tests;
 #[cfg(test)]
