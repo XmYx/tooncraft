@@ -984,6 +984,15 @@ pub enum Command {
         #[serde(default = "yes")]
         guides: bool,
     },
+    /// Fill `count` new inbetweens between the vector drawing at `frame` and the next key with
+    /// lines morphed from the two keys, placed and posed along the spacing chart for `ease`.
+    GenerateInbetweens {
+        layer: usize,
+        frame: u32,
+        count: u32,
+        #[serde(default)]
+        ease: Ease,
+    },
     /// Clip the layer to the layer below (it shows only where that layer has paint), or not.
     SetLayerClip {
         layer: usize,
@@ -2073,6 +2082,7 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             Ok(())
         }),
         Command::AddInbetweens { layer, frame, count, ease, guides } => crate::inbetween::add(e, layer, frame, count, ease, guides),
+        Command::GenerateInbetweens { layer, frame, count, ease } => crate::inbetween::generate(e, layer, frame, count, ease),
         Command::SetLayerClip { layer, clip } => edit_layers(e, "Clipping", |e| {
             e.project.layer_mut(layer)?.clip = clip;
             Ok(())

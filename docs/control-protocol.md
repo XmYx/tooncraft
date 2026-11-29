@@ -44,6 +44,7 @@ hand a script can do.
 | `apply_timing` | `layer`, `from`, `to`, `preset` (`{"kind":"even","frames":2}`, `slow_start`, `slow_end`, `slow_both`, `{"kind":"holds","holds":[…]}`) |
 | `retime_between_keys` | `layer`, `from`, `to`, `ease` (keys and breakdowns keep their frames) |
 | `add_inbetweens` | `layer`, `frame`, `count` (1–32), `ease`, `guides` (default true) |
+| `generate_inbetweens` | `layer`, `frame`, `count` (1–32), `ease`: new drawings between the vector drawing at `frame` and the next key, filled with lines morphed from the two keys and placed along the spacing chart; both keys must be vector drawings and the frames between must show only the first; one undo step |
 | `add_folder`, `rename_folder`, `set_folder_parent`, `set_folder_lock`, `set_folder_color` | `name` (+ `parent`, `layers`; `to`; `parent`; `locked`; `color`) |
 | `set_layer_clip` | `layer`, `clip` (show only where the layer below has paint) |
 | `add_peg`, `delete_peg`, `rename_peg`, `set_peg_parent`, `set_peg_pivot` | `name`, optional `parent`; `peg` (+ `name`, `parent`, `x`/`y`) |

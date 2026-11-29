@@ -573,5 +573,7 @@ impl VDrawing {
     }
 }
 
+pub mod morph;
+
 #[cfg(test)]
 mod tests;

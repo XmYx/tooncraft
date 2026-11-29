@@ -1,6 +1,7 @@
 //! The inbetween helper: new, empty drawings between two drawings, placed along a spacing chart,
 //! with optional guides (each a blend of the two drawings, weighted by where it falls) on a
-//! layer above to draw over.
+//! layer above to draw over; or generated inbetweens, the same frames filled with lines morphed
+//! from the two keys' vector lines ([`tooncraft_vector::morph`]).
 
 use tooncraft_doc::{Cell, DocError, DrawingId, Ease, timing::spacing};
 use tooncraft_raster::{RgbaImage, Surface};
@@ -99,6 +100,67 @@ pub(crate) fn add(e: &mut Engine, layer: usize, frame: u32, count: u32, ease: Ea
         }
     }
     e.push(Entry { label: "Add inbetweens".into(), parts });
+    Ok(())
+}
+
+/// Most vector points all the generated inbetweens of one command hold together.
+pub const MAX_GENERATED_POINTS: usize = 4_000_000;
+
+/// Fill `count` new drawings between the vector drawing at `frame` and the next key with lines
+/// morphed from the two, placed (and posed) along the spacing chart for `ease`. Both keys must be
+/// vector drawings; the frames between must show only the first key (no drawings of their own
+/// would be covered). One undo step.
+pub(crate) fn generate(e: &mut Engine, layer: usize, frame: u32, count: u32, ease: Ease) -> Result<()> {
+    e.check_unlocked(layer)?;
+    if count == 0 || count > MAX_INBETWEENS {
+        return Err(EngineError::Limit("inbetweens (1 to 32 at a time)"));
+    }
+    let l = e.project.layer(layer)?;
+    let a = l.exposure_start(frame).ok_or(EngineError::NoDrawing(frame))?;
+    let da = l.drawing_at(a).ok_or(EngineError::NoDrawing(frame))?;
+    let len = l.cells.len() as u32;
+    let b = (a + 1..len).find(|f| matches!(l.cells.get(*f as usize), Some(Cell::Key(_)))).ok_or(EngineError::NoDrawing(frame + 1))?;
+    let db = l.drawing_at(b).ok_or(EngineError::NoDrawing(b))?;
+    let at = frames(a, b, count, ease).ok_or(DocError::from(tooncraft_doc::ExposureError::BadRange(a, b)))?;
+    let (Some(va), Some(vb)) = (e.project.vectors.get(&da), e.project.vectors.get(&db)) else { return Err(EngineError::NotVector) };
+    // the work and memory cap, checked before anything is made
+    let points = va.point_count().max(vb.point_count()).max(va.strokes.len().max(vb.strokes.len()) * 2);
+    if points.saturating_mul(at.len()) > MAX_GENERATED_POINTS {
+        return Err(EngineError::Limit("vector points for inbetweens at once (fewer inbetweens or simpler keys)"));
+    }
+    if e.project.drawing_count().saturating_add(at.len()) > tooncraft_doc::MAX_DRAWINGS {
+        return Err(DocError::TooManyDrawings.into());
+    }
+    let morph = tooncraft_vector::morph::Morph::new(va, vb);
+    let (w, h) = (e.project.width(), e.project.height());
+    let mut parts = vec![Part::Layers(e.project.layers.clone())];
+    let mut made: Vec<(u32, DrawingId)> = Vec::with_capacity(at.len());
+    let result = (|| -> Result<()> {
+        for (f, t) in at.iter().zip(spacing(count, ease)) {
+            let v = morph.at(t);
+            let surface = crate::vector::render(&v, w, h)?;
+            let id = e.project.add_drawing(Some(surface))?;
+            parts.insert(0, Part::Drawing { id, surface: None });
+            parts.insert(0, Part::Vector { id, strokes: e.project.vectors.insert(id, v) });
+            made.push((*f, id));
+        }
+        Ok(())
+    })();
+    if let Err(x) = result {
+        // put back what was made: no change without an undo step
+        let _ = Entry { label: String::new(), parts }.swap(&mut e.project);
+        return Err(x);
+    }
+    let l = e.project.layer_mut(layer)?;
+    for f in a + 1..b {
+        if let Some(c) = l.cells.get_mut(f as usize) {
+            *c = Cell::Hold;
+        }
+    }
+    for (f, id) in made {
+        l.set_key(f, id);
+    }
+    e.push(Entry { label: "Generate inbetweens".into(), parts });
     Ok(())
 }
 

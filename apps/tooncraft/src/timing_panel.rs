@@ -107,6 +107,17 @@ fn panel_body(app: &mut ToonApp, ui: &mut egui::Ui) {
             let (count, ease, guides) = (app.timing_ui.count, app.timing_ui.ease, app.timing_ui.guides);
             app.run(Command::AddInbetweens { layer: li, frame, count, ease, guides });
         }
+        // morphing needs vector lines on both keys; the engine says which is missing
+        let vector = current.is_some_and(|d| app.engine.project.vectors.contains_key(&d));
+        if ui
+            .add_enabled(vector, egui::Button::new(tl!("Generate Inbetweens")))
+            .on_hover_text(tl!("New drawings between this drawing and the next, their lines morphed from the two and placed along the spacing"))
+            .on_disabled_hover_text(tl!("Generated inbetweens morph vector lines: draw both keys on a vector layer"))
+            .clicked()
+            && app.run(Command::GenerateInbetweens { layer: li, frame, count: app.timing_ui.count, ease: app.timing_ui.ease })
+        {
+            app.set_status(tlf!("Generated {n} inbetweens", n = app.timing_ui.count));
+        }
         let (from, to) = range(app);
         if ui.button(tl!("Re-time Between Keys")).on_hover_text(tl!("Keys and breakdowns stay put; the drawings between them follow the spacing")).clicked() {
             let ease = app.timing_ui.ease;

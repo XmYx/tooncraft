@@ -43,6 +43,7 @@ are due in the pull request that proposes ToonCraft. Until then every label is p
 | BoardCraft Board or Animatic | Suite app name (rule 3) | Use |
 | Field Guide, Safe Areas, Canvas Size, Crop to Camera, Workspaces, Save Workspace, Outlines only, Hide the previous step | Generic words; "field guide" and "safe area" are traditional film and animation terms | Use (common) |
 | Key, Breakdown, Inbetween, Spacing chart, Add Inbetweens, Re-time Between Keys, Timing preset, On ones / twos, Slow start / end | Traditional animation terms and our wording | Use (common) |
+| Generate Inbetweens | Plain words for drawings made between two keys (instead of the reference apps' morphing names) | Use |
 | Clip to the layer below, Fold, Lock, Show layers labelled | Descriptive | Use |
 | Peg, Hangs from, Pivot, Motion path | Traditional animation terms (the peg bar) and generic motion words | Use (common) |
 | Ease in, Ease out, Ease in and out, Hold, Custom curve | Generic animation timing words | Use (common) |
