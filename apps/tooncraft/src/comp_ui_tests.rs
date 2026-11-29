@@ -140,3 +140,61 @@ fn the_composite_workspace_puts_the_panel_in_front() {
     h.get_by_label("Use the Compositing Graph");
     h.get_by_label("Add node");
 }
+
+#[test]
+fn a_node_s_right_click_menu_views_disconnects_and_deletes_it() {
+    let mut h = harness();
+    assert!(crate::commands::run(h.state_mut(), &egui::Context::default(), "comp.from_layers"));
+    h.run();
+    let out = output(h.state());
+    let src = h.state().engine.project.comp.source(out, 0).unwrap();
+    let name = crate::comp_view::node_title(&h.state().engine.project.comp.node(src).unwrap().kind, &h.state().engine.project);
+    let head = format!("{src} {name}");
+    // without a target the node commands say why
+    assert!(crate::commands::get("comp.delete_node").is_some_and(|c| (c.enabled)(h.state()).is_err()));
+    h.get(By::new().role(Role::Label).label(&head)).scroll_to_me();
+    h.run();
+    h.get(By::new().role(Role::Label).label(&head)).click_secondary();
+    h.run();
+    click(&mut h, "View Node");
+    assert_eq!(h.state().comp_ui.view, Some(src));
+    h.get(By::new().role(Role::Label).label(&head)).click_secondary();
+    h.run();
+    click(&mut h, "Disconnect Node");
+    assert_eq!(h.state().engine.project.comp.source(out, 0), None);
+    assert!(h.state().engine.project.comp.links.iter().all(|l| l.from != src && l.to != src), "every link of it");
+    assert_eq!(h.state().engine.undo_label(), Some("Disconnect node"));
+    h.state_mut().engine.undo().unwrap();
+    h.run();
+    assert_eq!(h.state().engine.project.comp.source(out, 0), Some(src), "one undo step brings them all back");
+    h.get(By::new().role(Role::Label).label(&head)).click_secondary();
+    h.run();
+    click(&mut h, "Delete Node");
+    assert!(h.state().engine.project.comp.node(src).is_none());
+}
+
+#[test]
+fn the_graph_commands_run_from_the_registry_and_a_setting_edit_undoes() {
+    let mut h = harness();
+    let ctx = egui::Context::default();
+    assert!(!crate::commands::run(h.state_mut(), &ctx, "comp.enabled"), "no graph yet: says why");
+    assert!(crate::commands::run(h.state_mut(), &ctx, "comp.from_layers"));
+    let on = crate::commands::get("comp.enabled").and_then(|c| c.checked).unwrap();
+    assert!(on(h.state()));
+    assert!(crate::commands::run(h.state_mut(), &ctx, "comp.enabled"));
+    assert!(!on(h.state()));
+    assert!(crate::commands::run(h.state_mut(), &ctx, "comp.add_node"));
+    h.run();
+    h.run();
+    assert!(h.get(By::new().role(Role::ComboBox).label("Add node")).accesskit_node().is_focused(), "the catalogue has the focus");
+    // a setting edited in the panel is one undo step
+    choose(&mut h, "Add node", "Mask by brightness");
+    let m = h.state().engine.project.comp.nodes.iter().map(|n| n.id).max().unwrap();
+    let before = h.state().engine.project.comp.clone();
+    h.get(By::new().role(Role::CheckBox).label("Keep the outside")).click();
+    h.run();
+    assert_eq!(h.state().engine.project.comp.node(m).map(|n| n.kind.clone()), Some(NodeKind::Mask { invert: true, luma: true }));
+    assert_eq!(h.state().engine.undo_label(), Some("Node settings"));
+    h.state_mut().engine.undo().unwrap();
+    assert_eq!(h.state().engine.project.comp, before);
+}

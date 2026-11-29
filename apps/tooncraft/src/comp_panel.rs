@@ -14,12 +14,77 @@ use crate::comp_view::{GraphModel, ViewEdit, ViewLink};
 /// Largest side of the node viewer's picture (pixels).
 const VIEW_SIDE: u32 = 320;
 
-/// The panel's own state: the node in the viewer and its picture, kept until the shot, the frame
-/// or the node changes.
+/// The panel's own state: the node in the viewer and its picture (kept until the shot, the frame
+/// or the node changes; not rebuilt during playback or while a value is being dragged), and the
+/// node the node commands act on (the one last clicked or right-clicked).
 #[derive(Default)]
 pub struct CompUi {
     pub view: Option<u64>,
     shown: Option<((u64, u32, u64), Option<egui::TextureHandle>)>,
+    pub target: Option<u64>,
+    /// Focus the Add node list on the next frame (the Add Compositing Node command).
+    focus_add: bool,
+}
+
+/// The node commands' target, if it is still in the graph.
+fn target(a: &ToonApp) -> Option<u64> {
+    a.comp_ui.target.filter(|t| a.engine.project.comp.node(*t).is_some())
+}
+
+pub fn has_nodes(a: &ToonApp) -> Result<(), String> {
+    if a.engine.project.comp.nodes.is_empty() { Err(tl!("Build the graph from the layers or add nodes first").to_string()) } else { Ok(()) }
+}
+
+pub fn is_enabled(a: &ToonApp) -> bool {
+    a.engine.project.comp.enabled
+}
+
+pub fn has_target(a: &ToonApp) -> Result<(), String> {
+    target(a).map(|_| ()).ok_or_else(|| tl!("Click a node in the Compositing panel first").to_string())
+}
+
+pub fn target_linked(a: &ToonApp) -> Result<(), String> {
+    let t = target(a).ok_or_else(|| tl!("Click a node in the Compositing panel first").to_string())?;
+    if a.engine.project.comp.links.iter().any(|l| l.from == t || l.to == t) { Ok(()) } else { Err(tl!("The node has no links").to_string()) }
+}
+
+/// The `comp.*` commands.
+pub fn run(app: &mut ToonApp, _: &egui::Context, id: &'static str) {
+    match id {
+        "comp.add_node" => {
+            app.workspace.raise(crate::dock::Pane::Compositing);
+            app.comp_ui.focus_add = true;
+        }
+        "comp.from_layers" => edit(app, CompEdit::FromLayers),
+        "comp.enabled" => {
+            let on = !app.engine.project.comp.enabled;
+            edit(app, CompEdit::SetEnabled { enabled: on });
+        }
+        "comp.view_node" => {
+            app.comp_ui.view = target(app);
+            app.workspace.raise(crate::dock::Pane::Compositing);
+        }
+        "comp.disconnect_node" => {
+            let Some(t) = target(app) else { return };
+            // every link into and out of the node, as one undo step
+            let commands = app
+                .engine
+                .project
+                .comp
+                .links
+                .iter()
+                .filter(|l| l.from == t || l.to == t)
+                .map(|l| Command::EditComp { edit: CompEdit::Unlink { to: l.to, input: l.input } })
+                .collect();
+            app.run(Command::Batch { label: tl!("Disconnect node").to_string(), commands });
+        }
+        "comp.delete_node" => {
+            if let Some(t) = target(app) {
+                edit(app, CompEdit::RemoveNode { node: t });
+            }
+        }
+        _ => {}
+    }
 }
 
 fn edit(app: &mut ToonApp, e: CompEdit) {
@@ -70,7 +135,7 @@ pub fn show(app: &mut ToonApp, ui: &mut egui::Ui) {
             edit(app, CompEdit::SetEnabled { enabled: on });
         }
         if ui.button(tl!("Build From Layers")).on_hover_text(tl!("Replace the graph with one that stacks the layers as they are")).clicked() {
-            edit(app, CompEdit::FromLayers);
+            crate::commands::run(app, ui.ctx(), "comp.from_layers");
         }
     });
     let size = (app.engine.project.width(), app.engine.project.height());
@@ -105,7 +170,7 @@ fn add_menu(app: &mut ToonApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         let l = ui.label(tl!("Add node"));
         ui.add_enabled_ui(!full, |ui| {
-            egui::ComboBox::from_id_salt("comp-add")
+            let combo = egui::ComboBox::from_id_salt("comp-add")
                 .selected_text(tl!("Choose…"))
                 .height(420.0)
                 .show_ui(ui, |ui| {
@@ -122,6 +187,9 @@ fn add_menu(app: &mut ToonApp, ui: &mut egui::Ui) {
                 })
                 .response
                 .labelled_by(l.id);
+            if std::mem::take(&mut app.comp_ui.focus_add) {
+                combo.request_focus();
+            }
         });
     });
     if let Some(kind) = pick {
@@ -162,7 +230,13 @@ fn viewer(app: &mut ToonApp, ui: &mut egui::Ui, g: &comp::CompGraph) {
         return;
     };
     let key = (app.engine.changes(), app.frame, id);
-    if app.comp_ui.shown.as_ref().is_none_or(|(k, _)| *k != key) {
+    // the picture is built on this thread: not every frame of playback, nor every tick of a drag
+    // (the last picture stays until the value is let go or playback stops)
+    let busy = app.playback.playing || ui.ctx().input(|i| i.pointer.any_down());
+    let have = app.comp_ui.shown.as_ref().is_some_and(|(k, _)| k.2 == id);
+    if busy && have {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+    } else if app.comp_ui.shown.as_ref().is_none_or(|(k, _)| *k != key) {
         let tex = tooncraft_doc::render_comp_node(&app.engine.project, id, app.frame).map(|img| {
             let small = img.downscaled(VIEW_SIDE);
             ui.ctx().load_texture(
@@ -195,7 +269,18 @@ fn node(app: &mut ToonApp, ui: &mut egui::Ui, g: &comp::CompGraph, n: &CompNode)
     let title = crate::comp_view::node_title(&n.kind, &app.engine.project);
     let kind = crate::comp_view::kind_name(&n.kind);
     ui.horizontal_wrapped(|ui| {
-        ui.strong(named(n.id, &title));
+        // the node's name: click to make it the node commands' target, right-click (or the Menu
+        // key) for View, Disconnect and Delete
+        let selected = app.comp_ui.target == Some(n.id);
+        let text = egui::RichText::new(named(n.id, &title)).strong();
+        let head = ui.add(egui::Label::new(if selected { text.underline() } else { text }).sense(egui::Sense::click()));
+        if head.clicked() || head.secondary_clicked() {
+            app.comp_ui.target = Some(n.id);
+        }
+        crate::context_menus::attach(ui, &head, "", |ui| {
+            app.comp_ui.target = Some(n.id);
+            crate::menus::context(ui, app, &["comp.view_node", "comp.disconnect_node", crate::menus::SEP, "comp.delete_node"]);
+        });
         if title != kind {
             ui.weak(&kind);
         }

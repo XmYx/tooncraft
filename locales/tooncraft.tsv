@@ -47,6 +47,7 @@ tooncraft	Add All to Palette
 tooncraft	Add Area	
 tooncraft	Add Camera	
 tooncraft	Add Colour Layer	
+tooncraft	Add Compositing Node…	
 tooncraft	Add Concentric Ruler	
 tooncraft	Add Current Brush	
 tooncraft	Add Current Colour	
@@ -170,8 +171,10 @@ tooncraft	Brush saved
 tooncraft	Brush settings reverted	
 tooncraft	Brush {name} loaded	
 tooncraft	Brushes	
+tooncraft	Build Compositing Graph From Layers	
 tooncraft	Build From Layers	
 tooncraft	Build the frame from the graph instead of stacking the layers	
+tooncraft	Build the graph from the layers or add nodes first	
 tooncraft	Built-in brushes cannot be changed; duplicate one to make your own	
 tooncraft	Burn in the shot, frame and timecode	
 tooncraft	By	
@@ -229,6 +232,7 @@ tooncraft	Clear Recent Shots
 tooncraft	Clear frame	
 tooncraft	Clear frame / erase selection	
 tooncraft	Clear {mouth}	
+tooncraft	Click a node in the Compositing panel first	
 tooncraft	Click an area to select the pixels like it	
 tooncraft	Click or drag to move the view there; the arrow keys move it too.	
 tooncraft	Click the canvas to pick a colour (Alt+click with any brush)	
@@ -326,6 +330,7 @@ tooncraft	Delete Frame in All Layers
 tooncraft	Delete Item	
 tooncraft	Delete Layer	
 tooncraft	Delete Line	
+tooncraft	Delete Node	
 tooncraft	Delete Palette	
 tooncraft	Delete Peg	
 tooncraft	Delete Pose	
@@ -340,6 +345,8 @@ tooncraft	Difference
 tooncraft	Digits in frame numbers	
 tooncraft	Direction	
 tooncraft	Discard	
+tooncraft	Disconnect Node	
+tooncraft	Disconnect node	
 tooncraft	Displace by layer	
 tooncraft	Display	
 tooncraft	Dissolve	
@@ -1604,6 +1611,7 @@ tooncraft	The layer has no other drawing
 tooncraft	The layer is locked	
 tooncraft	The layers from the side, at their depth; drag one to move it nearer or farther	
 tooncraft	The layers marked Reference layer, and this one	
+tooncraft	The node has no links	
 tooncraft	The other tools of this group	
 tooncraft	The painted area is too detailed to make a selection from	
 tooncraft	The picker in a window of its own	
@@ -1735,6 +1743,7 @@ tooncraft	Video (MP4, H.265)
 tooncraft	Video (QuickTime MOV, H.264)	
 tooncraft	Video in Other Codecs	
 tooncraft	View	
+tooncraft	View Node	
 tooncraft	View node	
 tooncraft	View rotation; click to set it back to 0°	
 tooncraft	View {name}	
