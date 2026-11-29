@@ -136,6 +136,8 @@ fn with_windows_ink_the_pen_touch_draws_and_the_palm_beside_it_does_not() {
     for i in 1..=10 {
         pen_touch(&h, 2, TouchPhase::Move, c + egui::vec2(i as f32 * 8.0, 0.0), 0.6);
         touch(&h, 1, TouchPhase::Move, palm + egui::vec2(0.0, i as f32));
+        // the pointer events the window system makes from the palm (the first touch down)
+        h.event(Event::PointerMoved(palm + egui::vec2(0.0, i as f32)));
         h.run();
     }
     let last = h.state().engine.live_last_sample().map(|s| (s.x, s.y)).unwrap_or_default();
@@ -154,6 +156,37 @@ fn with_windows_ink_the_pen_touch_draws_and_the_palm_beside_it_does_not() {
     h.state_mut().touch = Default::default();
     h.run();
     touch(&h, 3, TouchPhase::Start, c);
+    h.run();
+    assert!(h.state().engine.is_stroking());
+}
+
+#[test]
+fn a_pen_touch_stroke_ends_when_the_pointer_is_gone_and_a_cancelled_one_lets_go() {
+    let mut h = harness();
+    let c = canvas_centre(&h);
+    h.state().tablet.simulate_windows(true, false, false);
+    h.run();
+    pen_touch(&h, 5, TouchPhase::Start, c, 0.7);
+    pen_touch(&h, 5, TouchPhase::Move, c + egui::vec2(20.0, 0.0), 0.7);
+    h.run();
+    assert!(h.state().engine.is_stroking() && h.state().ink_touch == Some(5));
+    // the window loses the pointer (the pen left without a lift): the stroke ends
+    h.event(Event::PointerGone);
+    h.run();
+    assert!(!h.state().engine.is_stroking());
+    assert_eq!(h.state().ink_touch, None);
+    assert_eq!(h.state().engine.undo_len(), 1);
+    // a stroke cancelled from outside the canvas (Escape) also lets go of its touch
+    pen_touch(&h, 6, TouchPhase::Start, c, 0.7);
+    h.run();
+    assert_eq!(h.state().ink_touch, Some(6));
+    h.state_mut().engine.cancel_stroke();
+    h.run();
+    assert_eq!(h.state().ink_touch, None, "no stroke, no pen touch");
+    // so the mouse draws again
+    h.state().tablet.simulate_windows(false, false, false);
+    h.state_mut().touch = Default::default();
+    h.event(Event::PointerButton { pos: c, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() });
     h.run();
     assert!(h.state().engine.is_stroking());
 }

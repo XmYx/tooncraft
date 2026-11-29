@@ -21,6 +21,10 @@ use std::time::Instant;
 /// Most measurements kept (a few seconds of drawing at 240 Hz).
 pub const KEEP: usize = 2048;
 
+/// An input older than this when its frame is handed to the GPU is dropped, not measured: the
+/// app was idle in between (a pen held still stops the redraws), so the gap is not latency.
+pub const STALE_MS: f64 = 250.0;
+
 /// A callback for when the work submitted so far is done on the GPU.
 pub type Done = Box<dyn FnOnce() + Send>;
 
@@ -54,6 +58,9 @@ impl Latency {
     pub fn frame(&mut self, on_submitted: Option<&dyn Fn(Done)>) -> bool {
         let Some(at) = self.pending.take() else { return false };
         let Some(register) = on_submitted else { return false };
+        if at.elapsed().as_secs_f64() * 1000.0 > STALE_MS {
+            return false;
+        }
         let done = self.done.clone();
         register(Box::new(move || record(&done, at.elapsed().as_secs_f64() * 1000.0)));
         true
@@ -89,20 +96,19 @@ impl Latency {
 /// A thread that runs `wait` (a blocking wait on the GPU device) each time it is woken, so the
 /// device's callbacks run as soon as its work is done. It ends when the poller is dropped.
 pub struct Poller {
-    wake: std::sync::mpsc::Sender<()>,
+    /// Holds one wake at most: a wake sent while one is waiting is covered by the same wait.
+    wake: std::sync::mpsc::SyncSender<()>,
 }
 
 impl Poller {
     /// `None` when the system cannot start a thread (then nothing is waited for: the callbacks
     /// run at the device's next poll, a little later).
     pub fn start(wait: impl Fn() + Send + 'static) -> Option<Poller> {
-        let (wake, rx) = std::sync::mpsc::channel::<()>();
+        let (wake, rx) = std::sync::mpsc::sync_channel::<()>(1);
         std::thread::Builder::new()
             .name("tooncraft-latency".into())
             .spawn(move || {
                 while rx.recv().is_ok() {
-                    // wakes that piled up while waiting are covered by this one wait
-                    while rx.try_recv().is_ok() {}
                     wait();
                 }
             })
@@ -110,8 +116,10 @@ impl Poller {
         Some(Poller { wake })
     }
 
+    /// Never blocks: when a wake is already queued, this one is dropped (the queued one waits
+    /// for every submission so far).
     pub fn wake(&self) {
-        let _ = self.wake.send(());
+        let _ = self.wake.try_send(());
     }
 }
 
@@ -187,6 +195,51 @@ mod tests {
         drop(p);
         // the thread ends with the poller: its sender goes, so the channel disconnects
         assert!(matches!(rx.recv_timeout(std::time::Duration::from_secs(5)), Err(std::sync::mpsc::RecvTimeoutError::Disconnected)));
+    }
+
+    #[test]
+    fn an_input_left_waiting_while_the_app_was_idle_is_not_measured() {
+        let mut l = Latency::default();
+        let queued: std::cell::RefCell<Vec<Done>> = Default::default();
+        let register = |f: Done| queued.borrow_mut().push(f);
+        // the pen was held still: no redraw for longer than the stale limit
+        let at = Instant::now().checked_sub(std::time::Duration::from_millis(STALE_MS as u64 + 50)).unwrap_or_else(Instant::now);
+        l.input(at);
+        assert!(!l.frame(Some(&register)), "nothing is registered for it");
+        for f in queued.borrow_mut().drain(..) {
+            f();
+        }
+        assert_eq!(l.summary(), None, "seconds of idle are not latency");
+        assert_eq!(l.last(), None);
+    }
+
+    #[test]
+    fn many_wakes_do_not_pile_up() {
+        // each wait says it started, then holds at the gate until the test lets it go
+        let (started, waits) = std::sync::mpsc::channel::<()>();
+        let started = std::sync::Mutex::new(started);
+        let gate = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let g = gate.clone();
+        let Some(p) = Poller::start(move || {
+            if let Ok(t) = started.lock() {
+                let _ = t.send(());
+            }
+            g.wait();
+        }) else {
+            return; // no threads on this system: nothing to test
+        };
+        let secs = |n| std::time::Duration::from_secs(n);
+        p.wake();
+        assert!(waits.recv_timeout(secs(5)).is_ok(), "the first wait started");
+        // while it waits, a thousand wakes: one is queued, the rest are dropped without blocking
+        for _ in 0..1000 {
+            p.wake();
+        }
+        gate.wait();
+        assert!(waits.recv_timeout(secs(5)).is_ok(), "the queued wake gives one more wait");
+        gate.wait();
+        assert!(waits.recv_timeout(std::time::Duration::from_millis(300)).is_err(), "and no more");
+        drop(p);
     }
 
     #[test]

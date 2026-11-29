@@ -380,6 +380,10 @@ fn handle_input(app: &mut ToonApp, ui: &egui::Ui, rect: Rect, resp: &egui::Respo
             }
             let t0 = Instant::now();
             let mut fed = false;
+            // a pen-touch stroke that ended some other way (cancelled, a gesture) lets go
+            if !app.engine.is_stroking() {
+                app.ink_touch = None;
+            }
             let mut force: Option<f32> = None;
             // a press that lands on a menu, a popup or a floating window above the canvas is
             // that widget's click, not a stroke
@@ -422,7 +426,7 @@ fn handle_input(app: &mut ToonApp, ui: &egui::Ui, rect: Rect, resp: &egui::Respo
                     }
                     // a stroke drawn by a pen touch ignores the pointer, which follows the first
                     // touch down (often the palm) and would repeat the pen's own samples
-                    Event::PointerButton { .. } | Event::PointerMoved(_) | Event::PointerGone if app.ink_touch.is_some() => {}
+                    Event::PointerButton { .. } | Event::PointerMoved(_) if app.ink_touch.is_some() => {}
                     Event::PointerButton { pos, button: PointerButton::Primary, pressed: true, modifiers, .. }
                         if !app.engine.is_stroking() && rect.contains(pos) && modifiers.shift && app.last_stroke_end.is_some() =>
                     {
@@ -465,6 +469,9 @@ fn handle_input(app: &mut ToonApp, ui: &egui::Ui, rect: Rect, resp: &egui::Respo
                 // otherwise the moment this frame began handling its input
                 let arrived = app.tablet.pen().and(app.tablet.arrived()).filter(|a| *a <= t0 && t0.duration_since(*a).as_secs_f64() < 0.5);
                 app.latency.input(arrived.unwrap_or(t0));
+                // one more frame right away, so the frame that shows these samples is measured
+                // even if no further input comes (a pen held still stops the redraws)
+                ui.ctx().request_repaint();
             }
         }
     }

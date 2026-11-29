@@ -66,8 +66,10 @@ frame in a real window, and prints the same measure.
 |---|---|---|---|
 | `--bench-latency 6`, 356 samples | 16.96 ms | 16.75 ms | 26.60 ms |
 
-About one refresh: with vsync the frame's GPU work waits for a free swapchain image, so the input of
-a frame shows when the next refresh is ready. After that come the display's scan-out (up to one
+This is an upper bound, and most of it is frame cadence rather than work: with vsync the frame's
+GPU work waits for a free swapchain image, so a sample waits for the next refresh whenever it
+arrives (the drawing itself takes well under a millisecond, see the engine figures above). An input
+left waiting longer than 250 ms (the app idle in between) is not counted. After that come the display's scan-out (up to one
 more refresh) and the compositor; the light leaving the screen can only be timed with a camera,
 which this measure does not replace.
 
