@@ -113,6 +113,7 @@ impl State {
     }
 
     /// The bytes the log holds.
+    #[cfg(test)]
     pub fn log_bytes(&self) -> usize {
         self.log_bytes
     }
