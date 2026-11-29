@@ -248,8 +248,11 @@ pub(crate) fn merge(e: &mut Engine, kind: Merge) -> Result<()> {
         merged.name = "Merged".into();
     }
     let guides: Vec<bool> = e.project.layers.iter().map(|l| l.guide).collect();
-    let hidden: Vec<usize> =
-        if kind == Merge::Flatten { (0..e.project.layers.len()).filter(|i| !set.contains(i) && !guides.get(*i).copied().unwrap_or(false)).collect() } else { Vec::new() };
+    let hidden: Vec<usize> = if kind == Merge::Flatten {
+        (0..e.project.layers.len()).filter(|i| !set.contains(i) && !guides.get(*i).copied().unwrap_or(false)).collect()
+    } else {
+        Vec::new()
+    };
     let layers = &mut e.project.layers;
     if let Some(slot) = layers.get_mut(target) {
         *slot = merged;

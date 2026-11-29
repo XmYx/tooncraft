@@ -1374,6 +1374,6 @@ fn guide_layers_are_not_in_layered_exports() {
     // exposure sheets and per-layer files
     assert!(!tooncraft_interop::xdts::export(&p).contains("Footage"));
     assert!(!tooncraft_interop::otio::to_json(&p).contains("Footage"));
-    let files = tooncraft_interop::layer_sequences::export(&p, &dir, 0, 0, |_| {}).unwrap();
+    let files = tooncraft_interop::layer_sequences::export(&p, &dir, 0, 1, |_| {}).unwrap();
     assert!(files.iter().all(|f| !f.to_string_lossy().contains("Footage")) && !files.is_empty(), "{files:?}");
 }
