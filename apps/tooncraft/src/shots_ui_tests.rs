@@ -80,3 +80,27 @@ fn the_edited_shot_is_renamed_moved_copied_and_removed() {
     assert_eq!(names(&h)[0], ("Chase copy".to_owned(), true), "the next shot is edited");
     assert_eq!(h.state().engine.undo_len(), depth + 2, "a switch and a removal, each undoable");
 }
+
+#[test]
+fn a_shot_is_nested_here_and_its_start_and_loop_are_set() {
+    let mut h = harness();
+    let first = h.state().engine.project.name.clone();
+    click(&mut h, "New Shot");
+    // back to the first shot, then nest shot 2 in it at frame 3
+    h.get(By::new().label_contains(&format!("1. {first}"))).click();
+    h.run();
+    h.run();
+    h.state_mut().frame = 2;
+    h.run();
+    click(&mut h, "Nest Shot 2 Here");
+    let p = &h.state().engine.project;
+    let top = p.layers.last().unwrap();
+    assert_eq!(top.name, "Shot 2");
+    assert_eq!(top.sequence.map(|s| (s.start, s.looped)), Some((2, false)));
+    assert_eq!(h.state().layer, p.layers.len() - 1, "the new layer is the current one");
+    h.get_by_label("Shots nested in this shot");
+    h.get(By::new().role(egui::Role::CheckBox).label("Loop Shot 2")).click();
+    h.run();
+    h.run();
+    assert_eq!(h.state().engine.project.layers.last().and_then(|l| l.sequence).map(|s| s.looped), Some(true));
+}

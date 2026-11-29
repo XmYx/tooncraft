@@ -33,19 +33,37 @@ pub fn panel(app: &mut ToonApp, ui: &mut Ui) {
     let at = list.iter().position(|s| s.current).unwrap_or(0);
     ui.label(tlf!("{n} shots in this project", n = list.len()));
     let mut go = None;
+    let mut nest = None;
     egui::ScrollArea::vertical().id_salt("shots-list").max_height(ui.available_height() * 0.6).show(ui, |ui| {
         for (i, s) in list.iter().enumerate() {
-            let text = tlf!("{n}. {name} ({frames} frames)", n = i + 1, name = s.name.clone(), frames = s.length);
-            let r = ui.selectable_label(s.current, text).on_hover_text(tl!("Edit this shot"));
-            if r.clicked() && !s.current {
-                go = Some(s.id);
-            }
+            ui.horizontal(|ui| {
+                let text = tlf!("{n}. {name} ({frames} frames)", n = i + 1, name = s.name.clone(), frames = s.length);
+                let r = ui.selectable_label(s.current, text).on_hover_text(tl!("Edit this shot"));
+                if r.clicked() && !s.current {
+                    go = Some(s.id);
+                }
+                if !s.current
+                    && ui
+                        .small_button(tlf!("Nest {name} Here", name = s.name.clone()))
+                        .on_hover_text(tl!("Show this shot as a layer of the edited shot, from the current frame"))
+                        .clicked()
+                {
+                    nest = Some(s.id);
+                }
+            });
         }
     });
     if let Some(id) = go {
         switch(app, id);
         return;
     }
+    if let Some(shot) = nest {
+        let start = app.frame;
+        if app.run(Command::NestShot { shot, start, looped: false }) {
+            app.layer = app.engine.project.layers.len().saturating_sub(1);
+        }
+    }
+    nested_layers(app, ui);
     ui.separator();
     // the edited shot's name, applied when the field is left or Enter is pressed
     let typed = ui.data_mut(|d| d.get_temp::<(ShotId, String)>(name_id()));
@@ -96,4 +114,30 @@ pub fn panel(app: &mut ToonApp, ui: &mut Ui) {
             app.run(Command::RemoveShot { shot: current });
         }
     });
+}
+
+/// The edited shot's nested-sequence layers: where each starts and whether it loops.
+fn nested_layers(app: &mut ToonApp, ui: &mut Ui) {
+    let nested: Vec<(usize, String, tooncraft_doc::shots::Sequence)> =
+        app.engine.project.layers.iter().enumerate().filter_map(|(i, l)| l.sequence.map(|s| (i, l.name.clone(), s))).collect();
+    if nested.is_empty() {
+        return;
+    }
+    ui.separator();
+    ui.label(tl!("Shots nested in this shot"));
+    let last = app.engine.project.length().max(1);
+    for (layer, name, s) in nested {
+        ui.horizontal(|ui| {
+            ui.label(name.clone());
+            let mut start = s.start + 1;
+            let l = ui.label(tl!("Starts at frame"));
+            let r = ui.add(egui::DragValue::new(&mut start).range(1..=last)).labelled_by(l.id);
+            let mut looped = s.looped;
+            let c = ui.checkbox(&mut looped, tlf!("Loop {name}", name = name.clone()));
+            let changed = (r.changed() && !r.dragged()) || r.drag_stopped() || c.changed();
+            if changed && (start - 1 != s.start || looped != s.looped) {
+                app.run(Command::SetLayerSequence { layer, sequence: Some(tooncraft_doc::shots::Sequence { start: start - 1, looped, ..s }) });
+            }
+        });
+    }
 }

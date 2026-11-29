@@ -246,7 +246,13 @@ fn draw_layer(
     map: &impl Fn(usize, u32) -> Option<Option<Affine>>,
 ) {
     let Some(layer) = p.layers.get(li) else { return };
-    let drawing = layer.drawing_at(frame).and_then(|d| p.drawing(d));
+    // a nested sequence shows another shot's frame instead of a drawing
+    let nested = layer.sequence.and_then(|s| crate::shots::nested_picture(p, &s, frame));
+    let drawing = match &nested {
+        Some(s) => Some(s),
+        None if layer.sequence.is_some() => None,
+        None => layer.drawing_at(frame).and_then(|d| p.drawing(d)),
+    };
     let Some(t) = map(li, frame) else { return };
     let fx = o.effects && tooncraft_fx::is_active(&layer.effects);
     let mask = layer.mask.filter(|m| m.enabled).and_then(|m| p.drawing(m.drawing).map(|s| (m, s)));
@@ -541,6 +547,7 @@ fn uses_effects(p: &Project, frame: u32, o: RenderOptions) -> bool {
         shown
             && tooncraft_fx::is_active(&l.effects)
             && (l.drawing_at(frame).is_some()
+                || l.sequence.is_some()
                 || l.adjustment
                 || tooncraft_fx::generates(&l.effects)
                 || !tooncraft_fx::time_effects(&l.effects, frame).is_empty())

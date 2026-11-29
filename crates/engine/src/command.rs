@@ -1170,6 +1170,22 @@ pub enum Command {
         shot: tooncraft_doc::shots::ShotId,
         to: usize,
     },
+    /// A new layer at the top showing another shot of the project (a nested sequence) from
+    /// frame `start`; refused when the shot would end up inside itself.
+    NestShot {
+        shot: tooncraft_doc::shots::ShotId,
+        #[serde(default)]
+        start: u32,
+        #[serde(default)]
+        looped: bool,
+    },
+    /// Change where a nested-sequence layer starts and whether it loops (`sequence: null`
+    /// makes it a normal layer again).
+    SetLayerSequence {
+        layer: usize,
+        #[serde(default)]
+        sequence: Option<tooncraft_doc::shots::Sequence>,
+    },
     /// Make the layer an adjustment layer (its effects act on everything below it) or a normal
     /// layer again.
     SetLayerAdjustment {
@@ -1445,6 +1461,9 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
         }
         Command::NewDrawing { layer, frame } => {
             e.check_unlocked(layer)?;
+            if let Some(l) = e.project.layers.get(layer).filter(|l| l.sequence.is_some()) {
+                return Err(EngineError::NestedLayer(l.name.clone()));
+            }
             frame_ok(e, frame)?;
             let before = Part::Layers(e.project.layers.clone());
             let id = e.project.add_drawing(None)?;
@@ -2307,6 +2326,30 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
         Command::RemoveShot { shot } => shots(e, "Remove shot", |p| p.remove_shot(shot).map(|_| ())),
         Command::RenameShot { shot, name } => shots(e, "Rename shot", |p| p.rename_shot(shot, &name)),
         Command::MoveShot { shot, to } => shots(e, "Move shot", |p| p.move_shot(shot, to)),
+        Command::NestShot { shot, start, looped } => {
+            let name = e.project.shot(shot).map(|s| s.name.clone()).ok_or(DocError::NoShot(shot.0))?;
+            if e.project.nesting_loops(shot) {
+                return Err(EngineError::NestLoop);
+            }
+            let start = start.min(e.project.length().saturating_sub(1));
+            edit_layers(e, "Nest shot", |e| {
+                let li = e.project.add_layer(&name, e.project.layers.len())?;
+                e.project.layer_mut(li)?.sequence = Some(tooncraft_doc::shots::Sequence { shot, start, looped });
+                Ok(())
+            })
+        }
+        Command::SetLayerSequence { layer, sequence } => {
+            if let Some(s) = sequence {
+                e.project.shot(s.shot).ok_or(DocError::NoShot(s.shot.0))?;
+                if e.project.nesting_loops(s.shot) {
+                    return Err(EngineError::NestLoop);
+                }
+            }
+            edit_layers(e, "Nested shot", |e| {
+                e.project.layer_mut(layer)?.sequence = sequence;
+                Ok(())
+            })
+        }
         Command::SetLayerReference { layer, reference } => edit_layers(e, "Reference layer", |e| {
             e.project.layer_mut(layer)?.reference = reference;
             Ok(())

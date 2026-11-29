@@ -215,6 +215,10 @@ pub struct Layer {
     /// look at reference layers (whatever layer they paint or select on).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reference: bool,
+    /// A nested sequence: the layer shows another shot of the project instead of drawings
+    /// (see [`shots::Sequence`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sequence: Option<shots::Sequence>,
     /// One cell per frame of the shot.
     pub cells: Vec<Cell>,
 }
@@ -855,6 +859,7 @@ impl Project {
                 mask: None,
                 adjustment: false,
                 reference: false,
+                sequence: None,
                 cells: vec![Cell::Blank; self.length as usize],
             },
         );

@@ -288,3 +288,207 @@ mod tests {
         assert!(p.shots.is_empty());
     }
 }
+
+// ----- nested sequences -----
+
+/// How deep shots may nest in one another (a shot in a shot in a shot …) before the deeper ones
+/// are left out; nesting a shot inside itself is refused when it is set up, and this cap stops
+/// any loop a hostile file builds.
+pub const MAX_NEST_DEPTH: u32 = 4;
+
+/// A layer that shows another shot of the project (a nested sequence): its frame `f` shows
+/// that shot's frame `f - start` as its camera films it, held off before `start` and after the
+/// shot ends unless `looped`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sequence {
+    pub shot: ShotId,
+    #[serde(default)]
+    pub start: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub looped: bool,
+}
+
+thread_local! {
+    /// The waiting shots of the project being rendered, while a nested shot (which holds no
+    /// list of its own) is rendered; and how deep the nesting is.
+    static LIBRARY: std::cell::RefCell<Vec<(ShotId, Arc<Project>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    static DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Puts the library and depth back as they were when dropped.
+struct Nesting {
+    library: Vec<(ShotId, Arc<Project>)>,
+    depth: u32,
+}
+
+impl Drop for Nesting {
+    fn drop(&mut self) {
+        let library = std::mem::take(&mut self.library);
+        LIBRARY.with(|l| {
+            if let Ok(mut l) = l.try_borrow_mut() {
+                *l = library;
+            }
+        });
+        DEPTH.with(|d| d.set(self.depth));
+    }
+}
+
+/// The waiting shots `p` can see: its own list, or (for a nested shot) the list of the project
+/// being rendered.
+fn library_of(p: &Project) -> Vec<(ShotId, Arc<Project>)> {
+    if !p.shots.is_empty() {
+        return p.shots.iter().filter_map(|s| Some((s.id, s.project.clone()?))).collect();
+    }
+    LIBRARY.with(|l| l.try_borrow().map(|v| v.clone()).unwrap_or_default())
+}
+
+/// The frame of the nested shot that `frame` of the layer shows, if any.
+pub fn nested_frame(seq: &Sequence, length: u32, frame: u32) -> Option<u32> {
+    let f = frame.checked_sub(seq.start)?;
+    if length == 0 {
+        return None;
+    }
+    if seq.looped { Some(f % length) } else { (f < length).then_some(f) }
+}
+
+/// The picture a nested-sequence layer shows at `frame` of `p`: the nested shot's frame as its
+/// camera films it (no paper), on a canvas of `p`'s size (centred when the sizes differ).
+/// `None` when the shot is missing, is the shot being edited, is past its end, or the nesting is
+/// too deep.
+pub fn nested_picture(p: &Project, seq: &Sequence, frame: u32) -> Option<tooncraft_raster::Surface> {
+    let depth = DEPTH.with(|d| d.get());
+    if depth >= MAX_NEST_DEPTH {
+        return None;
+    }
+    let library = library_of(p);
+    let sub = library.iter().find(|(id, _)| *id == seq.shot).map(|(_, s)| s.clone())?;
+    let f = nested_frame(seq, sub.length(), frame)?;
+    let previous = LIBRARY.with(|l| l.try_borrow_mut().map(|mut v| std::mem::replace(&mut *v, library)).unwrap_or_default());
+    let _back = Nesting { library: previous, depth };
+    DEPTH.with(|d| d.set(depth + 1));
+    let img = crate::render::render_camera(&sub, f, crate::RenderOptions { paper: false, ..Default::default() });
+    let (w, h) = (p.width(), p.height());
+    let img = if (img.width, img.height) == (w, h) {
+        img
+    } else {
+        // another canvas size: centred, cut to this canvas
+        let mut out = tooncraft_raster::RgbaImage::transparent(w, h);
+        let (dx, dy) = ((w as i64 - img.width as i64) / 2, (h as i64 - img.height as i64) / 2);
+        for y in 0..img.height as i64 {
+            let ty = y + dy;
+            if ty < 0 || ty >= h as i64 {
+                continue;
+            }
+            for x in 0..img.width as i64 {
+                let tx = x + dx;
+                if tx < 0 || tx >= w as i64 {
+                    continue;
+                }
+                let (si, di) = (((y * img.width as i64 + x) * 4) as usize, ((ty * w as i64 + tx) * 4) as usize);
+                if let (Some(s), Some(d)) = (img.data.get(si..si + 4), out.data.get_mut(di..di + 4)) {
+                    d.copy_from_slice(s);
+                }
+            }
+        }
+        out
+    };
+    let mut s = tooncraft_raster::Surface::new(w, h).ok()?;
+    s.load_image(&img).ok()?;
+    Some(s)
+}
+
+impl Project {
+    /// Would a layer of this shot showing `shot` nest a shot inside itself (directly or through
+    /// shots nested in it)? The walk is bounded by [`MAX_NEST_DEPTH`] and the shot count.
+    pub fn nesting_loops(&self, shot: ShotId) -> bool {
+        let library = library_of(self);
+        let lookup = |id: ShotId| library.iter().find(|(i, _)| *i == id).map(|(_, p)| p.clone());
+        let mut stack = vec![(shot, 0u32)];
+        let mut seen = std::collections::BTreeSet::new();
+        while let Some((id, d)) = stack.pop() {
+            if id == self.shot_id {
+                return true;
+            }
+            if d > MAX_NEST_DEPTH + 1 || !seen.insert(id) {
+                continue;
+            }
+            if let Some(sub) = lookup(id) {
+                stack.extend(sub.layers.iter().filter_map(|l| l.sequence.map(|s| (s.shot, d + 1))));
+            }
+        }
+        false
+    }
+}
+
+#[cfg(test)]
+mod nested_tests {
+    use super::*;
+    use crate::{Cell, RenderOptions, render_frame};
+
+    fn red_dot(p: &mut Project, frame: u32, x: usize) {
+        let d = p.add_drawing(None).unwrap();
+        p.drawing_mut(d).unwrap().tile_mut(0).unwrap().bytes_mut()[x * 4..x * 4 + 4].copy_from_slice(&[255, 0, 0, 255]);
+        p.layers[0].set_key(frame, d);
+    }
+
+    #[test]
+    fn a_nested_shot_shows_its_frames_from_where_it_starts() {
+        let mut p = Project::new("Main", 16, 16, 24, 10).unwrap();
+        let inner = p.add_shot("Walk", 3, None).unwrap();
+        p.switch_shot(inner).unwrap();
+        for f in 0..3 {
+            red_dot(&mut p, f, f as usize);
+        }
+        let main = p.shot_list()[0].id;
+        p.switch_shot(main).unwrap();
+        p.layers[0].sequence = Some(Sequence { shot: inner, start: 2, looped: false });
+        let o = RenderOptions { paper: false, ..Default::default() };
+        assert_eq!(render_frame(&p, 1, o).pixel(0, 0)[3], 0, "before it starts");
+        assert_eq!(render_frame(&p, 2, o).pixel(0, 0), [255, 0, 0, 255], "its first frame");
+        assert_eq!(render_frame(&p, 4, o).pixel(2, 0), [255, 0, 0, 255], "its third frame");
+        assert_eq!(render_frame(&p, 5, o).pixel(0, 0)[3] + render_frame(&p, 5, o).pixel(2, 0)[3], 0, "after it ends");
+        p.layers[0].sequence = Some(Sequence { shot: inner, start: 2, looped: true });
+        assert_eq!(render_frame(&p, 5, o).pixel(0, 0), [255, 0, 0, 255], "looped: round again");
+        // a nested shot that nests another: the edited shot's list is seen all the way down
+        let deeper = p.add_shot("Blink", 3, None).unwrap();
+        p.switch_shot(deeper).unwrap();
+        red_dot(&mut p, 0, 7);
+        p.switch_shot(inner).unwrap();
+        p.add_layer("Blink", 1).unwrap();
+        p.layers[1].sequence = Some(Sequence { shot: deeper, start: 0, looped: true });
+        p.switch_shot(main).unwrap();
+        assert_eq!(render_frame(&p, 2, o).pixel(7, 0), [255, 0, 0, 255], "two levels down");
+    }
+
+    #[test]
+    fn nesting_a_shot_in_itself_is_caught_and_hostile_loops_stop() {
+        let mut p = Project::new("A", 8, 8, 24, 4).unwrap();
+        let a = p.shot_id;
+        let b = p.add_shot("B", 4, None).unwrap();
+        assert!(p.nesting_loops(a), "itself");
+        assert!(!p.nesting_loops(b));
+        // B nests A: A may not nest B
+        p.switch_shot(b).unwrap();
+        p.layers[0].sequence = Some(Sequence { shot: a, start: 0, looped: true });
+        p.switch_shot(a).unwrap();
+        assert!(p.nesting_loops(b));
+        // a hostile file sets the loop up anyway: rendering stops at the depth cap
+        p.layers[0].sequence = Some(Sequence { shot: b, start: 0, looped: true });
+        red_dot(&mut p, 0, 1);
+        let img = render_frame(&p, 0, RenderOptions::default());
+        assert_eq!(img.width, 8);
+        assert_eq!(DEPTH.with(|d| d.get()), 0, "the depth is put back");
+        assert_eq!(nested_frame(&Sequence { shot: b, start: 0, looped: true }, 0, 5), None);
+    }
+
+    #[test]
+    fn old_layers_have_no_sequence() {
+        let p = Project::new("A", 8, 8, 24, 2).unwrap();
+        let mut v = serde_json::to_value(&p.layers[0]).unwrap();
+        assert!(v.get("sequence").is_none(), "nothing is written for a normal layer");
+        v.as_object_mut().unwrap().remove("guide");
+        let l: crate::Layer = serde_json::from_value(v).unwrap();
+        assert_eq!(l.sequence, None);
+        let _ = Cell::Blank;
+    }
+}

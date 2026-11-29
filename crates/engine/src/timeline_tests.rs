@@ -160,3 +160,29 @@ fn shots_are_added_and_switched_as_undo_steps() {
     while e.undo().is_ok() {}
     assert_eq!((e.project.name.as_str(), e.project.shot_count()), ("One", 1));
 }
+
+#[test]
+fn a_shot_is_nested_as_a_layer_and_loops_are_refused() {
+    use tooncraft_doc::shots::Sequence;
+    let mut e = Engine::new(Project::new("Main", 32, 32, 24, 12).unwrap());
+    e.apply(Command::AddShot { name: "Walk".into(), length: 4, at: None }).unwrap();
+    let main = e.project.shot_id;
+    let walk = e.project.shot_list()[1].id;
+    let cmd: Command = serde_json::from_str(&format!(r#"{{"cmd":"nest_shot","shot":{},"start":2,"looped":true}}"#, walk.0)).unwrap();
+    e.apply(cmd).unwrap();
+    let top = e.project.layers.len() - 1;
+    assert_eq!(e.project.layers[top].name, "Walk");
+    assert_eq!(e.project.layers[top].sequence, Some(Sequence { shot: walk, start: 2, looped: true }));
+    assert!(matches!(e.apply(Command::NewDrawing { layer: top, frame: 0 }), Err(EngineError::NestedLayer(_))), "drawing goes in the nested shot");
+    assert!(matches!(e.apply(Command::NestShot { shot: main, start: 0, looped: false }), Err(EngineError::NestLoop)), "not inside itself");
+    // Walk may not nest Main now that Main nests Walk
+    e.apply(Command::SwitchShot { shot: walk }).unwrap();
+    assert!(matches!(e.apply(Command::NestShot { shot: main, start: 0, looped: false }), Err(EngineError::NestLoop)));
+    e.apply(Command::SwitchShot { shot: main }).unwrap();
+    e.apply(Command::SetLayerSequence { layer: top, sequence: Some(Sequence { shot: walk, start: 5, looped: false }) }).unwrap();
+    assert_eq!(e.project.layers[top].sequence.map(|s| s.start), Some(5));
+    assert!(e.apply(Command::SetLayerSequence { layer: top, sequence: Some(Sequence { shot: tooncraft_doc::shots::ShotId(99), start: 0, looped: false }) }).is_err());
+    e.undo().unwrap();
+    e.undo().unwrap();
+    assert_eq!(e.project.layers.len(), 1, "one undo takes the nested layer away");
+}

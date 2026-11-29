@@ -65,6 +65,7 @@ hand a script can do.
 | `set_opacity_key`, `remove_opacity_key` | `layer`, `frame` (+ `opacity` 0…1) |
 | `set_layer_matte` | `layer`, `matte` (`inside` / `outside`; absent: a normal layer) |
 | `add_shot`, `duplicate_shot`, `switch_shot`, `rename_shot`, `move_shot`, `remove_shot` | the project's shot list: `add_shot` takes `name`, `length` (default 48), optional `at`; the others take `shot` (its id), with `name` (`duplicate_shot`, `rename_shot`) or `to` (`move_shot`); the shot being edited cannot be removed; one undo step each |
+| `nest_shot`, `set_layer_sequence` | `nest_shot`: `shot`, `start` (frame, 0-based), `looped`: a new top layer showing that shot; `set_layer_sequence`: `layer`, `sequence` (`shot`, `start`, `looped`, or null for a normal layer). A shot inside itself is refused |
 | `set_layer_reference` | `layer`, `reference` (the fill and the wand look at it with `reference: reference_layers`) |
 | `set_layer_adjustment` | `layer`, `adjustment` (its effects act on everything below it) |
 | `add_layer_mask` | `layer`, `invert` (optional): an empty painted mask; painting goes into it |

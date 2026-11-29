@@ -1148,7 +1148,9 @@ fn paint_layers(app: &mut ToonApp, ctx: &egui::Context, c: &Ctx, only: Option<us
                 || tooncraft_fx::is_active(&l.effects)
                 || l.matte.is_some()
                 || l.mask.is_some_and(|m| m.enabled)
-                || l.adjustment)
+                || l.adjustment
+                // a nested shot is rendered on the CPU
+                || l.sequence.is_some())
                 && p.effective(l).0
         });
     if blended && only.is_none() {
