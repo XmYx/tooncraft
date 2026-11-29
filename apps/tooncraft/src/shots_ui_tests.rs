@@ -39,7 +39,7 @@ fn names(h: &Harness<'static, ToonApp>) -> Vec<(String, bool)> {
 fn new_shots_are_edited_and_the_list_switches_between_them() {
     let mut h = harness();
     let first = h.state().engine.project.name.clone();
-    h.get_by_label("1 shots in this project");
+    h.get_by_label("One shot in this project");
     click(&mut h, "New Shot");
     assert_eq!(names(&h), [(first.clone(), false), ("Shot 2".to_owned(), true)], "the new shot is edited");
     assert_eq!(h.state().frame, 0);

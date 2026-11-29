@@ -31,7 +31,7 @@ pub fn panel(app: &mut ToonApp, ui: &mut Ui) {
     let list = app.engine.project.shot_list();
     let current = app.engine.project.shot_id;
     let at = list.iter().position(|s| s.current).unwrap_or(0);
-    ui.label(tlf!("{n} shots in this project", n = list.len()));
+    ui.label(if list.len() == 1 { tl!("One shot in this project").to_string() } else { tlf!("{n} shots in this project", n = list.len()) });
     let mut go = None;
     let mut nest = None;
     egui::ScrollArea::vertical().id_salt("shots-list").max_height(ui.available_height() * 0.6).show(ui, |ui| {
