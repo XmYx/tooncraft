@@ -1,0 +1,1 @@
+- 2026-11-29: Rotoscoping: guide layers show on screen and stay out of every export; a video imported as a reference is one (Layer > Guide Layer, `set_layer_guide`).

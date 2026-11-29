@@ -72,3 +72,18 @@ fn the_colour_management_window_converts_the_working_space_and_sets_the_proof() 
     assert!(h.state().colour_view.soft_proof && h.state().colour_view.look.is_some());
     assert!(h.state().colour_view.error.is_none());
 }
+
+#[test]
+fn the_colour_management_window_switches_the_drawings_to_16_bits_and_back() {
+    let mut h = harness();
+    h.state_mut().colour_view.open = true;
+    h.run();
+    assert!(!h.state().engine.project.is_deep());
+    h.get(By::new().label("16 bits per channel")).click();
+    h.run();
+    assert!(h.state().engine.project.is_deep());
+    assert_eq!(h.state().engine.undo_label(), Some("16-bit drawings"));
+    h.get(By::new().label("8 bits per channel")).click();
+    h.run();
+    assert!(!h.state().engine.project.is_deep());
+}

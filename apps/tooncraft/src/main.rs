@@ -10,6 +10,9 @@
 mod i18n;
 mod app;
 mod args;
+mod asset_library;
+#[cfg(test)]
+mod asset_library_ui_tests;
 #[cfg(test)]
 mod auto_paint_ui_tests;
 mod brush_editor;
@@ -38,12 +41,19 @@ mod colour_tools;
 mod colour_ui_tests;
 mod command_search;
 mod commands;
+mod comp_panel;
+#[cfg(test)]
+mod comp_ui_tests;
+mod comp_view;
 mod context_menus;
 #[cfg(test)]
 mod context_menus_ui_tests;
 mod contour_tool;
 #[cfg(test)]
 mod contour_ui_tests;
+mod control;
+#[cfg(test)]
+mod control_tests;
 mod curves;
 #[cfg(test)]
 mod curves_ui_tests;
@@ -134,9 +144,15 @@ mod quick_mask_ui_tests;
 mod reference_viewer;
 #[cfg(test)]
 mod reference_viewer_ui_tests;
+mod review_ui;
+#[cfg(test)]
+mod review_ui_tests;
 mod rulers_ui;
 #[cfg(test)]
 mod rulers_ui_tests;
+mod scan_ui;
+#[cfg(test)]
+mod scan_ui_tests;
 mod scene_menus;
 mod scene_presets;
 #[cfg(test)]

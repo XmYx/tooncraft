@@ -81,6 +81,7 @@ pub enum Icon {
     Curves,
     Sound,
     Effects,
+    Nodes,
     Timing,
     Shots,
     Canvas,
@@ -123,7 +124,7 @@ pub enum Icon {
 
 #[allow(dead_code, reason = "the shared icon family: the UI-pass shell, canvas and menu code draws from all of it; the tests paint every glyph")]
 impl Icon {
-    pub const ALL: [Icon; 97] = [
+    pub const ALL: [Icon; 98] = [
         Icon::Pencil,
         Icon::Ink,
         Icon::Airbrush,
@@ -185,6 +186,7 @@ impl Icon {
         Icon::Curves,
         Icon::Sound,
         Icon::Effects,
+        Icon::Nodes,
         Icon::Timing,
         Icon::Shots,
         Icon::Canvas,
@@ -296,6 +298,7 @@ impl Icon {
             Icon::Curves => tl!("Curves"),
             Icon::Sound => tl!("Sound"),
             Icon::Effects => tl!("Effects"),
+            Icon::Nodes => tl!("Compositing"),
             Icon::Timing => tl!("Timing"),
             Icon::Shots => tl!("Shots"),
             Icon::Add => tl!("Add"),
@@ -884,6 +887,14 @@ impl Glyph {
                 self.rect_outline((0.4, -0.55), (0.95, 0.55));
                 self.line((-0.95, -0.85), (0.95, -0.85));
                 self.line((-0.95, 0.85), (0.95, 0.85));
+            }
+            Icon::Nodes => {
+                // two pictures feeding a third
+                self.rect_outline((-1.0, -0.95), (-0.35, -0.35));
+                self.rect_outline((-1.0, 0.35), (-0.35, 0.95));
+                self.rect_outline((0.35, -0.3), (1.0, 0.3));
+                self.polyline(&[(-0.35, -0.65), (0.0, -0.65), (0.0, 0.0), (0.35, 0.0)]);
+                self.polyline(&[(-0.35, 0.65), (0.0, 0.65), (0.0, 0.0)]);
             }
             Icon::Timing => {
                 self.circle((0.0, 0.15), 0.78);

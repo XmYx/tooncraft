@@ -26,6 +26,18 @@ fn sample() -> Project {
     p.camera_cuts.push(tooncraft_doc::CameraCut { frame: 3, camera: 1 });
     let key = tooncraft_doc::PegKey { x: 12.0, angle: 30.0, ..tooncraft_doc::PegKey::rest(0) };
     p.poses.push(tooncraft_doc::pose::Pose { name: "Wave".into(), keys: vec![(tooncraft_doc::PegId(4), key)] });
+    let at = chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+    p.review.comments.push(tooncraft_doc::review::Comment {
+        id: 0,
+        frame: 2,
+        author: "Director".into(),
+        at,
+        text: "Hold the blink\ntwo frames longer".into(),
+        resolved: false,
+        replies: vec![tooncraft_doc::review::Reply { author: "Ann".into(), at, text: "Done".into() }],
+    });
+    p.review.notes.push(tooncraft_doc::review::Note { frame: 2, colour: [230, 40, 40, 255], width: 3.0, points: vec![(10.0, 10.0), (40.0, 30.0)] });
+    p.review.next_id = 1;
     p
 }
 
@@ -254,6 +266,19 @@ fn a_shot_list_inside_a_shot_is_ignored() {
 }
 
 #[test]
+fn hostile_review_is_capped_and_repaired_on_load() {
+    let mut p = sample();
+    let c = p.review.comments[0].clone();
+    p.review.comments = vec![c; tooncraft_doc::review::MAX_COMMENTS + 2];
+    p.review.notes[0].frame = 900;
+    let q = from_bytes(&to_bytes(&p).unwrap()).unwrap();
+    assert_eq!(q.review.comments.len(), tooncraft_doc::review::MAX_COMMENTS);
+    let ids: std::collections::BTreeSet<u64> = q.review.comments.iter().map(|c| c.id).collect();
+    assert_eq!(ids.len(), q.review.comments.len(), "every comment keeps its own id");
+    assert!(q.review.notes.is_empty(), "a note past the shot's end is dropped");
+}
+
+#[test]
 fn colour_settings_and_a_loaded_profile_round_trip() {
     use tooncraft_doc::colour::{Builtin, ColourSettings, ProfileChoice, RenderIntent};
     let mut p = sample();
@@ -280,6 +305,29 @@ fn a_damaged_profile_in_a_shot_falls_back_to_srgb_and_keeps_the_shot() {
     assert!(back.colour.working.is_srgb());
     assert_eq!(back.colour.proof, tooncraft_doc::colour::ColourSettings::default().proof);
     assert_eq!(back.layers.len(), p.layers.len());
+}
+
+#[test]
+fn a_16_bit_shot_keeps_its_residuals_and_an_8_bit_one_writes_none() {
+    let mut p = sample();
+    p.set_deep(true);
+    let d = p.drawing_ids().next().unwrap();
+    {
+        let s = p.drawing_mut(d).unwrap();
+        let t = s.tile_mut(3).unwrap();
+        let (px, fine) = t.planes_mut(true);
+        tooncraft_raster::deep::put(px, fine, 7, [1234, 2345, 3456, 40000]);
+    }
+    let bytes = to_bytes(&p).unwrap();
+    let back = from_bytes(&bytes).unwrap();
+    assert!(back.is_deep());
+    assert_eq!(back.drawing(d).unwrap().pixel16(199, 0), [1234, 2345, 3456, 40000]);
+    assert_eq!(back.drawing(d), p.drawing(d));
+    // an 8-bit shot writes no residuals
+    let mut flat = p.clone();
+    flat.set_deep(false);
+    let flat_back = from_bytes(&to_bytes(&flat).unwrap()).unwrap();
+    assert!(!flat_back.is_deep() && flat_back.drawing(d).unwrap().tiles().all(|(_, t)| t.fine().is_none()));
 }
 
 #[test]
