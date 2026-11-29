@@ -583,7 +583,7 @@ Weight: 4
 | Large shots stay real time (4K, 240 drawings) | TV TB | D | S | Measured: 24.1 fps, 0 dropped |
 | Fast open and save of large shots | all | D | S | 4K 240-drawing shot loads in 0.12 s |
 | Memory bounded on very long shots | TV TB | D | M | Drawings page to disk past a memory budget (1 GB by default); 2000-frame 4K shot scrubs at 317 MB peak ([performance.md](performance.md)) |
-| Effects rendered on the GPU | TV TB PD | M | L | **Ours:** craft-gpu (RFC-0022) with the CPU path as the oracle |
+| Effects rendered on the GPU | TV TB PD | M | L | **Ours:** craft-gpu (RFC-0022) with the CPU path as the oracle. The seam is in place (`tooncraft_fx::accel`): blurs and lookup tables run on an installed accelerator, which is installed only when it matches the CPU on a check set. Nothing runs on the GPU yet: it waits for storytold/craft-libs#3384, whose blur is a true Gaussian and needs a three-box mode to match ToonCraft's blur |
 
 ## Revision history
 
