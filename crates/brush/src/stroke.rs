@@ -161,6 +161,24 @@ impl StrokeEngine {
         Some(j.apply([c[0], c[1], c[2]], r))
     }
 
+    /// Where this dab's copies of the dual tip's second tip land (none without a dual tip).
+    fn dual_place(&self, diameter: f32, angle: f32) -> crate::dab::DualPlace {
+        let mut p = crate::dab::DualPlace::default();
+        let Some(dual) = self.brush.dual else { return p };
+        p.count = dual.count.clamp(1, crate::MAX_DUAL_COUNT);
+        let key = self.seed ^ self.index.wrapping_mul(0x8CB9_2BA7_2F3D_8DD7);
+        for (k, at) in p.at.iter_mut().take(p.count as usize).enumerate() {
+            let k = k as u64 * 3;
+            let dir = hash01(key, 201 + k) * TAU;
+            // the square root spreads the copies evenly over the disc
+            let dist = hash01(key, 202 + k).sqrt() * dual.scatter * diameter;
+            let turn = if dual.rotate { hash01(key, 203 + k) * TAU } else { angle };
+            let (sin, cos) = turn.sin_cos();
+            *at = [dir.cos() * dist, dir.sin() * dist, cos, sin];
+        }
+        p
+    }
+
     fn dab(&mut self, s: &Sample) -> Dab {
         let d = self.brush.dynamics;
         let r = d.response;
@@ -199,6 +217,7 @@ impl StrokeEngine {
             roundness: (self.brush.roundness * (1.0 - d.tilt * m * 0.75)).clamp(0.1, 1.0),
             pressure: s.pressure,
             color: self.jittered(),
+            dual: self.dual_place(diameter, self.brush.angle.to_radians() + base + turn * TAU),
         };
         self.index = self.index.wrapping_add(1);
         dab
@@ -229,6 +248,8 @@ pub struct Images {
     pub tip: Option<Arc<crate::Tip>>,
     /// The grain image (used when the brush's grain kind is `Image`).
     pub grain: Option<Arc<crate::Tip>>,
+    /// The dual tip's second image (used when the brush's dual tip names one).
+    pub dual: Option<Arc<crate::Tip>>,
 }
 
 /// Largest stroke (in tiles, 64 px squares) whose watercolour edges are worked out at its end:
@@ -253,6 +274,8 @@ pub struct Stroke {
     dabs: u64,
     wet: bool,
     load: Option<Load>,
+    /// The wet glaze and the blur's, built once for the stroke (both depend only on the spacing).
+    glazes: Option<Arc<(Glaze, Glaze)>>,
 }
 
 impl Stroke {
@@ -263,7 +286,7 @@ impl Stroke {
 
     /// Start a stroke stamping an image tip (the brush's `tip` resolved by the caller).
     pub fn begin_with_tip(surface: &mut Surface, brush: Brush, tip: Option<Arc<crate::Tip>>) -> Self {
-        Self::begin_with(surface, brush, Images { tip, grain: None })
+        Self::begin_with(surface, brush, Images { tip, ..Images::default() })
     }
 
     /// Start a stroke with its tip and grain images.
@@ -282,6 +305,8 @@ impl Stroke {
                 tip: images.tip,
                 tip_mode: brush.tip_mode,
                 cells: brush.tip_cells.max(1) as u16,
+                // a second image that is missing falls back to a round tip
+                dual: brush.dual.map(|d| crate::dab::DualShape { tip: d.tip.and(images.dual.clone()), size: d.size, hardness: d.hardness, mode: d.mode }),
             },
             color: premultiply(brush.color),
             brush,
@@ -289,6 +314,10 @@ impl Stroke {
             dabs: 0,
             wet,
             load: None,
+            glazes: wet.then(|| {
+                let step = brush.spacing.clamp(0.02, 1.0);
+                Arc::new((Glaze::new(step), Glaze::new((step * 3.0).min(1.0))))
+            }),
         }
     }
 
@@ -300,6 +329,12 @@ impl Stroke {
     /// colour pickup).
     pub fn is_wet(&self) -> bool {
         self.wet
+    }
+
+    /// The stroke's glaze tables (made here if the stroke began without them).
+    fn glazes(&mut self) -> Arc<(Glaze, Glaze)> {
+        let step = self.brush.spacing.clamp(0.02, 1.0);
+        self.glazes.get_or_insert_with(|| Arc::new((Glaze::new(step), Glaze::new((step * 3.0).min(1.0))))).clone()
     }
 
     /// Rasterise dabs into the surface.
@@ -336,63 +371,9 @@ impl Stroke {
             cos,
             sin,
         };
-        let t = TILE as i64;
-        let tiles: Vec<(u32, i64, i64)> = (y0 / t..=y1 / t)
-            .flat_map(|ty| (x0 / t..=x1 / t).map(move |tx| (tx, ty)))
-            .filter_map(|(tx, ty)| surface.tile_index(tx as u32, ty as u32).map(|i| (i, tx, ty)))
-            .collect();
         let bounds = (x0, y0, x1, y1);
-        if tiles.len() < PARALLEL_TILES || serial() {
-            for (index, tx, ty) in tiles {
-                let original: Option<Arc<Tile>> = surface.original(index);
-                if ctx.eraser && original.is_none() {
-                    continue; // nothing to erase in a missing tile
-                }
-                let cov = self.coverage.entry(index).or_insert_with(|| vec![0u16; TILE_PIXELS]);
-                let Some(tile) = surface.tile_mut(index) else { continue };
-                ctx.stamp(dab, bounds, (tx, ty), tile.bytes_mut(), cov, original.as_deref());
-            }
-            return;
-        }
-        // a big dab: its tiles are independent, so they are stamped on several threads (copies
-        // of the tiles, written back in order; the result is the same as one thread's)
-        let mut jobs: Vec<(u32, i64, i64, Option<Arc<Tile>>, Vec<u16>, Vec<u8>)> = Vec::with_capacity(tiles.len());
-        for (index, tx, ty) in tiles {
-            let original = surface.original(index);
-            if ctx.eraser && original.is_none() {
-                continue;
-            }
-            let cov = self.coverage.remove(&index).unwrap_or_else(|| vec![0u16; TILE_PIXELS]);
-            let Some(tile) = surface.tile_mut(index) else { continue };
-            jobs.push((index, tx, ty, original, cov, tile.bytes().to_vec()));
-        }
-        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).clamp(1, MAX_THREADS);
-        let per = jobs.len().div_ceil(threads).max(1);
-        let stamp_chunk = |chunk: &mut [(u32, i64, i64, Option<Arc<Tile>>, Vec<u16>, Vec<u8>)]| {
-            for (_, tx, ty, original, cov, px) in chunk.iter_mut() {
-                ctx.stamp(dab, bounds, (*tx, *ty), px, cov, original.as_deref());
-            }
-        };
-        // a chunk whose thread the system cannot start is stamped here afterwards: running out
-        // of threads must not end the stroke (or the app)
-        let mut started = vec![false; jobs.len().div_ceil(per)];
-        std::thread::scope(|scope| {
-            for (chunk, ok) in jobs.chunks_mut(per).zip(started.iter_mut()) {
-                let work = &stamp_chunk;
-                *ok = !no_threads() && std::thread::Builder::new().name("tooncraft-dab".into()).spawn_scoped(scope, move || work(chunk)).is_ok();
-            }
-        });
-        for (chunk, ok) in jobs.chunks_mut(per).zip(started) {
-            if !ok {
-                stamp_chunk(chunk);
-            }
-        }
-        for (index, _, _, _, cov, px) in jobs {
-            if let Some(tile) = surface.tile_mut(index) {
-                tile.bytes_mut().copy_from_slice(&px);
-            }
-            self.coverage.insert(index, cov);
-        }
+        let skip_missing = ctx.eraser; // nothing to erase in a missing tile
+        stamp_tiles(surface, &mut self.coverage, bounds, Track::Always, skip_missing, &|at, px, cov, original| ctx.stamp(dab, bounds, at, px, cov, original));
     }
 
     /// One dab of a wet brush. The brush carries a load of paint. A painting brush starts with
@@ -445,57 +426,23 @@ impl Stroke {
         }
         let track = !smudge && (self.brush.wet.edge > 0.0 || self.brush.wet.bleed > 0.0);
         let (sin, cos) = dab.angle.sin_cos();
-        let t = TILE as i64;
-        // watery paint goes on as a thin glaze: less of it per brush width of travel
-        let opacity = self.brush.opacity * if smudge { 1.0 } else { 1.0 - 0.7 * self.brush.wet.dilution };
-        let salt = self.dabs;
-        for ty in y0 / t..=y1 / t {
-            for tx in x0 / t..=x1 / t {
-                let Some(index) = surface.tile_index(tx as u32, ty as u32) else { continue };
-                let Some(tile) = surface.tile_mut(index) else { continue };
-                let px = tile.bytes_mut();
-                let (bx, by) = (tx * t, ty * t);
-                for y in y0.max(by)..=y1.min(by + t - 1) {
-                    for x in x0.max(bx)..=x1.min(bx + t - 1) {
-                        let a = dab.coverage(x, y, &self.shape, cos, sin) * opacity;
-                        if a <= 0.0 {
-                            continue;
-                        }
-                        let d = 1.0 - (1.0 - a.min(0.999)).powf(step);
-                        let li = ((y - by) * t + (x - bx)) as usize;
-                        if track {
-                            // the stroke's footprint, for its edges at the end
-                            let cov = self.coverage.entry(index).or_insert_with(|| vec![0u16; TILE_PIXELS]);
-                            if let Some(c) = cov.get_mut(li) {
-                                *c = (*c).max((a.min(1.0) * 65535.0) as u16);
-                            }
-                        }
-                        let i = li * 4;
-                        let locked_alpha = (self.brush.compose == Compose::KeepAlpha).then_some(px[i + 3]);
-                        // an unbiased rounding keeps slow blends moving
-                        let dither = hash01(salt, (x as u64) << 20 ^ y as u64);
-                        for c in 0..4 {
-                            let cur = px[i + c] as f32;
-                            let v = if smudge { cur + (load[c] * 255.0 - cur) * d } else { cur * (1.0 - load[3] * d) + load[c] * 255.0 * d };
-                            px[i + c] = (v + dither).floor().clamp(0.0, 255.0) as u8;
-                        }
-                        if let Some(a0) = locked_alpha {
-                            // the layer's transparency is locked: keep the old alpha, rescale the colour
-                            let a1 = px[i + 3].max(1) as f32;
-                            for c in 0..3 {
-                                px[i + c] = (px[i + c] as f32 * a0 as f32 / a1).round().min(a0 as f32) as u8;
-                            }
-                            px[i + 3] = a0;
-                        }
-                        // keep the pixel a valid premultiplied colour
-                        let alpha = px[i + 3];
-                        for c in 0..3 {
-                            px[i + c] = px[i + c].min(alpha);
-                        }
-                    }
-                }
-            }
-        }
+        let glazes = self.glazes();
+        let ctx = WetDab {
+            track,
+            shape: &self.shape,
+            load,
+            smudge,
+            // watery paint goes on as a thin glaze: less of it per brush width of travel
+            opacity: self.brush.opacity * if smudge { 1.0 } else { 1.0 - 0.7 * self.brush.wet.dilution },
+            glaze: &glazes.0,
+            salt: self.dabs,
+            locked: self.brush.compose == Compose::KeepAlpha,
+            cos,
+            sin,
+        };
+        let bounds = (x0, y0, x1, y1);
+        let track = if track { Track::WhereHit } else { Track::Never };
+        stamp_tiles(surface, &mut self.coverage, bounds, track, false, &|at, px, cov, _| ctx.stamp(dab, bounds, at, px, cov));
     }
 
     /// One dab of the blur: the smudge brush at full pickup. Every pixel under the dab moves
@@ -551,41 +498,20 @@ impl Stroke {
             }
         }
         let (sin, cos) = dab.angle.sin_cos();
-        let t = TILE as i64;
-        // softening is much slower than smearing for the same travel: three times the strength
-        let step = (self.brush.spacing.clamp(0.02, 1.0) * 3.0).min(1.0);
-        let opacity = self.brush.opacity;
-        let salt = self.dabs;
-        for ty in y0 / t..=y1 / t {
-            for tx in x0 / t..=x1 / t {
-                let Some(index) = surface.tile_index(tx as u32, ty as u32) else { continue };
-                let Some(tile) = surface.tile_mut(index) else { continue };
-                let px = tile.bytes_mut();
-                let (bx, by) = (tx * t, ty * t);
-                for y in y0.max(by)..=y1.min(by + t - 1) {
-                    for x in x0.max(bx)..=x1.min(bx + t - 1) {
-                        let a = dab.coverage(x, y, &self.shape, cos, sin) * opacity;
-                        if a <= 0.0 {
-                            continue;
-                        }
-                        let d = 1.0 - (1.0 - a.min(0.999)).powf(step);
-                        let i = (((y - by) * t + (x - bx)) * 4) as usize;
-                        let target = blurred[(y - y0) as usize * w + (x - x0) as usize];
-                        let dither = hash01(salt, (x as u64) << 20 ^ y as u64);
-                        for c in 0..4 {
-                            let cur = px[i + c] as f32;
-                            let v = cur + (target[c] - cur) * d;
-                            // a pixel that is already its neighbourhood's mean stays as it is
-                            px[i + c] = if (v - cur).abs() < 0.02 { px[i + c] } else { (v + dither).floor().clamp(0.0, 255.0) as u8 };
-                        }
-                        let alpha = px[i + 3];
-                        for c in 0..3 {
-                            px[i + c] = px[i + c].min(alpha);
-                        }
-                    }
-                }
-            }
-        }
+        let glazes = self.glazes();
+        let ctx = BlurDab {
+            shape: &self.shape,
+            blurred: &blurred,
+            width: w,
+            // softening is much slower than smearing for the same travel: three times the strength
+            glaze: &glazes.1,
+            opacity: self.brush.opacity,
+            salt: self.dabs,
+            cos,
+            sin,
+        };
+        let bounds = (x0, y0, x1, y1);
+        stamp_tiles(surface, &mut self.coverage, bounds, Track::Never, false, &|at, px, _, _| ctx.stamp(dab, bounds, at, px));
     }
 
     /// Watercolour edges, when the stroke ends: pigment pools along the inside of the stroke's
@@ -629,7 +555,10 @@ impl Stroke {
         let locked = self.brush.compose == Compose::KeepAlpha;
         let n = (t + 2 * r) as usize;
         let win = (2 * r + 1) as f32;
-        for index in todo {
+        let todo: Vec<u32> = todo.into_iter().collect();
+        // one tile's edges: its new pixels, or `None` when no stroke is near it
+        let view: &Surface = surface;
+        let work = |index: u32| -> Option<(u32, Vec<u8>)> {
             let (bx, by) = ((index as i64 % cols) * t, (index as i64 / cols) * t);
             // the footprint around this tile, then its local mean (a box blur, rows then columns)
             // the inside of the stroke (its footprint past a threshold), so a soft brush still
@@ -640,7 +569,7 @@ impl Stroke {
                 *v = ((c - 0.12) / 0.3).clamp(0.0, 1.0);
             }
             if pad.iter().all(|v| *v == 0.0) {
-                continue;
+                return None;
             }
             let mut rowsum = vec![0.0f32; n * TILE as usize];
             for y in 0..n {
@@ -660,8 +589,10 @@ impl Stroke {
                     acc -= rowsum[y * TILE as usize + x];
                 }
             }
-            let Some(tile) = surface.tile_mut(index) else { continue };
-            let px = tile.bytes_mut();
+            let mut px = match view.tile(index) {
+                Some(tile) => tile.bytes().to_vec(),
+                None => vec![0u8; TILE_PIXELS * 4],
+            };
             for ly in 0..t {
                 for lx in 0..t {
                     let li = (ly * t + lx) as usize;
@@ -693,6 +624,44 @@ impl Stroke {
                         }
                     }
                 }
+            }
+            Some((index, px))
+        };
+        // the tiles are independent: on several threads when there are many (the same pixels
+        // as one thread, tested), here when there are few or no thread can be started
+        let threads =
+            if todo.len() < PARALLEL_TILES || serial() { 1 } else { std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).clamp(1, MAX_THREADS) };
+        let per = todo.len().div_ceil(threads).max(1);
+        let chunks: Vec<&[u32]> = todo.chunks(per).collect();
+        let mut done: Vec<Option<Vec<(u32, Vec<u8>)>>> = vec![None; chunks.len()];
+        if threads > 1 {
+            std::thread::scope(|scope| {
+                let handles: Vec<_> = chunks
+                    .iter()
+                    .map(|chunk| {
+                        let work = &work;
+                        if no_threads() {
+                            return None;
+                        }
+                        std::thread::Builder::new()
+                            .name("tooncraft-edges".into())
+                            .spawn_scoped(scope, move || chunk.iter().filter_map(|i| work(*i)).collect::<Vec<_>>())
+                            .ok()
+                    })
+                    .collect();
+                for (slot, h) in done.iter_mut().zip(handles) {
+                    *slot = h.and_then(|h| h.join().ok());
+                }
+            });
+        }
+        for (slot, chunk) in done.iter_mut().zip(&chunks) {
+            if slot.is_none() {
+                *slot = Some(chunk.iter().filter_map(|i| work(*i)).collect());
+            }
+        }
+        for (index, px) in done.into_iter().flatten().flatten() {
+            if let Some(tile) = surface.tile_mut(index) {
+                tile.bytes_mut().copy_from_slice(&px);
             }
         }
     }
@@ -843,6 +812,245 @@ impl Dry<'_> {
     }
 }
 
+/// Whether a dab keeps the stroke's coverage of the tiles it touches.
+#[derive(Clone, Copy, PartialEq)]
+enum Track {
+    /// Every touched tile gets a coverage buffer (dry brushes recompute from it).
+    Always,
+    /// Only tiles where the dab left some coverage (wet brushes with edges: the footprint).
+    WhereHit,
+    /// No coverage (the stamp gets an empty slice).
+    Never,
+}
+
+/// One tile's work for a dab: `(tx, ty)`, its pixels, the stroke's coverage there and the tile as
+/// it was before the stroke.
+type TileJob = (u32, i64, i64, Option<Arc<Tile>>, Vec<u16>, Vec<u8>);
+
+/// Stamp one dab over the tiles its `bounds` touch with `f`. A dab that touches
+/// [`PARALLEL_TILES`] tiles or more is stamped on several threads: its tiles are independent, so
+/// each thread works on copies of some of them, written back in order; the result is the same
+/// as one thread's (tested). `skip_missing` leaves out tiles that had no pixels before the stroke.
+fn stamp_tiles<F>(surface: &mut Surface, coverage: &mut HashMap<u32, Vec<u16>>, (x0, y0, x1, y1): (i64, i64, i64, i64), track: Track, skip_missing: bool, f: &F)
+where
+    F: Fn((i64, i64), &mut [u8], &mut Vec<u16>, Option<&Tile>) + Sync,
+{
+    let t = TILE as i64;
+    let tiles: Vec<(u32, i64, i64)> = (y0 / t..=y1 / t)
+        .flat_map(|ty| (x0 / t..=x1 / t).map(move |tx| (tx, ty)))
+        .filter_map(|(tx, ty)| surface.tile_index(tx as u32, ty as u32).map(|i| (i, tx, ty)))
+        .collect();
+    let keep = |coverage: &mut HashMap<u32, Vec<u16>>, index: u32, cov: Vec<u16>| match track {
+        Track::Always => {
+            coverage.insert(index, cov);
+        }
+        // the stamp makes the buffer on its first hit: an empty one means nothing was hit
+        Track::WhereHit if !cov.is_empty() => {
+            coverage.insert(index, cov);
+        }
+        Track::WhereHit | Track::Never => {}
+    };
+    let take = |coverage: &mut HashMap<u32, Vec<u16>>, index: u32| match track {
+        Track::Never => Vec::new(),
+        Track::WhereHit => coverage.remove(&index).unwrap_or_default(),
+        Track::Always => coverage.remove(&index).unwrap_or_else(|| vec![0u16; TILE_PIXELS]),
+    };
+    if tiles.len() < PARALLEL_TILES || serial() {
+        for (index, tx, ty) in tiles {
+            let original: Option<Arc<Tile>> = surface.original(index);
+            if skip_missing && original.is_none() {
+                continue;
+            }
+            let mut cov = take(coverage, index);
+            if let Some(tile) = surface.tile_mut(index) {
+                f((tx, ty), tile.bytes_mut(), &mut cov, original.as_deref());
+            }
+            keep(coverage, index, cov);
+        }
+        return;
+    }
+    let mut jobs: Vec<TileJob> = Vec::with_capacity(tiles.len());
+    for (index, tx, ty) in tiles {
+        let original = surface.original(index);
+        if skip_missing && original.is_none() {
+            continue;
+        }
+        let cov = take(coverage, index);
+        let Some(tile) = surface.tile_mut(index) else {
+            keep(coverage, index, cov);
+            continue;
+        };
+        jobs.push((index, tx, ty, original, cov, tile.bytes().to_vec()));
+    }
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).clamp(1, MAX_THREADS);
+    let per = jobs.len().div_ceil(threads).max(1);
+    let stamp_chunk = |chunk: &mut [TileJob]| {
+        for (_, tx, ty, original, cov, px) in chunk.iter_mut() {
+            f((*tx, *ty), px, cov, original.as_deref());
+        }
+    };
+    // a chunk whose thread the system cannot start is stamped here afterwards: running out of
+    // threads must not end the stroke (or the app)
+    let mut started = vec![false; jobs.len().div_ceil(per)];
+    std::thread::scope(|scope| {
+        for (chunk, ok) in jobs.chunks_mut(per).zip(started.iter_mut()) {
+            let work = &stamp_chunk;
+            *ok = !no_threads() && std::thread::Builder::new().name("tooncraft-dab".into()).spawn_scoped(scope, move || work(chunk)).is_ok();
+        }
+    });
+    for (chunk, ok) in jobs.chunks_mut(per).zip(started) {
+        if !ok {
+            stamp_chunk(chunk);
+        }
+    }
+    for (index, _, _, _, cov, px) in jobs {
+        if let Some(tile) = surface.tile_mut(index) {
+            tile.bytes_mut().copy_from_slice(&px);
+        }
+        keep(coverage, index, cov);
+    }
+}
+
+/// How much of the way to the paint a wet pixel moves in one dab: `1 − (1 − a)^step` for the
+/// dab's coverage `a` (so the strength is per brush width of travel, whatever the spacing),
+/// looked up in a table rather than raised to a power for every pixel.
+struct Glaze(Box<[f32; GLAZE_STEPS + 1]>);
+
+/// Table entries over 0 … 0.999 (the coverage is capped there).
+const GLAZE_STEPS: usize = 1024;
+
+impl Glaze {
+    fn new(step: f32) -> Self {
+        let mut t = Box::new([0.0f32; GLAZE_STEPS + 1]);
+        for (i, v) in t.iter_mut().enumerate() {
+            let a = i as f32 / GLAZE_STEPS as f32 * 0.999;
+            *v = 1.0 - (1.0 - a).powf(step);
+        }
+        Glaze(t)
+    }
+
+    /// The table read with linear interpolation; `a` is clamped to 0 … 1.
+    fn at(&self, a: f32) -> f32 {
+        if !a.is_finite() {
+            return 0.0;
+        }
+        let x = a.clamp(0.0, 0.999) / 0.999 * GLAZE_STEPS as f32;
+        let i = (x as usize).min(GLAZE_STEPS - 1);
+        let f = x - i as f32;
+        let (lo, hi) = (self.0.get(i).copied().unwrap_or(0.0), self.0.get(i + 1).copied().unwrap_or(1.0));
+        lo + (hi - lo) * f
+    }
+}
+
+/// Everything a wet dab needs per tile, shared read-only between threads.
+struct WetDab<'a> {
+    shape: &'a Shape,
+    load: Load,
+    smudge: bool,
+    opacity: f32,
+    glaze: &'a Glaze,
+    /// Keep the footprint (watercolour edges): the coverage buffer is made on the first hit.
+    track: bool,
+    salt: u64,
+    locked: bool,
+    cos: f32,
+    sin: f32,
+}
+
+impl WetDab<'_> {
+    /// Lay the load onto tile `(tx, ty)`; `cov` (empty when not tracked) takes the footprint.
+    fn stamp(&self, dab: &Dab, (x0, y0, x1, y1): (i64, i64, i64, i64), (tx, ty): (i64, i64), px: &mut [u8], cov: &mut Vec<u16>) {
+        let t = TILE as i64;
+        let (bx, by) = (tx * t, ty * t);
+        let load = self.load;
+        for y in y0.max(by)..=y1.min(by + t - 1) {
+            for x in x0.max(bx)..=x1.min(bx + t - 1) {
+                let a = dab.coverage(x, y, self.shape, self.cos, self.sin) * self.opacity;
+                if a <= 0.0 {
+                    continue;
+                }
+                let d = self.glaze.at(a);
+                let li = ((y - by) * t + (x - bx)) as usize;
+                // the stroke's footprint, for its edges at the end
+                if self.track && cov.is_empty() {
+                    cov.resize(TILE_PIXELS, 0);
+                }
+                if let Some(c) = cov.get_mut(li) {
+                    *c = (*c).max((a.min(1.0) * 65535.0) as u16);
+                }
+                let i = li * 4;
+                let Some(p) = px.get_mut(i..i + 4) else { continue };
+                let locked_alpha = self.locked.then_some(p[3]);
+                // an unbiased rounding keeps slow blends moving
+                let dither = hash01(self.salt, (x as u64) << 20 ^ y as u64);
+                for c in 0..4 {
+                    let cur = p[c] as f32;
+                    let v = if self.smudge { cur + (load[c] * 255.0 - cur) * d } else { cur * (1.0 - load[3] * d) + load[c] * 255.0 * d };
+                    p[c] = (v + dither).floor().clamp(0.0, 255.0) as u8;
+                }
+                if let Some(a0) = locked_alpha {
+                    // the layer's transparency is locked: keep the old alpha, rescale the colour
+                    let a1 = p[3].max(1) as f32;
+                    for c in 0..3 {
+                        p[c] = (p[c] as f32 * a0 as f32 / a1).round().min(a0 as f32) as u8;
+                    }
+                    p[3] = a0;
+                }
+                // keep the pixel a valid premultiplied colour
+                let alpha = p[3];
+                for c in 0..3 {
+                    p[c] = p[c].min(alpha);
+                }
+            }
+        }
+    }
+}
+
+/// Everything a blur dab needs per tile, shared read-only between threads: the dab's region
+/// blurred (`width` pixels wide, from the bounds' corner).
+struct BlurDab<'a> {
+    shape: &'a Shape,
+    blurred: &'a [[f32; 4]],
+    width: usize,
+    glaze: &'a Glaze,
+    opacity: f32,
+    salt: u64,
+    cos: f32,
+    sin: f32,
+}
+
+impl BlurDab<'_> {
+    fn stamp(&self, dab: &Dab, (x0, y0, x1, y1): (i64, i64, i64, i64), (tx, ty): (i64, i64), px: &mut [u8]) {
+        let t = TILE as i64;
+        let (bx, by) = (tx * t, ty * t);
+        for y in y0.max(by)..=y1.min(by + t - 1) {
+            for x in x0.max(bx)..=x1.min(bx + t - 1) {
+                let a = dab.coverage(x, y, self.shape, self.cos, self.sin) * self.opacity;
+                if a <= 0.0 {
+                    continue;
+                }
+                let d = self.glaze.at(a);
+                let i = (((y - by) * t + (x - bx)) * 4) as usize;
+                let Some(target) = self.blurred.get((y - y0) as usize * self.width + (x - x0) as usize) else { continue };
+                let Some(p) = px.get_mut(i..i + 4) else { continue };
+                let dither = hash01(self.salt, (x as u64) << 20 ^ y as u64);
+                for c in 0..4 {
+                    let cur = p[c] as f32;
+                    let v = cur + (target[c] - cur) * d;
+                    // a pixel that is already its neighbourhood's mean stays as it is
+                    if (v - cur).abs() >= 0.02 {
+                        p[c] = (v + dither).floor().clamp(0.0, 255.0) as u8;
+                    }
+                }
+                let alpha = p[3];
+                for c in 0..3 {
+                    p[c] = p[c].min(alpha);
+                }
+            }
+        }
+    }
+}
+
 /// The mean of the premultiplied colours under a dab (13 sample points inside its radius).
 fn average_under(surface: &Surface, dab: &Dab) -> Load {
     let r = dab.radius.max(0.5);
@@ -970,6 +1178,88 @@ mod tests {
     }
 
     #[test]
+    fn the_glaze_table_matches_the_power_it_stands_for() {
+        for step in [0.02f32, 0.07, 0.3, 1.0] {
+            let g = super::Glaze::new(step);
+            for k in 0..=1000 {
+                let a = k as f32 / 1000.0;
+                let exact = 1.0 - (1.0 - a.min(0.999)).powf(step);
+                assert!((g.at(a) - exact).abs() < 0.01, "step {step}, a {a}: {} vs {exact}", g.at(a));
+            }
+            assert_eq!(g.at(0.0), 0.0);
+            assert!(g.at(f32::NAN).is_finite() && g.at(-1.0) == 0.0 && g.at(9.0) <= 1.0);
+        }
+    }
+
+    #[test]
+    fn big_wet_dabs_on_several_threads_give_the_same_pixels_as_one_thread() {
+        // a painted base, so the wet brushes have colour to pick up, smear and soften
+        let base = || {
+            let mut s = Surface::new(1600, 900).unwrap();
+            paint(&mut s, Brush { size: 200.0, color: [200, 40, 30, 255], ..Brush::preset(BrushKind::Ink) }, &line(60, 1.0));
+            paint(&mut s, Brush { size: 120.0, color: [20, 60, 220, 255], ..Brush::preset(BrushKind::Ink) }, &line(40, 0.7));
+            s
+        };
+        let stroke = |serial: bool, brush: Brush| {
+            let mut s = base();
+            let pts: Vec<Sample> = (0..24).map(|i| Sample::at(260.0 + i as f32 * 34.0, 420.0 + (i as f32 * 0.3).sin() * 90.0, 0.8, i as f64 * 0.02)).collect();
+            super::SERIAL.with(|c| c.set(serial));
+            let undo = paint(&mut s, brush, &pts);
+            super::SERIAL.with(|c| c.set(false));
+            (s, undo)
+        };
+        let wc = Brush::preset(BrushKind::Watercolour);
+        for brush in [
+            Brush { size: 600.0, wet: crate::Wet { edge: 0.6, bleed: 0.5, dilution: 0.3, dry: 0.4, ..wc.wet }, ..wc },
+            Brush { size: 500.0, compose: Compose::KeepAlpha, ..wc },
+            Brush { size: 500.0, ..Brush::preset(BrushKind::Smudge) },
+            Brush { size: 450.0, wet: crate::Wet { pickup: 1.0, ..Default::default() }, ..Brush::preset(BrushKind::Smudge) },
+            Brush { size: 600.0, dual: Some(crate::Dual { count: 4, ..Default::default() }), ..wc },
+        ] {
+            let (threaded, undo) = stroke(false, brush);
+            let (single, _) = stroke(true, brush);
+            assert!(threaded != base(), "{:?} changed the canvas", brush.kind);
+            assert!(threaded == single, "{:?} {:?}: threaded and single differ", brush.kind, brush.wet);
+            // one undo step still gives back the canvas as it was
+            let mut back = threaded.clone();
+            back.swap_snapshot(undo);
+            back.prune();
+            let mut before = base();
+            before.prune();
+            assert!(back == before, "{:?}: undo gives back the canvas", brush.kind);
+        }
+    }
+
+    #[test]
+    fn big_wet_dabs_and_edges_are_stamped_here_when_no_thread_can_be_started() {
+        let pts: Vec<Sample> = (0..16).map(|i| Sample::at(300.0 + i as f32 * 50.0, 450.0, 0.8, i as f64 * 0.02)).collect();
+        let wc = Brush::preset(BrushKind::Watercolour);
+        for brush in [
+            Brush { size: 600.0, wet: crate::Wet { edge: 0.6, bleed: 0.5, ..wc.wet }, ..wc },
+            Brush { size: 500.0, ..Brush::preset(BrushKind::Smudge) },
+            Brush { size: 450.0, wet: crate::Wet { pickup: 1.0, ..Default::default() }, ..Brush::preset(BrushKind::Smudge) },
+        ] {
+            // paint under the stroke's path, half covering it, for the smudge and the blur to work on
+            let before = || {
+                let mut s = Surface::new(1600, 900).unwrap();
+                let base: Vec<Sample> = pts.iter().map(|p| Sample { y: p.y + 100.0, ..*p }).collect();
+                paint(&mut s, Brush { size: 200.0, color: [200, 40, 30, 255], ..Brush::preset(BrushKind::Ink) }, &base);
+                s
+            };
+            let run = |no_threads: bool| {
+                let mut s = before();
+                super::NO_THREADS.with(|c| c.set(no_threads));
+                paint(&mut s, brush, &pts);
+                super::NO_THREADS.with(|c| c.set(false));
+                s
+            };
+            let (fallback, threaded) = (run(true), run(false));
+            assert!(fallback == threaded, "{:?}: the stroke is the same when no thread starts", brush.kind);
+            assert!(fallback != before(), "{:?} still painted", brush.kind);
+        }
+    }
+
+    #[test]
     fn a_big_dab_is_stamped_here_when_no_thread_can_be_started() {
         let brush = Brush { size: 700.0, ..Brush::preset(BrushKind::Airbrush) };
         let pts: Vec<Sample> = (0..20).map(|i| Sample::at(300.0 + i as f32 * 40.0, 450.0, 0.8, i as f64 * 0.02)).collect();
@@ -1021,7 +1311,19 @@ mod tests {
         let mut s = Surface::new(128, 128).unwrap();
         let brush = Brush { size: 40.0, smoothing: crate::Smoothing { average: 0.0, ..Default::default() }, ..Brush::preset(BrushKind::Ink) };
         let mut st = Stroke::begin_with_tip(&mut s, brush, Some(tip));
-        let dab = Dab { x: 64.0, y: 64.0, radius: 20.0, alpha: 1.0, angle: 0.0, roundness: 1.0, pressure: 1.0, color: None, cell: 0, along: 0.0 };
+        let dab = Dab {
+            x: 64.0,
+            y: 64.0,
+            radius: 20.0,
+            alpha: 1.0,
+            angle: 0.0,
+            roundness: 1.0,
+            pressure: 1.0,
+            color: None,
+            cell: 0,
+            along: 0.0,
+            dual: Default::default(),
+        };
         st.add(&mut s, &[dab]);
         st.end(&mut s);
         assert!(s.pixel(54, 64)[3] > 200 && s.pixel(74, 64)[3] == 0);
@@ -1202,6 +1504,7 @@ mod dynamics_tests {
                 color: None,
                 cell: 0,
                 along: 0.0,
+                dual: Default::default(),
             }],
         );
         st.end(&mut s);
@@ -1223,7 +1526,7 @@ mod dynamics_tests {
         // light pressure only touches the peaks of the grain
         let pts: Vec<Sample> = (0..40).map(|i| Sample::at(30.0 + i as f32 * 2.0, 30.0, 0.3, i as f64 * 0.01)).collect();
         let mut s = Surface::new(120, 60).unwrap();
-        paint_with(&mut s, brush, &pts, Images { tip: None, grain: Some(grain) });
+        paint_with(&mut s, brush, &pts, Images { grain: Some(grain), ..Images::default() });
         let (even, odd): (u32, u32) =
             (0..100).fold((0, 0), |(e, o), x| if x % 2 == 0 { (e + s.pixel(x, 30)[3] as u32, o) } else { (e, o + s.pixel(x, 30)[3] as u32) });
         assert!(even > odd * 3, "peaks {even} vs valleys {odd}");
