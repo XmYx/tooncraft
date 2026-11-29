@@ -135,6 +135,8 @@ pub enum DocError {
     KeyInTheWay(u32),
     #[error("a key cannot move before the first frame")]
     KeyBeforeStart,
+    #[error("too many {0} (at most 10000)")]
+    TooMany(&'static str),
 }
 
 pub type Result<T> = std::result::Result<T, DocError>;
