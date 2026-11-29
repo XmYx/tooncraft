@@ -28,6 +28,14 @@ use crate::{Engine, EngineError, Result};
 pub const MAX_SCAN_PIXELS: u64 = 64_000_000;
 /// The largest speck size that can be removed (pixels).
 pub const MAX_SPECK: u32 = 2000;
+/// The most pixel data one clean-up may produce (every cleaned sheet is kept until the undo step
+/// is made, so a bad sheet late in the layer can still change nothing): 2 GiB.
+pub const MAX_SCAN_BATCH_BYTES: u64 = 2 << 30;
+/// The most a sheet may be turned against the first one (radians, 5°): more means the holes were
+/// matched wrongly or the sheet is not on the same pegs.
+pub const MAX_SHEET_TURN: f32 = 0.0873;
+/// How far the distance between the outer holes may differ from the first sheet's (3 %).
+pub const MAX_SPACING_CHANGE: f32 = 0.03;
 
 /// The paper edge the peg holes are punched along.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,46 +147,68 @@ fn paper_colour(img: &RgbaImage) -> [f32; 3] {
     c
 }
 
-/// Connected regions (8-neighbours) of the pixels `hit` accepts inside `(x0, y0, x1, y1)`; each
-/// pixel is visited once. A region keeps at most `max_area` of its pixels (its size still counts
-/// them all).
-fn regions(rect: (u32, u32, u32, u32), hit: impl Fn(u32, u32) -> bool, max_area: u32) -> Vec<(u32, Vec<(u32, u32)>)> {
+/// Visit the connected regions (8-neighbours) of the pixels `hit` accepts inside
+/// `(x0, y0, x1, y1)`. `f` gets each region's pixels and whether it touches the rectangle's
+/// border, or `None` for a region larger than `limit` pixels (its pixels are not kept).
+///
+/// Memory is bounded: one state byte per pixel of the rectangle (at most [`MAX_SCAN_PIXELS`]),
+/// and for the region being explored at most `limit + 1` pixels and `8 × (limit + 1)` stack
+/// entries; a region that grows past `limit` stops growing and its pixels are marked large, so
+/// every pixel is explored once.
+fn regions(rect: (u32, u32, u32, u32), hit: impl Fn(u32, u32) -> bool, limit: u32, mut f: impl FnMut(Option<(&[(u32, u32)], bool)>)) {
+    const UNSEEN: u8 = 0;
+    const QUEUED: u8 = 1;
+    const SMALL: u8 = 2;
+    const LARGE: u8 = 3;
     let (x0, y0, x1, y1) = rect;
+    if x0 >= x1 || y0 >= y1 {
+        return;
+    }
     let rw = (x1 - x0) as usize;
-    let mut seen = vec![false; rw * (y1 - y0) as usize];
-    let mut out = Vec::new();
-    let mut stack = Vec::new();
+    let mut state = vec![UNSEEN; rw * (y1 - y0) as usize];
+    let idx = |x: u32, y: u32| (y - y0) as usize * rw + (x - x0) as usize;
+    let limit = limit as usize;
+    let mut stack: Vec<(u32, u32)> = Vec::new();
+    let mut region: Vec<(u32, u32)> = Vec::new();
     for sy in y0..y1 {
         for sx in x0..x1 {
-            let i = (sy - y0) as usize * rw + (sx - x0) as usize;
-            if seen[i] || !hit(sx, sy) {
+            if state[idx(sx, sy)] != UNSEEN || !hit(sx, sy) {
                 continue;
             }
-            seen[i] = true;
-            let mut region = Vec::new();
-            let mut size = 0u32;
+            region.clear();
+            stack.clear();
+            state[idx(sx, sy)] = QUEUED;
             stack.push((sx, sy));
+            let (mut large, mut border) = (false, false);
             while let Some((x, y)) = stack.pop() {
-                size = size.saturating_add(1);
-                if region.len() < max_area as usize {
-                    region.push((x, y));
+                region.push((x, y));
+                border |= x == x0 || y == y0 || x + 1 == x1 || y + 1 == y1;
+                if region.len() > limit {
+                    large = true;
                 }
                 for (dx, dy) in [(-1i64, -1i64), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] {
                     let (nx, ny) = (x as i64 + dx, y as i64 + dy);
                     if nx < x0 as i64 || ny < y0 as i64 || nx >= x1 as i64 || ny >= y1 as i64 {
                         continue;
                     }
-                    let j = (ny as u32 - y0) as usize * rw + (nx as u32 - x0) as usize;
-                    if !seen[j] && hit(nx as u32, ny as u32) {
-                        seen[j] = true;
-                        stack.push((nx as u32, ny as u32));
+                    let (nx, ny) = (nx as u32, ny as u32);
+                    match state[idx(nx, ny)] {
+                        LARGE => large = true,
+                        UNSEEN if !large && hit(nx, ny) => {
+                            state[idx(nx, ny)] = QUEUED;
+                            stack.push((nx, ny));
+                        }
+                        _ => {}
                     }
                 }
             }
-            out.push((size, region));
+            let mark = if large { LARGE } else { SMALL };
+            for (x, y) in &region {
+                state[idx(*x, *y)] = mark;
+            }
+            f(if large { None } else { Some((&region, border)) });
         }
     }
-    out
 }
 
 /// The peg holes of a scanned sheet along `edge`: solid blobs much darker than the paper in the
@@ -203,39 +233,34 @@ pub fn find_pegs(img: &RgbaImage, edge: PegEdge) -> Option<Pegs> {
     let along = if horizontal { w } else { h } as f32;
     let (lo, hi) = ((along * 0.006).max(3.0), along * 0.10);
     let cap = (hi * hi) as u32 + 1;
-    let mut holes: Vec<Hole> = regions(rect, dark, cap)
-        .into_iter()
-        .filter_map(|(size, r)| {
-            if r.is_empty() || size > cap {
-                return None;
-            }
-            let (mut bx0, mut by0, mut bx1, mut by1) = (u32::MAX, u32::MAX, 0, 0);
-            let (mut sx, mut sy) = (0f64, 0f64);
-            for (x, y) in &r {
-                bx0 = bx0.min(*x);
-                by0 = by0.min(*y);
-                bx1 = bx1.max(x + 1);
-                by1 = by1.max(y + 1);
-                sx += *x as f64 + 0.5;
-                sy += *y as f64 + 0.5;
-            }
-            let (bw, bh) = ((bx1 - bx0) as f32, (by1 - by0) as f32);
-            // solid and the right size: not a line, not a large dark patch
-            let solid = size as f32 >= 0.55 * bw * bh;
-            (bw >= lo && bh >= lo && bw <= hi && bh <= hi && solid).then(|| Hole {
-                x: (sx / r.len() as f64) as f32,
-                y: (sy / r.len() as f64) as f32,
-                area: size,
-                bounds: (bx0, by0, bx1, by1),
-            })
-        })
-        .collect();
+    let mut holes: Vec<Hole> = Vec::new();
+    regions(rect, dark, cap, |r| {
+        // too large, or cut by the band's or the sheet's edge: not a whole hole
+        let Some((r, false)) = r else { return };
+        let (mut bx0, mut by0, mut bx1, mut by1) = (u32::MAX, u32::MAX, 0, 0);
+        let (mut sx, mut sy) = (0f64, 0f64);
+        for (x, y) in r {
+            bx0 = bx0.min(*x);
+            by0 = by0.min(*y);
+            bx1 = bx1.max(x + 1);
+            by1 = by1.max(y + 1);
+            sx += *x as f64 + 0.5;
+            sy += *y as f64 + 0.5;
+        }
+        let (bw, bh) = ((bx1 - bx0) as f32, (by1 - by0) as f32);
+        let size = r.len() as u32;
+        // solid and the right size: not a line, not a large dark patch
+        if bw >= lo && bh >= lo && bw <= hi && bh <= hi && size as f32 >= 0.55 * bw * bh {
+            holes.push(Hole { x: (sx / r.len() as f64) as f32, y: (sy / r.len() as f64) as f32, area: size, bounds: (bx0, by0, bx1, by1) });
+        }
+    });
     if holes.len() < 2 {
         return None;
     }
-    // the three biggest are the peg bar's (a round hole and two slots)
-    holes.sort_by_key(|a| std::cmp::Reverse(a.area));
-    holes.truncate(3);
+    // a peg bar has two or three holes; many dark blobs are not holes
+    if holes.len() > 8 {
+        return None;
+    }
     holes.sort_by(|a, b| if horizontal { a.x.total_cmp(&b.x) } else { a.y.total_cmp(&b.y) });
     let (first, last) = (holes[0], holes[holes.len() - 1]);
     let angle = (last.y - first.y).atan2(last.x - first.x);
@@ -287,12 +312,29 @@ fn despeckle(img: &mut RgbaImage, max: u32) {
         return;
     }
     let (w, h) = (img.width, img.height);
-    let small: Vec<(u32, u32)> = {
+    // the specks as a bit mask (one bit per pixel: 8 MB at the canvas cap)
+    let mut clear = vec![0u64; (w as usize * h as usize).div_ceil(64)];
+    {
         let painted = |x: u32, y: u32| img.pixel(x, y)[3] > 0;
-        regions((0, 0, w, h), painted, max + 1).into_iter().filter(|(size, _)| *size <= max).flat_map(|(_, r)| r).collect()
-    };
-    for (x, y) in small {
-        img.set_pixel(x, y, [0; 4]);
+        regions((0, 0, w, h), painted, max, |r| {
+            for (x, y) in r.map(|(r, _)| r).unwrap_or_default() {
+                let i = *y as usize * w as usize + *x as usize;
+                if let Some(word) = clear.get_mut(i / 64) {
+                    *word |= 1 << (i % 64);
+                }
+            }
+        });
+    }
+    for (k, word) in clear.iter().enumerate() {
+        if *word == 0 {
+            continue;
+        }
+        for bit in 0..64 {
+            if word & (1 << bit) != 0 {
+                let i = k * 64 + bit;
+                img.set_pixel((i % w as usize) as u32, (i / w as usize) as u32, [0; 4]);
+            }
+        }
     }
 }
 
@@ -316,8 +358,37 @@ fn layer_drawings(e: &Engine, layer: usize) -> Result<Vec<(tooncraft_doc::Drawin
     Ok((0..e.project.length()).filter_map(|f| l.drawing_at(f).map(|d| (d, f))).filter(|(d, _)| seen.insert(*d)).collect())
 }
 
+/// Check that `p`'s holes match the first sheet's `t`: the same number, the outer ones as far
+/// apart, and turned by no more than [`MAX_SHEET_TURN`]. A mismatch would line the sheet up
+/// wrongly without a sign, so it is refused with what was found.
+fn check_match(p: &Pegs, t: &Pegs, frame: u32) -> Result<()> {
+    let bad = |m: String| Err(EngineError::Import(format!("frame {}: {m}; the sheets cannot be lined up", frame + 1)));
+    if p.holes.len() != t.holes.len() {
+        return bad(format!("{} peg holes found where the first sheet has {}", p.holes.len(), t.holes.len()));
+    }
+    let span = |p: &Pegs| {
+        let (a, b) = (p.holes[0], p.holes[p.holes.len() - 1]);
+        ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt()
+    };
+    let (sp, st) = (span(p), span(t).max(1.0));
+    if (sp - st).abs() / st > MAX_SPACING_CHANGE {
+        return bad(format!("the outer peg holes are {sp:.0} px apart where the first sheet's are {st:.0} px"));
+    }
+    let turn = (p.angle - t.angle).abs();
+    if turn > MAX_SHEET_TURN {
+        return bad(format!("the sheet is turned by {:.1}° (at most 5° is lined up)", turn.to_degrees()));
+    }
+    Ok(())
+}
+
 /// Clean up the scanned drawings of `layer` (see the module notes); one undo step.
 pub(crate) fn clean_scans(e: &mut Engine, layer: usize, options: ScanCleanup) -> Result<()> {
+    clean_scans_with(e, layer, options, &mut |_, _| true)
+}
+
+/// [`clean_scans`], telling `progress` how many sheets of how many are done after each one; when
+/// it returns `false` the clean-up stops and nothing changes.
+pub fn clean_scans_with(e: &mut Engine, layer: usize, options: ScanCleanup, progress: &mut dyn FnMut(usize, usize) -> bool) -> Result<()> {
     e.check_unlocked(layer)?;
     if e.is_stroking() {
         return Err(EngineError::Busy);
@@ -327,11 +398,24 @@ pub(crate) fn clean_scans(e: &mut Engine, layer: usize, options: ScanCleanup) ->
     if w as u64 * h as u64 > MAX_SCAN_PIXELS {
         return Err(EngineError::Import(format!("the canvas is larger than {} megapixels for scan clean-up", MAX_SCAN_PIXELS / 1_000_000)));
     }
+    let drawings = layer_drawings(e, layer)?;
+    // every cleaned sheet is held until the end: refuse a batch that could pass the budget
+    let worst = drawings.len() as u64 * w as u64 * h as u64 * 4;
+    if worst > MAX_SCAN_BATCH_BYTES {
+        return Err(EngineError::Import(format!(
+            "{} sheets at {w}×{h} are too many to clean up at once; clean up part of the layer (split it) and then the rest",
+            drawings.len()
+        )));
+    }
+    let total = drawings.len();
     let pegged = o.pegs != PegEdge::None && (o.register || o.erase_holes);
     // work out every new picture first: a sheet without holes changes nothing
     let mut target: Option<Pegs> = None;
     let mut out: Vec<(tooncraft_doc::DrawingId, Surface)> = Vec::new();
-    for (d, frame) in layer_drawings(e, layer)? {
+    for (done, (d, frame)) in drawings.into_iter().enumerate() {
+        if !progress(done, total) {
+            return Err(EngineError::Import("scan clean-up stopped; nothing was changed".into()));
+        }
         let Some(s) = e.project.drawing(d) else { continue };
         let mut img = s.to_image();
         let pegs = if pegged {
@@ -356,6 +440,7 @@ pub(crate) fn clean_scans(e: &mut Engine, layer: usize, options: ScanCleanup) ->
             match &target {
                 None => target = Some(p),
                 Some(t) => {
+                    check_match(&p, t, frame)?;
                     let mut flat = Surface::new(w, h)?;
                     flat.load_image(&img)?;
                     let mut moved = RgbaImage::transparent(w, h);
@@ -368,6 +453,7 @@ pub(crate) fn clean_scans(e: &mut Engine, layer: usize, options: ScanCleanup) ->
         cleaned.load_image(&img)?;
         out.push((d, cleaned));
     }
+    let _ = progress(total, total);
     let mut parts = Vec::with_capacity(out.len());
     for (d, s) in out {
         let old = e.project.swap_drawing(d, Some(s));
