@@ -15,7 +15,7 @@ pub(crate) fn matte_tone(img: &mut RgbaImage, map: &RgbaImage, colour: [u8; 3], 
     let (w, h) = (img.width as usize, img.height as usize);
     let mut plane: Vec<u8> = map.data.as_chunks::<4>().0.iter().map(|p| p[3]).collect();
     blur::gaussian_plane(&mut plane, w, h, softness / 2.0);
-    let m = RgbaImage { width: img.width, height: img.height, data: plane.iter().flat_map(|a| [0, 0, 0, *a]).collect() };
+    let m = RgbaImage { width: img.width, height: img.height, data: plane.iter().flat_map(|a| [0, 0, 0, *a]).collect(), fine: None };
     let c = colour.map(|v| v as f32 / 255.0);
     par::rows(&mut img.data, w * 4, |y, row| {
         for (x, p) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {

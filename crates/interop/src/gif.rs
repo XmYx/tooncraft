@@ -39,7 +39,7 @@ pub fn import(bytes: &[u8]) -> Result<(Vec<RgbaImage>, Vec<u16>)> {
             return Err(InteropError::Decode("a GIF frame has the wrong size".into()));
         }
         premultiply_in_place(&mut f.rgba);
-        images.push(RgbaImage { width: w, height: h, data: f.rgba });
+        images.push(RgbaImage { width: w, height: h, data: f.rgba, fine: None });
         delays.push((f.delay_ms / 10).min(u16::MAX as u32) as u16);
     }
     if images.is_empty() {

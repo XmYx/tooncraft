@@ -268,6 +268,11 @@ pub enum Command {
         #[serde(default)]
         convert: bool,
     },
+    /// Drawings with 16 bits per channel (`deep`), or 8 (one undo step). Going to 8 keeps every
+    /// colour's 8-bit value and drops the finer steps.
+    SetBitDepth {
+        deep: bool,
+    },
     /// The soft-proof setup: the profile simulated, the rendering intent, black point
     /// compensation, paper white and the gamut warning (a view setting, not an undo step).
     SetProofSetup {
@@ -1506,6 +1511,7 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             Ok(())
         }
         Command::SetWorkingSpace { profile, convert } => crate::colour::set_working_space(e, profile, convert),
+        Command::SetBitDepth { deep } => crate::colour::set_bit_depth(e, deep),
         Command::SetProofSetup { proof, intent, black_point, paper_white, gamut_warning } => {
             crate::colour::set_proof(e, proof, intent, black_point, paper_white, gamut_warning)
         }
