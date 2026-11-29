@@ -495,6 +495,49 @@ pub enum Command {
         peg: PegId,
         frame: u32,
     },
+    /// Lay a deformer on a layer's drawings: `points` are its rest shape in drawing pixels (bone:
+    /// the joints of a chain; curve: point, handle, handle, point, …; envelope: a closed outline).
+    AddDeformer {
+        layer: usize,
+        kind: tooncraft_doc::deform::DeformKind,
+        points: Vec<(f32, f32)>,
+        #[serde(default)]
+        name: Option<String>,
+        /// How far it pulls (pixels); 0 or none: the whole drawing (an envelope: what it holds).
+        #[serde(default)]
+        reach: Option<f32>,
+    },
+    RemoveDeformer {
+        layer: usize,
+        index: usize,
+    },
+    /// Change a deformer's settings; a new `rest` with another point count drops its keys.
+    SetDeformer {
+        layer: usize,
+        index: usize,
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(default)]
+        reach: Option<f32>,
+        #[serde(default)]
+        enabled: Option<bool>,
+        #[serde(default)]
+        rest: Option<Vec<(f32, f32)>>,
+    },
+    /// Pose a deformer at `frame`: where each of its points goes (as many as its rest has).
+    SetDeformerKey {
+        layer: usize,
+        index: usize,
+        frame: u32,
+        points: Vec<(f32, f32)>,
+        #[serde(default)]
+        ease: Ease,
+    },
+    RemoveDeformerKey {
+        layer: usize,
+        index: usize,
+        frame: u32,
+    },
     /// Keep the pose of `peg` and every peg below it at `frame` under `name` (the pose library).
     SavePose {
         peg: PegId,
@@ -1665,6 +1708,64 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
                 Ok(())
             })
         }
+        Command::AddDeformer { layer, kind, points, name, reach } => edit_layers(e, "Add deformer", |e| {
+            let n = points.len();
+            let l = e.project.layer_mut(layer)?;
+            if l.deformers.len() >= tooncraft_doc::deform::MAX_DEFORMERS {
+                return Err(DocError::TooManyDeformers.into());
+            }
+            let label = name.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| format!("{} {}", kind.label(), l.deformers.len() + 1));
+            let mut d = tooncraft_doc::deform::Deformer::new(&label, kind, points).ok_or(DocError::DeformerPoints(kind.label(), n))?;
+            d.reach = reach.unwrap_or(0.0);
+            l.deformers.push(d.sanitized());
+            Ok(())
+        }),
+        Command::RemoveDeformer { layer, index } => edit_layers(e, "Remove deformer", |e| {
+            let l = e.project.layer_mut(layer)?;
+            if index >= l.deformers.len() {
+                return Err(DocError::NoSuchDeformer(index).into());
+            }
+            l.deformers.remove(index);
+            Ok(())
+        }),
+        Command::SetDeformer { layer, index, name, reach, enabled, rest } => edit_layers(e, "Deformer settings", |e| {
+            let d = e.project.layer_mut(layer)?.deformers.get_mut(index).ok_or(DocError::NoSuchDeformer(index))?;
+            if let Some(n) = name {
+                d.name = n;
+            }
+            if let Some(r) = reach {
+                d.reach = r;
+            }
+            if let Some(v) = enabled {
+                d.enabled = v;
+            }
+            if let Some(r) = rest {
+                if !d.kind.fits(r.len()) {
+                    return Err(DocError::DeformerPoints(d.kind.label(), r.len()).into());
+                }
+                d.rest = r;
+            }
+            *d = d.clone().sanitized();
+            Ok(())
+        }),
+        Command::SetDeformerKey { layer, index, frame, points, ease } => {
+            frame_ok(e, frame)?;
+            edit_layers(e, "Pose deformer", |e| {
+                let d = e.project.layer_mut(layer)?.deformers.get_mut(index).ok_or(DocError::NoSuchDeformer(index))?;
+                let n = points.len();
+                if n != d.rest.len() {
+                    return Err(DocError::DeformerPoints(d.kind.label(), n).into());
+                }
+                if !d.set_key(frame, points, ease) {
+                    return Err(DocError::TooManyDeformerKeys.into());
+                }
+                Ok(())
+            })
+        }
+        Command::RemoveDeformerKey { layer, index, frame } => edit_layers(e, "Remove deformer key", |e| {
+            let d = e.project.layer_mut(layer)?.deformers.get_mut(index).ok_or(DocError::NoSuchDeformer(index))?;
+            if !d.remove_key(frame) { Err(DocError::NoKey(frame).into()) } else { Ok(()) }
+        }),
         Command::SavePose { peg, frame, name } => {
             frame_ok(e, frame)?;
             if e.project.poses.len() >= tooncraft_doc::pose::MAX_POSES {

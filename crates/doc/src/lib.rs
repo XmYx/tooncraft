@@ -12,6 +12,7 @@
 pub mod camera;
 pub mod colour_art;
 pub mod comp;
+pub mod deform;
 mod exposure;
 pub mod guides;
 pub mod ik;
@@ -135,6 +136,14 @@ pub enum DocError {
     KeyInTheWay(u32),
     #[error("a key cannot move before the first frame")]
     KeyBeforeStart,
+    #[error("there is no deformer {0} on this layer")]
+    NoSuchDeformer(usize),
+    #[error("a layer can have at most {} deformers", deform::MAX_DEFORMERS)]
+    TooManyDeformers,
+    #[error("{0} deformer: {1} points will not do (a bone chain takes 2 or more, a curve 4, 7, 10 …, an envelope 3 or more)")]
+    DeformerPoints(&'static str, usize),
+    #[error("a deformer can have at most {} keys", deform::MAX_KEYS)]
+    TooManyDeformerKeys,
 }
 
 pub type Result<T> = std::result::Result<T, DocError>;
@@ -208,6 +217,10 @@ pub struct Layer {
     /// look at reference layers (whatever layer they paint or select on).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reference: bool,
+    /// Deformers bending the layer's drawings (bone, curve, envelope), applied in order before
+    /// its peg (see [`deform`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deformers: Vec<deform::Deformer>,
     /// One cell per frame of the shot.
     pub cells: Vec<Cell>,
 }
@@ -697,6 +710,7 @@ impl Project {
             }
             layer.opacity_keys = keys;
             layer.mouth_chart.retain(|_, d| p.drawings.contains_key(d));
+            layer.deformers = deform::sanitize_stack(std::mem::take(&mut layer.deformers));
             if layer.mask.is_some_and(|m| !p.drawings.contains_key(&m.drawing)) {
                 layer.mask = None;
             }
@@ -837,6 +851,7 @@ impl Project {
                 mask: None,
                 adjustment: false,
                 reference: false,
+                deformers: Vec::new(),
                 cells: vec![Cell::Blank; self.length as usize],
             },
         );
@@ -957,6 +972,19 @@ impl Project {
     }
 
     /// Drawings no cell of a layer or a library item refers to.
+    /// Layer `layer`'s drawing at `frame` as it is shown: bent by the layer's deformers when
+    /// any of them moves at that frame. A bend that cannot be made (a broken map, too much work)
+    /// shows the drawing unbent.
+    pub fn shown_drawing(&self, layer: usize, frame: u32) -> Option<std::borrow::Cow<'_, Surface>> {
+        let l = self.layers.get(layer)?;
+        let s = self.drawing(l.drawing_at(frame)?)?;
+        let Some(map) = deform::stack_map(&l.deformers, frame) else { return Some(std::borrow::Cow::Borrowed(s)) };
+        Some(match tooncraft_raster::deform::warp(s, &map) {
+            Ok(bent) => std::borrow::Cow::Owned(bent),
+            Err(_) => std::borrow::Cow::Borrowed(s),
+        })
+    }
+
     pub fn unused_drawings(&self) -> Vec<DrawingId> {
         let used: std::collections::BTreeSet<DrawingId> = self
             .layers

@@ -35,6 +35,8 @@ pub enum Tool {
     Clone,
     /// Reshape vector lines: move points, change widths.
     Contour,
+    /// Lay deformers (bones, curves, envelopes) on drawings and pose them.
+    Rig,
     /// Push, twirl, pinch or bloat pixels.
     Liquify,
     Hand,
@@ -78,7 +80,7 @@ pub enum XformKind {
 }
 
 impl Tool {
-    pub const ALL: [Tool; 20] = [
+    pub const ALL: [Tool; 21] = [
         Tool::Pencil,
         Tool::Ink,
         Tool::Airbrush,
@@ -93,6 +95,7 @@ impl Tool {
         Tool::Gradient,
         Tool::Clone,
         Tool::Contour,
+        Tool::Rig,
         Tool::Liquify,
         Tool::Hand,
         Tool::Transform,
@@ -130,6 +133,7 @@ impl Tool {
             Tool::Gradient => tl!("Gradient"),
             Tool::Clone => tl!("Clone stamp"),
             Tool::Contour => tl!("Contour"),
+            Tool::Rig => tl!("Rigging"),
             Tool::Liquify => tl!("Liquify"),
             Tool::Hand => tl!("Hand"),
             Tool::Transform => tl!("Transform layer"),
@@ -157,6 +161,7 @@ impl Tool {
             Tool::Gradient => "gradient",
             Tool::Clone => "clone",
             Tool::Contour => "contour",
+            Tool::Rig => "rig",
             Tool::Liquify => "liquify",
             Tool::Hand => "hand",
             Tool::Transform => "transform",
@@ -639,6 +644,25 @@ impl ToonApp {
             }
             app.tool = Tool::Transform;
             app.transform_ui.ik = true;
+        }
+        if cli.rig {
+            app.tool = Tool::Rig;
+            let kind = tooncraft_doc::deform::DeformKind::Bone;
+            if let Some(points) = crate::rig_tool::fit_points(&app, kind) {
+                let (layer, frame) = (app.layer, app.frame);
+                let mut posed = points.clone();
+                // the far half swings down by 40° about the middle joint
+                if let (Some(&m), Some(e)) = (points.get(1), posed.get_mut(2)) {
+                    let (s, c) = 40f32.to_radians().sin_cos();
+                    let (dx, dy) = (e.0 - m.0, e.1 - m.1);
+                    *e = (m.0 + dx * c - dy * s, m.1 + dx * s + dy * c);
+                }
+                app.run(Command::AddDeformer { layer, kind, points, name: Some(tl!("Arm").to_owned()), reach: None });
+                app.run(Command::SetDeformerKey { layer, index: 0, frame, points: posed, ease: Default::default() });
+                app.aids.rig.layer = Some(layer);
+                app.aids.rig.chosen = Some(0);
+                app.aids.rig.point = Some(2);
+            }
         }
         if cli.cameras {
             let (w, h) = (app.engine.project.width() as f32, app.engine.project.height() as f32);

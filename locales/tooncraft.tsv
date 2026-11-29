@@ -7,6 +7,7 @@ tooncraft	 frames
 tooncraft	 px	
 tooncraft	 s	
 tooncraft	0: four, or more for a long shot	
+tooncraft	0: the whole drawing	
 tooncraft	1 Each Side	
 tooncraft	1 frame	
 tooncraft	10 %	
@@ -120,6 +121,7 @@ tooncraft	Apply Distort
 tooncraft	Apply Mesh Warp	
 tooncraft	Apply Pose	
 tooncraft	Apply Skew	
+tooncraft	Arm	
 tooncraft	Around	
 tooncraft	Arrange	
 tooncraft	As a GIMP palette (.gpl)	
@@ -148,6 +150,7 @@ tooncraft	Bloat
 tooncraft	Blue	
 tooncraft	BoardCraft Board or Animatic…	
 tooncraft	Body	
+tooncraft	Bone chain	
 tooncraft	Breakdown	
 tooncraft	Brightness	
 tooncraft	Brightness jitter	
@@ -166,6 +169,7 @@ tooncraft	Brush saved
 tooncraft	Brush settings reverted	
 tooncraft	Brush {name} loaded	
 tooncraft	Brushes	
+tooncraft	Build	
 tooncraft	Built-in brushes cannot be changed; duplicate one to make your own	
 tooncraft	Burn in the shot, frame and timecode	
 tooncraft	By	
@@ -227,6 +231,7 @@ tooncraft	Click an area to select the pixels like it
 tooncraft	Click or drag to move the view there; the arrow keys move it too.	
 tooncraft	Click the canvas to pick a colour (Alt+click with any brush)	
 tooncraft	Click the canvas to place text; Enter places it at the keyboard pen	
+tooncraft	Click to drop points (Shift+Enter at the keyboard pen), Enter to finish	
 tooncraft	Click to place points; Enter or double-click finishes	
 tooncraft	Click to zoom in, Alt+click to zoom out, drag left or right to zoom smoothly	
 tooncraft	Clip to Layer Below	
@@ -308,9 +313,11 @@ tooncraft	Dabs per step
 tooncraft	Dark colour	
 tooncraft	Darken	
 tooncraft	Default size	
+tooncraft	Deformer	
 tooncraft	Delete	
 tooncraft	Delete Brush	
 tooncraft	Delete Current Layer	
+tooncraft	Delete Deformer	
 tooncraft	Delete Frame	
 tooncraft	Delete Frame in All Layers	
 tooncraft	Delete Item	
@@ -341,6 +348,7 @@ tooncraft	Done
 tooncraft	Don’t Save	
 tooncraft	Down	
 tooncraft	Drag a point to move it, Shift+drag to change the width there; click a line to choose it	
+tooncraft	Drag a point; Shift+drag moves a joint freely	
 tooncraft	Drag around an area to fill it	
 tooncraft	Drag around the centre to turn the view; double-click puts it upright	
 tooncraft	Drag from start to end; inside the selection when there is one	
@@ -376,6 +384,7 @@ tooncraft	Drawings are moved, never resampled; paint outside the new canvas is c
 tooncraft	Drawings no frame shows	
 tooncraft	Drawn shape	
 tooncraft	Dream	
+tooncraft	Drop Points	
 tooncraft	Drop shadow	
 tooncraft	Drop the text (Escape)	
 tooncraft	Dry chalk	
@@ -424,6 +433,7 @@ tooncraft	Emitter height
 tooncraft	Emitter width	
 tooncraft	Empty	
 tooncraft	Empty Only	
+tooncraft	Envelope	
 tooncraft	Erase	
 tooncraft	Erase Selection	
 tooncraft	Eraser	
@@ -478,6 +488,7 @@ tooncraft	Find a command by its name or key ({key})
 tooncraft	Find a command to add	
 tooncraft	Find brush	
 tooncraft	Fine liner	
+tooncraft	Finish Deformer ({n} points)	
 tooncraft	Finish the line where the pen lifts	
 tooncraft	Finish the stroke first	
 tooncraft	First / last frame	
@@ -487,6 +498,7 @@ tooncraft	Fit
 tooncraft	Fit / actual size	
 tooncraft	Fit Curve to My Hand	
 tooncraft	Fit inside the canvas	
+tooncraft	Fit to Drawing	
 tooncraft	Fit to Window	
 tooncraft	Flat	
 tooncraft	Flatten	
@@ -737,6 +749,7 @@ tooncraft	Lasso select
 tooncraft	Last Frame	
 tooncraft	Last frame	
 tooncraft	Later	
+tooncraft	Lay a deformer of this kind over the drawing	
 tooncraft	Layer	
 tooncraft	Layer Mask	
 tooncraft	Layer above	
@@ -889,6 +902,7 @@ tooncraft	Name, category or kind
 tooncraft	Navigator	
 tooncraft	Nearest (hard edges)	
 tooncraft	Neighbours	
+tooncraft	New	
 tooncraft	New Area	
 tooncraft	New Drawing	
 tooncraft	New Folder	
@@ -914,6 +928,7 @@ tooncraft	Next Frame
 tooncraft	Next Key Drawing	
 tooncraft	Next Line	
 tooncraft	Next Marker	
+tooncraft	Next Point	
 tooncraft	Next drawing	
 tooncraft	Next drawings	
 tooncraft	Next frame	
@@ -924,6 +939,7 @@ tooncraft	No Colour
 tooncraft	No Mark	
 tooncraft	No command matches	
 tooncraft	No cuts: the main camera films the whole shot	
+tooncraft	No deformers on this layer: lay one out in Build mode	
 tooncraft	No drawing files yet: save an item here to use it in other shots.	
 tooncraft	No drawing here to swap	
 tooncraft	No drawing on this frame	
@@ -981,6 +997,7 @@ tooncraft	Offset X
 tooncraft	Offset Y	
 tooncraft	Offset {n} is out of range: use −{max} to +{max}, not 0	
 tooncraft	Offsets	
+tooncraft	On	
 tooncraft	On fours	
 tooncraft	On ones	
 tooncraft	On the current layer at the current frame, as new drawings	
@@ -1139,12 +1156,17 @@ tooncraft	Playback loops back after this frame
 tooncraft	Playback speed; the sound plays only at 100 %	
 tooncraft	Playback starts here	
 tooncraft	Played {name}: {n} steps as one undo step	
+tooncraft	Point X	
+tooncraft	Point Y	
+tooncraft	Point dropped: Shift+Enter drops another, Enter finishes	
+tooncraft	Point {n}	
 tooncraft	Point {n} X	
 tooncraft	Point {n} in	
 tooncraft	Point {n} out	
 tooncraft	Polygon	
 tooncraft	Polyline	
 tooncraft	Portrait, 30 fps	
+tooncraft	Pose	
 tooncraft	Pose name	
 tooncraft	Pose {n}	
 tooncraft	Pose “{name}” on frame {frame}	
@@ -1169,6 +1191,7 @@ tooncraft	Previous Frame
 tooncraft	Previous Key Drawing	
 tooncraft	Previous Line	
 tooncraft	Previous Marker	
+tooncraft	Previous Point	
 tooncraft	Previous colour #{hex}	
 tooncraft	Previous drawing	
 tooncraft	Previous frame	
@@ -1255,6 +1278,7 @@ tooncraft	Remove Key
 tooncraft	Remove Layer Mask	
 tooncraft	Remove Marker	
 tooncraft	Remove Marker Here	
+tooncraft	Remove Pose Key	
 tooncraft	Remove Sound	
 tooncraft	Remove Unused Drawings	
 tooncraft	Remove clip {n}	
@@ -1298,6 +1322,7 @@ tooncraft	Reverse
 tooncraft	Reverse Selected Frames	
 tooncraft	Revert	
 tooncraft	Ribbon	
+tooncraft	Rigging	
 tooncraft	Ripple	
 tooncraft	Rotate 90°	
 tooncraft	Rotate 90° Clockwise	
@@ -1581,6 +1606,7 @@ tooncraft	The shot has no sound
 tooncraft	The size changes around the centre; Canvas Size… keeps another part in place. Each change is one undo step.	
 tooncraft	The tool has no brush	
 tooncraft	The whole picture in the second view	
+tooncraft	There is no drawing here to rig	
 tooncraft	There is no layer above	
 tooncraft	There is no layer below	
 tooncraft	Thicken lines	

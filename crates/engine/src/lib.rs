@@ -22,6 +22,8 @@ mod clone_tests;
 mod command;
 #[cfg(test)]
 mod curves_tests;
+#[cfg(test)]
+mod deform_tests;
 pub mod demo;
 pub mod drawing;
 pub mod drawing_library;

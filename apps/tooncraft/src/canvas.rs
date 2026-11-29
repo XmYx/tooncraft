@@ -326,6 +326,13 @@ fn handle_input(app: &mut ToonApp, ui: &egui::Ui, rect: Rect, resp: &egui::Respo
             let reach = 10.0 / app.view.zoom.max(0.01);
             crate::contour_tool::input(app, at, hover, resp, mods.shift, reach);
         }
+        Tool::Rig => {
+            let at = resp.interact_pointer_pos().map(|p| to_canvas(app, rect, p)).map(|c| (c.x, c.y));
+            let reach = 10.0 / app.view.zoom.max(0.01);
+            let press = ui.input(|i| i.pointer.press_origin()).map(|p| to_canvas(app, rect, p)).map(|c| (c.x, c.y));
+            crate::rig_tool::keys(app, ui.ctx());
+            crate::rig_tool::input(app, at, press, resp, mods.shift, reach);
+        }
         Tool::Liquify => {
             let at = resp.interact_pointer_pos().map(|p| to_canvas(app, rect, p)).map(|c| (c.x, c.y));
             let hover = resp.hover_pos().map(|p| to_canvas(app, rect, p)).map(|c| (c.x, c.y));
@@ -866,6 +873,10 @@ fn keyboard_pen(app: &mut ToonApp, ui: &egui::Ui, resp: &egui::Response) {
             }
             Tool::Hand | Tool::Zoom | Tool::RotateView => {}
             Tool::Text => crate::text_tool::start(app, (pen.x, pen.y)),
+            Tool::Rig => {
+                let shift = ui.input(|i| i.modifiers.shift);
+                crate::rig_tool::enter(app, (pen.x, pen.y), shift);
+            }
             _ if pen.down => {
                 end(app);
                 pen.down = false;
@@ -973,6 +984,9 @@ pub fn show_as(app: &mut ToonApp, ui: &mut egui::Ui, id: egui::Id, main: bool, o
     crate::contour_tool::lines_overlay(&painter, app, &|x, y| c.screen(x, y), pal.accent);
     if app.tool == Tool::Contour {
         crate::contour_tool::overlay(&painter, app, &|x, y| c.screen(x, y), pal.accent);
+    }
+    if app.tool == Tool::Rig {
+        crate::rig_tool::overlay(&painter, app, &|x, y| c.screen(x, y), pal.accent);
     }
     if app.tool == Tool::Liquify {
         crate::liquify_tool::overlay(&painter, app, &|x, y| c.screen(x, y), pal.accent);

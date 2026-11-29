@@ -52,6 +52,8 @@ pub struct DrawAids {
     pub clone: crate::clone_tool::CloneTool,
     /// The contour tool's chosen line and drag.
     pub contour: crate::contour_tool::ContourTool,
+    /// The rigging tool's mode, chosen deformer and points.
+    pub rig: crate::rig_tool::RigTool,
     /// View > Vector Lines: the centre lines and points of the current vector drawing drawn
     /// over the canvas with every tool.
     pub vector_lines: bool,
@@ -88,6 +90,7 @@ impl Default for DrawAids {
             auto_paint_count: 6,
             clone: Default::default(),
             contour: Default::default(),
+            rig: Default::default(),
             vector_lines: false,
             liquify: Default::default(),
             gradient_stops: Vec::new(),

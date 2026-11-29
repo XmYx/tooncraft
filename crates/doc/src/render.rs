@@ -246,7 +246,8 @@ fn draw_layer(
     map: &impl Fn(usize, u32) -> Option<Option<Affine>>,
 ) {
     let Some(layer) = p.layers.get(li) else { return };
-    let drawing = layer.drawing_at(frame).and_then(|d| p.drawing(d));
+    let shown = p.shown_drawing(li, frame);
+    let drawing = shown.as_deref();
     let Some(t) = map(li, frame) else { return };
     let fx = o.effects && tooncraft_fx::is_active(&layer.effects);
     let mask = layer.mask.filter(|m| m.enabled).and_then(|m| p.drawing(m.drawing).map(|s| (m, s)));
@@ -314,12 +315,14 @@ fn time_picture(
 ) -> RgbaImage {
     use tooncraft_fx::EffectKind as K;
     let last = p.length().saturating_sub(1);
-    let Some(layer) = p.layers.get(li) else { return RgbaImage::transparent(w, h) };
+    if p.layers.get(li).is_none() {
+        return RgbaImage::transparent(w, h);
+    }
     // the drawing shown at `f`, through its transform there
     let picture = |f: u32| {
         let mut img = RgbaImage::transparent(w, h);
-        if let (Some(s), Some(t)) = (layer.drawing_at(f).and_then(|d| p.drawing(d)), map(li, f)) {
-            draw(s, &mut img, origin, t.as_ref(), 1.0, None);
+        if let (Some(s), Some(t)) = (p.shown_drawing(li, f), map(li, f)) {
+            draw(&s, &mut img, origin, t.as_ref(), 1.0, None);
         }
         img
     };
@@ -381,7 +384,7 @@ fn motion_blur(
     samples: u32,
     map: &impl Fn(usize, u32) -> Option<Option<Affine>>,
 ) -> Option<RgbaImage> {
-    let s = p.layers.get(li)?.drawing_at(frame).and_then(|d| p.drawing(d))?;
+    let s = p.shown_drawing(li, frame)?;
     let now = map(li, frame)?;
     let next = if frame + 1 < p.length() { map(li, frame + 1).unwrap_or(now) } else { now };
     let prev = frame.checked_sub(1).and_then(|f| map(li, f)).unwrap_or(now);
@@ -397,7 +400,7 @@ fn motion_blur(
         let at = -shutter / 2.0 + shutter * i as f32 / (n - 1) as f32;
         let t = if at >= 0.0 { lerp_affine(now, next, at.min(1.0)) } else { lerp_affine(now, prev, (-at).min(1.0)) };
         one.data.fill(0);
-        draw(s, &mut one, origin, non_identity(t).as_ref(), 1.0, None);
+        draw(&s, &mut one, origin, non_identity(t).as_ref(), 1.0, None);
         for (acc, v) in sum.iter_mut().zip(&one.data) {
             *acc += *v as u32;
         }
@@ -442,9 +445,9 @@ fn adjust(
     let sources = source_images(p, li, frame, origin, (w, h), (0, 0, w, h), map);
     let below = target.clone();
     tooncraft_fx::apply_stack_with(&mut adjusted, origin, &layer.effects, frame, tooncraft_fx::Inputs { below: Some(&below), layers: &sources });
-    if let Some(s) = layer.drawing_at(frame).and_then(|d| p.drawing(d)) {
+    if let Some(s) = p.shown_drawing(li, frame) {
         let mut shape = RgbaImage::transparent(w, h);
-        draw(s, &mut shape, origin, t.as_ref(), 1.0, None);
+        draw(&s, &mut shape, origin, t.as_ref(), 1.0, None);
         keep_by(&mut adjusted, &shape, |px| px[3]);
     }
     if let Some((m, ms)) = layer.mask.filter(|m| m.enabled).and_then(|m| p.drawing(m.drawing).map(|s| (m, s))) {
@@ -478,10 +481,10 @@ fn source_images(
         .into_iter()
         .filter_map(|id| {
             let si = p.layer_index(crate::LayerId(id)).filter(|si| *si != li)?;
-            let s = p.layers.get(si)?.drawing_at(frame).and_then(|d| p.drawing(d))?;
+            let s = p.shown_drawing(si, frame)?;
             let t = map(si, frame)?;
             let mut img = RgbaImage::transparent(size.0, size.1);
-            draw(s, &mut img, origin, t.as_ref(), 1.0, None);
+            draw(&s, &mut img, origin, t.as_ref(), 1.0, None);
             Some((id, if part == (0, 0, size.0, size.1) { img } else { img.crop(part.0, part.1, part.2, part.3) }))
         })
         .collect()

@@ -12,6 +12,7 @@
 #![forbid(unsafe_code)]
 
 pub mod coverage;
+pub mod deform;
 pub mod fill;
 mod image;
 mod pixel;

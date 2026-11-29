@@ -233,6 +233,7 @@ mod tests {
             mask: None,
             adjustment: false,
             reference: false,
+            deformers: Vec::new(),
             cells,
         }
     }

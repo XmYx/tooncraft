@@ -397,6 +397,7 @@ mod tests {
             mask: None,
             adjustment: false,
             reference: false,
+            deformers: Vec::new(),
             clip: false,
             lock_alpha: false,
             vector: false,
