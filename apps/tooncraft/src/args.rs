@@ -12,7 +12,7 @@ Options:
                              pegs, library, effects, sound, lipsync, timing, history, drawings,
                              curves, palette, view2, navigator, tool-properties, script)
   --open <NAME>              open a window: preferences, export, shortcuts, find, new-shot, canvas-size,
-                             start, scene, colour-picker, reference, icons, radial, import-video, pen, print-frames
+                             start, scene, colour-picker, reference, icons, radial, import-video, pen, print-frames, script-tools
   --second-view <LOOK>       show the second view in a look: shot, drawing, camera, side
   --layout <NAME>            start in a layout: drawing, timing, ink-paint, sheet, scripting
   --vertical                 show the exposure sheet down the page
@@ -75,7 +75,7 @@ pub struct Cli {
 }
 
 /// The windows `--open` knows.
-pub const OPEN_NAMES: [&str; 15] = [
+pub const OPEN_NAMES: [&str; 16] = [
     "preferences",
     "export",
     "shortcuts",
@@ -91,6 +91,7 @@ pub const OPEN_NAMES: [&str; 15] = [
     "import-video",
     "pen",
     "print-frames",
+    "script-tools",
 ];
 /// The right-click menus `--context-menu` knows.
 pub const CONTEXT_MENU_NAMES: [&str; 11] = ["canvas", "selection", "cell", "ruler", "layer", "tool", "tab", "swatch", "brush", "library", "onion"];
