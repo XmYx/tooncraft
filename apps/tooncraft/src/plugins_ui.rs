@@ -23,6 +23,8 @@ fn note(ui: &mut Ui, text: impl Into<String>) {
 pub const PALETTE_PREFIX: &str = "script:";
 /// Plugins kept enabled in the preferences.
 pub const MAX_ENABLED: usize = plugins::MAX_PLUGINS;
+/// Command slots for tool scripts (`script.slot_1` … `script.slot_9`).
+pub const SLOTS: usize = 9;
 
 #[derive(Default)]
 pub struct State {
@@ -52,12 +54,59 @@ impl State {
     }
 }
 
-fn enabled(app: &ToonApp, id: &str) -> bool {
-    app.preferences.prefs.plugins_enabled.iter().any(|e| e == id)
+/// What the preferences keep for an enabled plugin: its folder and its content's fingerprint.
+fn consent(p: &Plugin) -> String {
+    format!("{}@{}", p.id, p.fingerprint)
+}
+
+/// Enabled, for exactly the content the user enabled.
+fn enabled(app: &ToonApp, p: &Plugin) -> bool {
+    let c = consent(p);
+    app.preferences.prefs.plugins_enabled.iter().any(|e| *e == c)
+}
+
+/// Enabled once, but its files changed since: it is off until enabled again.
+fn changed(app: &ToonApp, p: &Plugin) -> bool {
+    let prefix = format!("{}@", p.id);
+    !enabled(app, p) && app.preferences.prefs.plugins_enabled.iter().any(|e| e.starts_with(&prefix))
 }
 
 fn enabled_plugins(app: &ToonApp) -> impl Iterator<Item = &Plugin> {
-    app.plugins.plugins.iter().filter_map(|p| p.as_ref().ok()).filter(|p| enabled(app, &p.id))
+    app.plugins.plugins.iter().filter_map(|p| p.as_ref().ok()).filter(|p| enabled(app, p))
+}
+
+/// The tool in command slot `n` (1-based), when it can run now.
+pub fn slot_tool(app: &ToonApp, n: usize) -> Option<Tool> {
+    let key = app.preferences.prefs.script_slots.get(n.checked_sub(1)?)?;
+    if key.is_empty() { None } else { tool(app, key) }
+}
+
+/// `script.slot_<n>`: run the tool in slot `n`.
+pub fn run_slot(app: &mut ToonApp, n: usize) {
+    match slot_tool(app, n) {
+        Some(t) => run_tool(app, &t.key),
+        None => app.set_status(tlf!("Slot {n} is empty", n = n)),
+    }
+}
+
+/// The slot (1-based) the tool `key` is in.
+fn slot_of(app: &ToonApp, key: &str) -> Option<usize> {
+    app.preferences.prefs.script_slots.iter().position(|k| k == key).map(|i| i + 1)
+}
+
+/// Put the tool `key` in slot `n` (1-based; `None` takes it out of its slot).
+pub fn set_slot(app: &mut ToonApp, key: &str, n: Option<usize>) {
+    let slots = &mut app.preferences.prefs.script_slots;
+    for s in slots.iter_mut().filter(|s| *s == key) {
+        s.clear();
+    }
+    if let Some(n) = n.filter(|n| (1..=SLOTS).contains(n)) {
+        if slots.len() < n {
+            slots.resize(n, String::new());
+        }
+        slots[n - 1] = key.to_string();
+    }
+    crate::preferences::save_now(app);
 }
 
 /// Every tool that can run now: the user's scripts and the enabled plugins' tools.
@@ -115,10 +164,12 @@ pub fn is_palette_id(id: &str) -> bool {
 }
 
 fn set_enabled(app: &mut ToonApp, id: &str, on: bool) {
+    let Some(c) = app.plugins.plugins.iter().filter_map(|p| p.as_ref().ok()).find(|p| p.id == id).map(consent) else { return };
     let list = &mut app.preferences.prefs.plugins_enabled;
-    list.retain(|e| e != id);
+    let prefix = format!("{id}@");
+    list.retain(|e| !e.starts_with(&prefix));
     if on && list.len() < MAX_ENABLED {
-        list.push(id.to_string());
+        list.push(c);
     }
     crate::preferences::save_now(app);
 }
@@ -142,9 +193,26 @@ fn tool_row(app: &mut ToonApp, ui: &mut Ui, t: &Tool, act: &mut Option<Act>) {
             if ui.small_button(tl!("Add to Palette")).on_hover_text(tl!("A button for it in the tool palette shown")).clicked() {
                 *act = Some(Act::Palette(t.key.clone()));
             }
+            // a slot makes it a command: a key, a pen button, Find Command, the radial menu
+            let now = slot_of(app, &t.key);
+            let shown = now.map_or_else(|| tl!("No slot").to_string(), |n| tlf!("Slot {n}", n = n).to_string());
+            egui::ComboBox::from_id_salt("slot")
+                .selected_text(shown)
+                .show_ui(ui, |ui| {
+                    if ui.selectable_label(now.is_none(), tl!("No slot")).clicked() {
+                        *act = Some(Act::Slot(t.key.clone(), None));
+                    }
+                    for n in 1..=SLOTS {
+                        let key = crate::commands::get(&format!("script.slot_{n}")).map(|c| c.key_text(app)).unwrap_or_default();
+                        if ui.selectable_label(now == Some(n), tlf!("Slot {n} ({key})", n = n, key = key)).clicked() {
+                            *act = Some(Act::Slot(t.key.clone(), Some(n)));
+                        }
+                    }
+                })
+                .response
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tlf!("Command slot for {tool}", tool = t.label)));
         });
     });
-    let _ = app;
 }
 
 enum Act {
@@ -152,6 +220,7 @@ enum Act {
     Effect(String),
     Palette(String),
     Enable(String, bool),
+    Slot(String, Option<usize>),
     Reload,
 }
 
@@ -189,10 +258,14 @@ pub fn section(app: &mut ToonApp, ui: &mut Ui) {
                 }
                 Ok(p) => {
                     ui.push_id(&p.id, |ui| {
-                        let mut on = enabled(app, &p.id);
+                        let mut on = enabled(app, p);
                         let title = if p.version.is_empty() { p.name.clone() } else { format!("{} {}", p.name, p.version) };
                         if ui.checkbox(&mut on, tlf!("Enable {plugin}", plugin = title)).changed() {
                             act = Some(Act::Enable(p.id.clone(), on));
+                        }
+                        if changed(app, p) {
+                            let warn = ui.visuals().warn_fg_color;
+                            ui.add(egui::Label::new(egui::RichText::new(tl!("Its files changed since you enabled it: check them, then enable it again")).color(warn)).wrap());
                         }
                         if !p.description.is_empty() {
                             note(ui, p.description.clone());
@@ -222,6 +295,7 @@ pub fn section(app: &mut ToonApp, ui: &mut Ui) {
         Some(Act::Effect(k)) => apply_effect(app, &k),
         Some(Act::Palette(k)) => add_to_palette(app, &k),
         Some(Act::Enable(id, on)) => set_enabled(app, &id, on),
+        Some(Act::Slot(key, n)) => set_slot(app, &key, n),
         Some(Act::Reload) => {
             app.plugins.reload();
             app.set_status(tlf!("Found {s} scripts and {p} plugins", s = app.plugins.scripts.len(), p = app.plugins.plugins.len()));

@@ -59,8 +59,11 @@ pub struct Prefs {
     pub tool_rail: std::collections::BTreeMap<String, String>,
     /// The custom tool palettes and the radial menu's palette.
     pub palettes: crate::tool_palettes::Palettes,
-    /// The plugins the user enabled, by folder name (none until enabled).
+    /// The plugins the user enabled, as `<folder name>@<fingerprint>`: a plugin whose files
+    /// changed since is off again until enabled again (none until enabled).
     pub plugins_enabled: Vec<String>,
+    /// The tool script in each command slot (`script.slot_1`…), by key; "" for an empty slot.
+    pub script_slots: Vec<String>,
 }
 
 pub const AUTOSAVE_RANGE: (u32, u32) = (10, 900);
@@ -93,6 +96,7 @@ impl Default for Prefs {
             tool_rail: Default::default(),
             palettes: Default::default(),
             plugins_enabled: Vec::new(),
+            script_slots: Vec::new(),
         }
     }
 }
@@ -122,6 +126,7 @@ impl Prefs {
             pen_buttons: self.pen_buttons.clone().map(|id| if crate::commands::get(&id).is_some() { id } else { String::new() }),
             palettes: self.palettes.clone().sanitized(),
             plugins_enabled: self.plugins_enabled.iter().filter(|id| id.len() <= 200).take(crate::plugins_ui::MAX_ENABLED).cloned().collect(),
+            script_slots: self.script_slots.iter().take(crate::plugins_ui::SLOTS).map(|k| if k.len() <= 300 { k.clone() } else { String::new() }).collect(),
             language: sanitized_language(&self.language),
             ..self
         }

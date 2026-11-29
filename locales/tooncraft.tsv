@@ -274,6 +274,7 @@ tooncraft	Colours already premultiplied
 tooncraft	Colours you paint with show up here	
 tooncraft	Comic	
 tooncraft	Command	
+tooncraft	Command slot for {tool}	
 tooncraft	Concentric ruler	
 tooncraft	Contour	
 tooncraft	Copied	
@@ -713,6 +714,7 @@ tooncraft	Invert Layer Mask
 tooncraft	Invert selection	
 tooncraft	Iris	
 tooncraft	Its cuts go with it	
+tooncraft	Its files changed since you enabled it: check them, then enable it again	
 tooncraft	Its first {n} commands, on the radial menu's key	
 tooncraft	Its script or plugin is gone or turned off	
 tooncraft	JPEG Sequence	
@@ -988,6 +990,7 @@ tooncraft	No room for more palettes
 tooncraft	No settings folder on this system, so My Drawings is not available.	
 tooncraft	No settings folder: tools and plugins are not read	
 tooncraft	No shape yet: nothing is kept	
+tooncraft	No slot	
 tooncraft	No sound in this shot.	
 tooncraft	No such layer	
 tooncraft	No symmetry	
@@ -1496,6 +1499,10 @@ tooncraft	Size preset
 tooncraft	Skew	
 tooncraft	Skew along x, degrees	
 tooncraft	Skew along y, degrees	
+tooncraft	Slot {n}	
+tooncraft	Slot {n} ({key})	
+tooncraft	Slot {n} is empty	
+tooncraft	Slot {n} is empty: put a tool script in it from the Script panel's Tools and plugins list	
 tooncraft	Slow at both ends	
 tooncraft	Slow end (1s to 3s)	
 tooncraft	Slow start (3s to 1s)	
@@ -1690,6 +1697,7 @@ tooncraft	Too many saved workspaces
 tooncraft	Tool	
 tooncraft	Tool Palette	
 tooncraft	Tool Properties	
+tooncraft	Tool Script {n}: {tool}	
 tooncraft	Tool palette	
 tooncraft	Tool: {tool}	
 tooncraft	Tools and plugins	
