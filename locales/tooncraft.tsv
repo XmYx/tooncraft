@@ -31,6 +31,7 @@ tooncraft	A new layer
 tooncraft	A new peg; with a peg selected, the new one hangs from it	
 tooncraft	A palette holds up to {n} commands	
 tooncraft	A picture to draw from, with an eyedropper	
+tooncraft	A script is at most {n} bytes; the rest was cut off	
 tooncraft	A short bouncing-ball shot to try things on	
 tooncraft	A shot keeps at least one layer	
 tooncraft	A take holds at most {n} keys: the rest was not recorded	
@@ -291,6 +292,7 @@ tooncraft	Could not play {name}: {error}
 tooncraft	Could not save the effects: {error}	
 tooncraft	Could not save the macro: {error}	
 tooncraft	Could not save the palette: {error}	
+tooncraft	Could not save the script: a script is at most {n} bytes	
 tooncraft	Could not save the script: {error}	
 tooncraft	Could not save: {error}	
 tooncraft	Create	
@@ -335,6 +337,7 @@ tooncraft	Difference
 tooncraft	Digits in frame numbers	
 tooncraft	Direction	
 tooncraft	Discard	
+tooncraft	Discard Changes	
 tooncraft	Displace by layer	
 tooncraft	Display	
 tooncraft	Dissolve	
@@ -700,6 +703,7 @@ tooncraft	JPEG Sequence
 tooncraft	JPEG Sequence…	
 tooncraft	Jitter	
 tooncraft	Joints	
+tooncraft	Keep Editing	
 tooncraft	Keep Overlap	
 tooncraft	Keep in place	
 tooncraft	Keep proportions	
@@ -1334,7 +1338,8 @@ tooncraft	Ruler move cancelled
 tooncraft	Rulers	
 tooncraft	Rulers on: strokes started near a grid line follow it; right-click Rulers to add a ruler	
 tooncraft	Run	
-tooncraft	Run the script on the shot as one undo step (Ctrl+Enter)	
+tooncraft	Run Script	
+tooncraft	Run the script on the shot as one undo step ({key}, or Ctrl+Enter in the editor)	
 tooncraft	S-curve	
 tooncraft	Safe Areas	
 tooncraft	Safe area	
@@ -1352,6 +1357,7 @@ tooncraft	Save New Version
 tooncraft	Save Palette…	
 tooncraft	Save Pose	
 tooncraft	Save Preset…	
+tooncraft	Save Script	
 tooncraft	Save Script As…	
 tooncraft	Save Stack…	
 tooncraft	Save Workspace As…	
@@ -1767,6 +1773,7 @@ tooncraft	Zoom the timeline out
 tooncraft	Zoom view	
 tooncraft	a command or a key, like Ctrl+Z	
 tooncraft	a name or a key	
+tooncraft	a script is at most {n} bytes	
 tooncraft	and	
 tooncraft	becomes the current colour	
 tooncraft	blank	
@@ -1789,6 +1796,7 @@ tooncraft	of {total}
 tooncraft	peg key	
 tooncraft	stroke {ms} ms	
 tooncraft	the file is larger than {mb} MB	
+tooncraft	the file is not text (UTF-8)	
 tooncraft	the file is too large	
 tooncraft	to	
 tooncraft	x {x}  y {y}	
@@ -1811,6 +1819,7 @@ tooncraft	{name} and {n} more
 tooncraft	{name} bar	
 tooncraft	{name} curve: {count} keys	
 tooncraft	{name} failed: {error}	
+tooncraft	{name} has changes that are not saved. Discard them?	
 tooncraft	{name} is a favourite	
 tooncraft	{name} is no longer a favourite	
 tooncraft	{name} ran: {n} commands	
