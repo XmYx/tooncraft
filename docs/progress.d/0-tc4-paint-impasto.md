@@ -1,0 +1,1 @@
+- 2026-11-29: Thick paint (impasto): dabs build the paint's thickness and each stroke is lit from one side when it ends (depth, light direction, shine), in the brush editor and `.toonbrush` files.

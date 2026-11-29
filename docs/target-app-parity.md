@@ -154,7 +154,7 @@ Weight: 9
 | Watercolour edges: darkening and bleeding | TV CS PD | D | M | Edge pooling and bleeding into the paper, worked out at the end of the stroke from its footprint, in the same undo step; on by default in the watercolour brush |
 | Smudge brush | all | D | M | Drags the layer's colour along the stroke; one undo step |
 | Blur and soften brush | TV CS PD | D | S | The Blur and Fine blur brushes (the smudge brush at full pickup): each pixel moves towards its neighbourhood's mean |
-| Thick paint with depth and lighting (impasto) | TV CS PD | M | L | |
+| Thick paint with depth and lighting (impasto) | TV CS PD | D | L | Brush editor ▸ Thick paint: every dab builds the paint's thickness (more where it is laid over, shaped by grain and dual tips) and the stroke is lit from one side when it ends, with depth, light direction and shine; in `.toonbrush` files (`impasto`, [format](toonbrush-format.md)). The relief belongs to each stroke: a later stroke paints over it rather than adding to it |
 | Dual tips (a second tip or texture masking the first) | CS PD | D | M | Brush editor ▸ Dual tip: a round or image second tip, 1 to 8 copies per dab with their own size, scatter and turn, masking the first (both tips, the fainter, or cut out); kept in `.toonbrush` files with its image (`dual`, [format](toonbrush-format.md)) |
 | Scatter and spray brushes (many dabs per step) | TV CS PD | D | M | Dabs per step (1 to 32) with position jitter |
 | Pattern and ribbon brushes (an image repeated along the stroke) | TV CS | D | M | Tip layout in the brush editor: Pattern lays the image tip end to end, turned along the stroke; Ribbon stretches it along the stroke as one seamless band (`tip_mode`) |
