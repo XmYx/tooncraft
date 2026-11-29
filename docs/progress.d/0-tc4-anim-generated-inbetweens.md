@@ -1,0 +1,1 @@
+- 2026-11-29: Generated inbetweens: Timing panel > Generate Inbetweens fills new drawings between two vector keys with lines morphed from them, along the spacing chart (`generate_inbetweens`).

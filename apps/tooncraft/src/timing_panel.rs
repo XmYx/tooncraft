@@ -104,8 +104,17 @@ fn panel_body(app: &mut ToonApp, ui: &mut egui::Ui) {
     ui.checkbox(&mut app.timing_ui.guides, tl!("Guides on a layer above"));
     ui.horizontal(|ui| {
         if ui.button(tl!("Add Inbetweens")).on_hover_text(tl!("New drawings between this drawing and the next, placed along the spacing")).clicked() {
-            let (count, ease, guides) = (app.timing_ui.count, app.timing_ui.ease, app.timing_ui.guides);
-            app.run(Command::AddInbetweens { layer: li, frame, count, ease, guides });
+            add_inbetweens(app);
+        }
+        // morphing needs vector lines on both keys; the engine says which is missing
+        let vector = current.is_some_and(|d| app.engine.project.vectors.contains_key(&d));
+        if ui
+            .add_enabled(vector, egui::Button::new(tl!("Generate Inbetweens")))
+            .on_hover_text(tl!("New drawings between this drawing and the next, their lines morphed from the two and placed along the spacing"))
+            .on_disabled_hover_text(tl!("Generated inbetweens morph vector lines: draw both keys on a vector layer"))
+            .clicked()
+        {
+            generate_inbetweens(app);
         }
         let (from, to) = range(app);
         if ui.button(tl!("Re-time Between Keys")).on_hover_text(tl!("Keys and breakdowns stay put; the drawings between them follow the spacing")).clicked() {
@@ -187,4 +196,20 @@ fn chart(app: &ToonApp, ui: &mut egui::Ui) {
         painter.line_segment([pos2(x(t), y2 - 5.0), pos2(x(t), y2 + 5.0)], Stroke::new(1.5, accent));
     }
     painter.text(pos2(x1, rect.top()), egui::Align2::RIGHT_TOP, tlf!("{n} frames", n = b - a), egui::FontId::proportional(10.0), Color32::from_gray(150));
+}
+
+/// Add Inbetweens (the Timing panel's count, spacing and guides) at the current frame; also the
+/// `frame.add_inbetweens` command.
+pub fn add_inbetweens(app: &mut ToonApp) {
+    let (layer, frame, count, ease, guides) = (app.layer, app.frame, app.timing_ui.count, app.timing_ui.ease, app.timing_ui.guides);
+    app.run(Command::AddInbetweens { layer, frame, count, ease, guides });
+}
+
+/// Generate Inbetweens (the Timing panel's count and spacing) at the current frame; also the
+/// `frame.generate_inbetweens` command.
+pub fn generate_inbetweens(app: &mut ToonApp) {
+    let (layer, frame, count, ease) = (app.layer, app.frame, app.timing_ui.count, app.timing_ui.ease);
+    if app.run(Command::GenerateInbetweens { layer, frame, count, ease }) {
+        app.set_status(tlf!("Generated {n} inbetweens", n = count));
+    }
 }

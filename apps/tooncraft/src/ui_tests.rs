@@ -868,3 +868,30 @@ fn export_menu_offers_webp_tga_tiff_and_layered_frames() {
         h.get(By::new().role(egui::Role::Button).label(label));
     }
 }
+
+#[test]
+fn timing_panel_generates_inbetweens_between_two_vector_keys() {
+    use tooncraft_engine::Command;
+    let mut h = harness(false);
+    h.run();
+    let s = h.state_mut();
+    s.run(Command::SetLayerVector { layer: 0, vector: true });
+    for (frame, y) in [(0u32, 40.0f32), (8, 120.0)] {
+        let points = [(20.0f32, y), (180.0, y)].iter().map(|(x, y)| tooncraft_vector::VPoint::new(*x, *y, 6.0)).collect();
+        s.run(Command::VectorStroke { layer: 0, frame, color: [0, 0, 0, 255], points, tolerance: 0.6, style: Default::default() });
+    }
+    s.frame = 0;
+    s.workspace.raise(crate::dock::Pane::Timing);
+    h.run();
+    h.run();
+    let count = |h: &Harness<'static, ToonApp>| h.state().engine.project.drawing_count();
+    let before = count(&h);
+    h.get(By::new().role(egui::Role::Button).label("Generate Inbetweens")).click();
+    h.run();
+    h.run();
+    let n = h.state().timing_ui.count as usize;
+    assert_eq!(count(&h), before + n, "{n} new drawings");
+    assert_eq!(h.state().engine.undo_label(), Some("Generate inbetweens"));
+    let mid = h.state().engine.project.drawing_at(0, 4);
+    assert!(mid.is_some_and(|d| h.state().engine.project.vectors.contains_key(&d)), "the inbetweens keep vector lines");
+}

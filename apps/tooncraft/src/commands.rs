@@ -540,6 +540,11 @@ pub static ALL: &[Cmd] = &[
     when(cmd("cell.hold_8", tlm!("8 frames"), None, G::Frame, NoKey, mc::run_hold), mc::has_drawing),
     toggle(when(cmd("cell.mark_key", tlm!("Key"), Some(Icon::MarkKey), G::Frame, NoKey, mc::run_mark), mc::has_drawing), mc::is_key),
     toggle(when(cmd("cell.mark_breakdown", tlm!("Breakdown"), Some(Icon::MarkBreakdown), G::Frame, NoKey, mc::run_mark), mc::has_drawing), mc::is_breakdown),
+    when(cmd("frame.add_inbetweens", tlm!("Add Inbetweens"), None, G::Frame, NoKey, |a, _, _| crate::timing_panel::add_inbetweens(a)), mc::has_drawing),
+    when(
+        cmd("frame.generate_inbetweens", tlm!("Generate Inbetweens"), None, G::Frame, NoKey, |a, _, _| crate::timing_panel::generate_inbetweens(a)),
+        mc::has_drawing,
+    ),
     toggle(when(cmd("cell.mark_inbetween", tlm!("In-between"), Some(Icon::MarkInbetween), G::Frame, NoKey, mc::run_mark), mc::has_drawing), mc::is_inbetween),
     toggle(when(cmd("cell.mark_none", tlm!("No Mark"), None, G::Frame, NoKey, mc::run_mark), mc::has_drawing), mc::is_unmarked),
     cmd("cell.copy", tlm!("Copy Frames"), Some(Icon::Copy), G::Frame, NoKey, mc::run_cells),
@@ -584,6 +589,16 @@ pub static ALL: &[Cmd] = &[
         crate::layer_fx::is_inverted,
     ),
     when(cmd("layer.mask_remove", tlm!("Remove Layer Mask"), None, G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::has_mask),
+    // the compositing graph (the Compositing panel; node commands act on the node last clicked)
+    cmd("comp.add_node", tlm!("Add Compositing Node…"), Some(Icon::Nodes), G::Layer, NoKey, crate::comp_panel::run),
+    when(cmd("comp.from_layers", tlm!("Build Compositing Graph From Layers"), Some(Icon::Nodes), G::Layer, NoKey, crate::comp_panel::run), not_stroking),
+    toggle(
+        when(cmd("comp.enabled", tlm!("Use the Compositing Graph"), None, G::Layer, NoKey, crate::comp_panel::run), crate::comp_panel::has_nodes),
+        crate::comp_panel::is_enabled,
+    ),
+    when(cmd("comp.view_node", tlm!("View Node"), None, G::Layer, NoKey, crate::comp_panel::run), crate::comp_panel::has_target),
+    when(cmd("comp.disconnect_node", tlm!("Disconnect Node"), None, G::Layer, NoKey, crate::comp_panel::run), crate::comp_panel::target_linked),
+    when(cmd("comp.delete_node", tlm!("Delete Node"), Some(Icon::Delete), G::Layer, NoKey, crate::comp_panel::run), crate::comp_panel::has_target),
     toggle(cmd("layer.label_red", tlm!("Red"), Some(Icon::Label), G::Layer, NoKey, mc::run_label), mc::label_red),
     toggle(cmd("layer.label_orange", tlm!("Orange"), Some(Icon::Label), G::Layer, NoKey, mc::run_label), mc::label_orange),
     toggle(cmd("layer.label_yellow", tlm!("Yellow"), Some(Icon::Label), G::Layer, NoKey, mc::run_label), mc::label_yellow),
