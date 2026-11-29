@@ -32,6 +32,9 @@ pub struct RenderOptions {
     /// Depth of field: blur each layer by its distance from the focus (the camera's render sets
     /// it; `None` keeps every layer sharp).
     pub defocus: Option<crate::camera::Defocus>,
+    /// Draw guide layers ([`crate::Layer::guide`]): on for the screen, off (the default) for
+    /// every export, so a forgotten export path still leaves them out.
+    pub guides: bool,
     /// Where 3D reference layers are seen from (the camera's render sets it; `None`: the flat
     /// camera at rest, so a model sits on the canvas as placed).
     pub view: Option<crate::camera::View3d>,
@@ -47,6 +50,7 @@ impl Default for RenderOptions {
             references_with: None,
             space: None,
             effects: true,
+            guides: false,
             defocus: None,
             view: None,
         }
@@ -187,6 +191,10 @@ fn layers(p: &Project, frame: u32, img: &mut RgbaImage, origin: (u32, u32), o: R
     let mut li = 0;
     while li < n {
         let Some(layer) = p.layers.get(li) else { break };
+        if layer.guide && !o.guides {
+            li += 1;
+            continue;
+        }
         if let Some(cur) = o.references_with
             && li != cur
             && !layer.reference
@@ -974,6 +982,23 @@ mod tests {
             e.enabled = false;
         }
         assert_eq!(render_frame(&p, 0, RenderOptions::default()), plain);
+    }
+
+    #[test]
+    fn guide_layers_show_on_screen_and_stay_out_of_renders() {
+        let mut p = Project::new("t", 8, 8, 24, 1).unwrap();
+        let red = p.add_drawing(None).unwrap();
+        p.drawing_mut(red).unwrap().tile_mut(0).unwrap().bytes_mut()[0..4].copy_from_slice(&[255, 0, 0, 255]);
+        p.layers[0].cells = vec![Cell::Key(red)];
+        p.layers[0].guide = true;
+        let export = RenderOptions { paper: false, ..Default::default() };
+        let screen = RenderOptions { guides: true, ..export };
+        assert_eq!(render_frame(&p, 0, export).pixel(0, 0)[3], 0, "left out by default");
+        assert_eq!(render_frame(&p, 0, RenderOptions { only_layer: Some(0), ..export }).pixel(0, 0)[3], 0, "and from per-layer renders");
+        assert_eq!(render_camera(&p, 0, export).pixel(0, 0)[3], 0, "and from the camera");
+        assert_eq!(render_frame(&p, 0, screen).pixel(0, 0), [255, 0, 0, 255], "shown on screen");
+        p.layers[0].guide = false;
+        assert_eq!(render_frame(&p, 0, export).pixel(0, 0), [255, 0, 0, 255]);
     }
 
     #[test]

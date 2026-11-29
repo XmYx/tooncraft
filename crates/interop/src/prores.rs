@@ -75,12 +75,16 @@ fn to_frame(img: &RgbaImage, chroma: ChromaFormat, depth: u8, alpha: bool) -> Re
 /// Write frames `start..end` as a ProRes QuickTime movie: 4444 with alpha when `alpha`, else
 /// 422 HQ on the paper. The file is replaced atomically.
 pub fn export_mov(p: &Project, path: &Path, start: u32, end: u32, alpha: bool) -> Result<()> {
+    // guide layers are drawn over, never exported
+    let p = &*p.without_guides();
     write_mov(p, path, start, end, alpha, None)
 }
 
 /// One ProRes 4444 movie with alpha per visible layer, `<dir>/<Layer>.mov`, each with the layer's
 /// effects and opacity baked in (as the per-layer PNG sequences). Returns the files written.
 pub fn export_layer_movs(p: &Project, dir: &Path, start: u32, end: u32) -> Result<Vec<std::path::PathBuf>> {
+    // guide layers are drawn over, never exported
+    let p = &*p.without_guides();
     check_range(p, start, end)?;
     crate::common::create_dir(dir)?;
     let names = crate::common::track_names(&p.layers);

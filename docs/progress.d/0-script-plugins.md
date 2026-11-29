@@ -1,0 +1,1 @@
+- 2026-11-29: Tool scripts and plugins: every script in the scripts folder is a button (also in tool palettes), and plugins add sandboxed tool scripts and effect stacks once the user enables them; no native code.

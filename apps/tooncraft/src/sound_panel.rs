@@ -175,6 +175,7 @@ pub fn show(app: &mut ToonApp, ui: &mut egui::Ui) {
             }
         }
     });
+    crate::mic::controls(app, ui);
     if !app.sound.error.is_empty() {
         ui.colored_label(egui::Color32::from_rgb(220, 120, 90), &app.sound.error);
     }

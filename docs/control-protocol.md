@@ -19,7 +19,7 @@ hand a script can do.
 | `reverse`, `cycle` | `layer`, `from`, `to` (+ `times` for `cycle`) |
 | `import_images` | `paths`, `frame`, `hold`, `name` |
 | `import_layers`, `import_gif` | `path` (PSD / PSB / OpenRaster, or GIF), `frame` |
-| `import_video` | `path` (MP4 or QuickTime, H.264 or H.265), `frame` (default 0), `options` (`from_seconds`, `every`, `max_frames` (0 = as many as fit), `reference` (default true: bottom, locked, half opacity), `grow` (default true: lengthen the shot to fit)) |
+| `import_video` | `path` (MP4 or QuickTime, H.264 or H.265), `frame` (default 0), `options` (`from_seconds`, `every`, `max_frames` (0 = as many as fit), `reference` (default true: bottom, locked, half opacity, a guide layer), `grow` (default true: lengthen the shot to fit)) |
 | `import_sheet` | `path` (an XDTS sheet; drawings are read from the folders beside it) |
 | `set_sound` | `path` (replaces every clip with this file; absent removes all sound), `offset` frames |
 | `add_sound`, `remove_sound`, `move_sound` | `path`, `offset`, `track`; `index`; `offset` and `index` (default 0) |
@@ -43,6 +43,7 @@ hand a script can do.
 | `set_model_joint`, `remove_model_pose` | `layer`, `frame`; `joint` (`hips`, `waist`, `chest`, `neck`, `head`, `left_shoulder`, `left_elbow`, `left_wrist`, the same on the right, `left_hip`, `left_knee`, `left_ankle`, the same on the right), `bend`, `twist`, `swing` (degrees). The figure only |
 | `set_model_look` | `layer`, optional `look` (`shaded`, `lines`, `silhouette`), optional `tint` ([r, g, b]) |
 | `add_camera`, `rename_camera`, `remove_camera`, `set_camera_cut`, `remove_camera_cut` | `add_camera`: `name`, optional `from` (a camera to copy); `rename_camera`: `camera`, `name`; `remove_camera`: `camera` (not 0; its cuts go, later cameras move down one); `set_camera_cut`: `frame`, `camera` (from that frame on, film through it); `remove_camera_cut`: `frame`. `set_camera_key`, `remove_camera_key`, `set_camera`, `add_camera_shake` and `remove_camera_shake` take an optional `camera` (0, the main camera, by default). At most 32 cameras besides the main one and 2000 cuts |
+| `move_camera_keys`, `remove_camera_keys`, `move_opacity_keys`, `remove_opacity_keys` | `move_camera_keys`: `camera` (default 0), `frames`, `by_frames`, optional `value` (`x`, `y`, `zoom`, `angle`) and `by_value`; `move_opacity_keys`: `layer`, `frames`, `by_frames`, `by_value`; the `remove_` forms take `frames` (and `camera` or `layer`). A move is refused whole when a key would leave the shot or land on a key that is not moving |
 | `import_boards` | `path` (a `.boardcraft` file), `frame` (start, default 0), `camera` (default true) |
 | `resize_canvas` | `width`, `height`, `anchor` ([x, y] in 0…1, default centre); drawings move, never resample |
 | `crop_canvas` | `x`, `y`, `width`, `height` |
@@ -50,6 +51,7 @@ hand a script can do.
 | `apply_timing` | `layer`, `from`, `to`, `preset` (`{"kind":"even","frames":2}`, `slow_start`, `slow_end`, `slow_both`, `{"kind":"holds","holds":[…]}`) |
 | `retime_between_keys` | `layer`, `from`, `to`, `ease` (keys and breakdowns keep their frames) |
 | `add_inbetweens` | `layer`, `frame`, `count` (1–32), `ease`, `guides` (default true) |
+| `generate_inbetweens` | `layer`, `frame`, `count` (1–32), `ease`: new drawings between the vector key at or before `frame` and the next key, filled with lines morphed from the two keys and placed along the spacing chart; generated drawings are marked, never taken for keys, and a new run between the same keys replaces them; blank frames between come to hold the drawing before; one undo step |
 | `add_folder`, `rename_folder`, `set_folder_parent`, `set_folder_lock`, `set_folder_color` | `name` (+ `parent`, `layers`; `to`; `parent`; `locked`; `color`) |
 | `set_layer_clip` | `layer`, `clip` (show only where the layer below has paint) |
 | `add_peg`, `delete_peg`, `rename_peg`, `set_peg_parent`, `set_peg_pivot` | `name`, optional `parent`; `peg` (+ `name`, `parent`, `x`/`y`) |
@@ -70,6 +72,7 @@ hand a script can do.
 | `enable_effect`, `remove_effect`, `move_effect` | `layer`, `index` (+ `enabled`; `from` / `to` for `move_effect`) |
 | `set_opacity_key`, `remove_opacity_key` | `layer`, `frame` (+ `opacity` 0…1) |
 | `set_layer_matte` | `layer`, `matte` (`inside` / `outside`; absent: a normal layer) |
+| `set_layer_guide` | `layer`, `guide` (shown on screen to draw over, left out of every export and render; a video imported as a reference is one) |
 | `set_layer_reference` | `layer`, `reference` (the fill and the wand look at it with `reference: reference_layers`) |
 | `set_layer_adjustment` | `layer`, `adjustment` (its effects act on everything below it) |
 | `add_layer_mask` | `layer`, `invert` (optional): an empty painted mask; painting goes into it |
