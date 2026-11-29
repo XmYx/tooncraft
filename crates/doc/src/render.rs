@@ -37,7 +37,17 @@ pub struct RenderOptions {
 
 impl Default for RenderOptions {
     fn default() -> Self {
-        Self { paper: true, onion_layer: None, light_table: false, only_layer: None, references_with: None, space: None, effects: true, deep: false, guides: false }
+        Self {
+            paper: true,
+            onion_layer: None,
+            light_table: false,
+            only_layer: None,
+            references_with: None,
+            space: None,
+            effects: true,
+            deep: false,
+            guides: false,
+        }
     }
 }
 
