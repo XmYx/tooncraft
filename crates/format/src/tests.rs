@@ -252,3 +252,43 @@ fn a_shot_list_inside_a_shot_is_ignored() {
     }
     assert!(matches!(from_bytes(&out.finish().unwrap()), Err(FormatError::Damaged(_))));
 }
+
+#[test]
+fn colour_settings_and_a_loaded_profile_round_trip() {
+    use tooncraft_doc::colour::{Builtin, ColourSettings, ProfileChoice, RenderIntent};
+    let mut p = sample();
+    // a profile loaded from a file (here: the bytes of a built-in one) travels with the shot
+    let loaded = ProfileChoice::loaded(Builtin::DisplayP3.profile().to_bytes().to_vec()).unwrap();
+    p.colour = ColourSettings { working: loaded.clone(), intent: RenderIntent::Perceptual, gamut_warning: true, ..Default::default() };
+    let back = from_bytes(&to_bytes(&p).unwrap()).unwrap();
+    assert_eq!(back.colour.working.icc.as_deref(), loaded.icc.as_deref());
+    assert_eq!(back.colour.working.name, loaded.name);
+    assert_eq!(back.colour.intent, RenderIntent::Perceptual);
+    assert!(back.colour.gamut_warning && back.colour.proof.as_builtin() == Some(Builtin::CoatedFogra39));
+    // a shot without colour settings writes none and reads the defaults
+    let plain = from_bytes(&to_bytes(&sample()).unwrap()).unwrap();
+    assert!(plain.colour.is_default());
+}
+
+#[test]
+fn a_damaged_profile_in_a_shot_falls_back_to_srgb_and_keeps_the_shot() {
+    use tooncraft_doc::colour::ProfileChoice;
+    let mut p = sample();
+    p.colour.working = ProfileChoice { id: String::new(), name: "broken".into(), icc: Some(std::sync::Arc::new(vec![7; 300])), file: None };
+    p.colour.proof = ProfileChoice { id: "no-such-profile".into(), ..ProfileChoice::default() };
+    let back = from_bytes(&to_bytes(&p).unwrap()).unwrap();
+    assert!(back.colour.working.is_srgb());
+    assert_eq!(back.colour.proof, tooncraft_doc::colour::ColourSettings::default().proof);
+    assert_eq!(back.layers.len(), p.layers.len());
+}
+
+#[test]
+fn an_oversized_profile_entry_is_not_read_and_the_shot_falls_back_to_srgb() {
+    use tooncraft_doc::colour::{MAX_PROFILE_BYTES, ProfileChoice};
+    let mut p = sample();
+    // larger than the cap: the reader stops at MAX_PROFILE_BYTES instead of loading it
+    p.colour.working = ProfileChoice { id: String::new(), name: "huge".into(), icc: Some(std::sync::Arc::new(vec![1; MAX_PROFILE_BYTES + 1])), file: None };
+    let back = from_bytes(&to_bytes(&p).unwrap()).unwrap();
+    assert!(back.colour.working.is_srgb());
+    assert_eq!(back.layers.len(), p.layers.len());
+}

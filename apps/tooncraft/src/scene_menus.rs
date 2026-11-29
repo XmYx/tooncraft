@@ -129,6 +129,10 @@ pub fn scene_menu(app: &mut ToonApp, ui: &mut egui::Ui) {
     ui.separator();
     // the project's shots (Window > Shots lists them)
     crate::menus::context(ui, app, crate::shots_panel::MENU);
+    if ui.button(tl!("Colour Management…")).on_hover_text(tl!("The working space, the display profile and soft proofing")).clicked() {
+        app.colour_view.open = true;
+        ui.close();
+    }
 }
 
 /// The Scene Settings window.
