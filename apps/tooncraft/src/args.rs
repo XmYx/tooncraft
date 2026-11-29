@@ -10,10 +10,10 @@ Options:
   --screenshot <PNG>         render the window once to PNG and quit
   --panel <NAME>             bring a panel to the front (timeline, layers, brush, colour, onion, camera,
                              pegs, library, effects, sound, lipsync, timing, history, drawings,
-                             curves, palette, view2, navigator, tool-properties, script)
+                             curves, palette, view2, navigator, tool-properties, script, review)
   --open <NAME>              open a window: preferences, export, shortcuts, find, new-shot, canvas-size,
                              start, scene, colour-picker, colour, scans, reference, icons, radial, import-video,
-                             pen, print-frames
+                             pen, print-frames, script-tools
   --second-view <LOOK>       show the second view in a look: shot, drawing, camera, side
   --layout <NAME>            start in a layout: drawing, timing, ink-paint, sheet, scripting
   --vertical                 show the exposure sheet down the page
@@ -23,10 +23,12 @@ Options:
                              sample to the GPU finishing the frame that shows it, and quit
   --select <A..B>            start with frames A to B (1-based) of the top layer selected
   --loop <A..B>              start with the loop range on frames A to B (1-based)
+  --review                   comments with a reply and review notes on the current frame, the Review panel raised
   --poses                    a peg rig with two saved poses, the Pegs panel raised (the pose library)
   --record-motion            hang the layer from a peg, pick the Transform tool and arm record motion
   --ik                       an arm of three pegs, the layer on the hand, Transform with IK on
   --cameras                  a second, closer camera cut in halfway, the Camera panel raised
+  --camera-curves            camera keys in the Curves panel (the graph editor)
   --light-table              pin frame 1 of the top layer to the light table and show it
   --camera-path              key a camera move and pick the Transform tool (the camera path)
   --shift-trace              as --light-table, with the pin shifted and turned (shift and trace)
@@ -59,8 +61,10 @@ pub struct Cli {
     pub light: bool,
     pub light_table: bool,
     pub ik: bool,
+    pub camera_curves: bool,
     pub cameras: bool,
     pub poses: bool,
+    pub review: bool,
     pub record_motion: bool,
     pub camera_path: bool,
     pub shift_trace: bool,
@@ -86,7 +90,7 @@ pub struct Cli {
 }
 
 /// The windows `--open` knows.
-pub const OPEN_NAMES: [&str; 17] = [
+pub const OPEN_NAMES: [&str; 18] = [
     "preferences",
     "export",
     "shortcuts",
@@ -104,6 +108,7 @@ pub const OPEN_NAMES: [&str; 17] = [
     "import-video",
     "pen",
     "print-frames",
+    "script-tools",
 ];
 /// The right-click menus `--context-menu` knows.
 pub const CONTEXT_MENU_NAMES: [&str; 11] = ["canvas", "selection", "cell", "ruler", "layer", "tool", "tab", "swatch", "brush", "library", "onion"];
@@ -141,8 +146,10 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Launch, String> {
             "--light" => cli.light = true,
             "--light-table" => cli.light_table = true,
             "--ik" => cli.ik = true,
+            "--camera-curves" => cli.camera_curves = true,
             "--cameras" => cli.cameras = true,
             "--poses" => cli.poses = true,
+            "--review" => cli.review = true,
             "--record-motion" => cli.record_motion = true,
             "--camera-path" => cli.camera_path = true,
             "--shift-trace" => (cli.light_table, cli.shift_trace) = (true, true),

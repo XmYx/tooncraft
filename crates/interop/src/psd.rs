@@ -63,6 +63,8 @@ fn crop_straight(img: &RgbaImage, (x, y, w, h): (u32, u32, u32, u32)) -> Vec<u8>
 
 /// Encode `frame` of the shot as a layered PSD.
 pub fn export_frame(p: &Project, frame: u32) -> Result<Vec<u8>> {
+    // guide layers are drawn over, never exported
+    let p = &*p.without_guides();
     if frame >= p.length() {
         return Err(InteropError::Range(frame, frame.saturating_add(1)));
     }
@@ -100,6 +102,8 @@ const MAX_PIXEL_BYTES: u64 = 2 << 30;
 /// Encode the frames `start..end` of the shot as one layered file with a layer group per frame.
 /// `large` writes a PSB (64-bit lengths); a canvas over 30000 px does it anyway.
 pub fn export_frames(p: &Project, start: u32, end: u32, large: bool) -> Result<Vec<u8>> {
+    // guide layers are drawn over, never exported
+    let p = &*p.without_guides();
     if start >= end || end > p.length() {
         return Err(InteropError::Range(start, end));
     }
