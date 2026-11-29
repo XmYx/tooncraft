@@ -437,7 +437,7 @@ Weight: 7
 | Storyboard or animatic as the starting layout | TB | D | S | BoardCraft panels with timings and camera moves ([interop.md](interop.md)) |
 | Scanned paper: peg-hole registration and clean-up | TV TB | M | L | |
 | Camera capture for stop motion and pencil tests | TV | M | M | |
-| Scene export for compositing apps (layers, camera, timing) | TV TB | M | M | |
+| Scene export for compositing apps (layers, camera, timing) | TV TB | D | M | Export ▸ Scene for Compositing (`tooncraft-cli export --scene <dir>`): a PNG sequence per visible layer, the sound files, and `scene.json` with the frame rate and size, the layer order, blend modes and depths, the timing (each layer's exposures by drawing), the camera on every frame and each layer's per-frame 2D transform through it, the sound clips' starts and the markers ([scene export](scene-export.md)) |
 | Printed exposure sheets and frames (PDF) | TV TB | D | S | Export ▸ Exposure Sheet to Print (PDF): frame, notes and a column per layer, drawing numbers where they start and hold lines, whole seconds to a page; Frames to Print (PDF): 1 to 12 frames to a page through the camera; A4 or US Letter; `tooncraft-cli export --sheet-pdf` and `--frames-pdf`; through craft-pdf |
 | Shot list and edit decisions out (EDL or OTIO) | TB | D | S | OpenTimelineIO: a track per layer, a clip per exposure, gaps and markers |
 | Asset library shared between shots | TB CS | P | M | Drawings with their timing, through My Drawings (`.toondrawings` files in the user's folder, or anywhere); no shared sounds, templates or rigs |
