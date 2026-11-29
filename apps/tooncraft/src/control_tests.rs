@@ -18,7 +18,7 @@ fn test_dir() -> Option<PathBuf> {
 
 /// The token files go to a folder of the test's own, never the user's config.
 fn test_app() -> App {
-    App { name: "ToonCraft", data_dir: test_dir, env: |_| None, utc: |_| String::new(), default_port: crate::control::DEFAULT_PORT }
+    App { name: "ToonCraft", data_dir: test_dir, env: |_| None, utc: |_| String::new(), default_port: tooncraft_interop::control::DEFAULT_PORT }
 }
 
 struct Gone(PathBuf);

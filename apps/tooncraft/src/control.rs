@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 use crate::app::ToonApp;
 
-pub use tooncraft_interop::control::{DEFAULT_PORT, app};
+pub use tooncraft_interop::control::app;
 
 /// Longest request line: command lists and scripts travel inline.
 pub const MAX_LINE: usize = 16 << 20;
