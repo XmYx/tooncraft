@@ -159,6 +159,8 @@ fn cell(frame: u32, value: String) -> FrameJson {
 
 /// The project's exposure sheet as XDTS text.
 pub fn export(p: &Project) -> String {
+    // guide layers are drawn over, never exported
+    let p = &*p.without_guides();
     let names = track_names(&p.layers);
     let mut tracks = Vec::with_capacity(p.layers.len());
     for (i, layer) in p.layers.iter().enumerate() {

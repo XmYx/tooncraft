@@ -292,7 +292,6 @@ impl CameraValue {
 impl Camera {
     /// Move the keys at `frames` by `by_frames` and, with a `value`, add `by_value` to it, as one
     /// change (see [`crate::keyed::move_keys`]); moved keys are sanitized for a `w`×`h` canvas.
-    #[allow(clippy::too_many_arguments)]
     pub fn move_keys(
         &mut self,
         frames: &[u32],
@@ -300,9 +299,9 @@ impl Camera {
         value: Option<CameraValue>,
         by_value: f32,
         last: u32,
-        w: u32,
-        h: u32,
+        canvas: (u32, u32),
     ) -> Result<Vec<u32>, crate::DocError> {
+        let (w, h) = canvas;
         let by_value = if by_value.is_finite() { by_value } else { 0.0 };
         crate::keyed::move_keys(
             &mut self.keys,

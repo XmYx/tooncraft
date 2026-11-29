@@ -22,6 +22,9 @@ pub fn move_keys<K>(
     mut shift: impl FnMut(&K, u32) -> K,
 ) -> Result<Vec<u32>, DocError> {
     let moving: BTreeSet<u32> = frames.iter().copied().take(cap).collect();
+    if moving.is_empty() {
+        return Err(DocError::NoKeysChosen);
+    }
     let present: BTreeSet<u32> = keys.iter().map(&frame_of).collect();
     if let Some(f) = moving.iter().find(|f| !present.contains(f)) {
         return Err(DocError::NoKey(*f));
@@ -76,5 +79,6 @@ mod tests {
         // every key moving together never collides with itself
         assert_eq!(run(&mut keys, &[0, 7, 11], 1, 20), Ok(vec![1, 8, 12]));
         assert_eq!(run(&mut keys, &[1], i64::MIN, 20), Err(DocError::KeyBeforeStart));
+        assert_eq!(run(&mut keys, &[], 1, 20), Err(DocError::NoKeysChosen), "an empty move is refused, not an empty undo step");
     }
 }
