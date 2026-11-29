@@ -144,3 +144,31 @@ fn the_fill_and_the_wand_look_at_reference_layers() {
     assert_eq!(img.pixel(40, 25)[2], 255, "filled on the far side of the rough line: {:?}", img.pixel(40, 25));
     assert_eq!(img.pixel(58, 45)[3], 0, "not outside the box");
 }
+
+#[test]
+fn guide_layer_is_one_undo_step_and_reads_from_json() {
+    let mut e = Engine::new(tooncraft_doc::Project::new("t", 16, 16, 24, 2).unwrap());
+    let cmd: Command = serde_json::from_str(r#"{"cmd":"set_layer_guide","layer":0,"guide":true}"#).unwrap();
+    e.apply(cmd).unwrap();
+    assert!(e.project.layers[0].guide);
+    // an old file without the field loads as a normal layer
+    let mut json = serde_json::to_value(&e.project.layers[0]).unwrap();
+    json.as_object_mut().unwrap().remove("guide");
+    let old: tooncraft_doc::Layer = serde_json::from_value(json).unwrap();
+    assert!(!old.guide);
+    e.undo().unwrap();
+    assert!(!e.project.layers[0].guide);
+    assert!(e.apply(Command::SetLayerGuide { layer: 9, guide: true }).is_err());
+}
+
+#[test]
+fn merges_leave_guide_layers_as_they_are() {
+    let mut e = Engine::new(tooncraft_doc::Project::new("t", 16, 16, 24, 2).unwrap());
+    e.apply(Command::AddLayer { name: "Ink".into(), index: Some(1) }).unwrap();
+    e.apply(Command::AddLayer { name: "Paint".into(), index: Some(2) }).unwrap();
+    e.apply(Command::SetLayerGuide { layer: 0, guide: true }).unwrap();
+    assert!(e.apply(Command::MergeDown { layer: 1 }).is_err(), "not into a guide");
+    e.apply(Command::Flatten).unwrap();
+    let names: Vec<(&str, bool)> = e.project.layers.iter().map(|l| (l.name.as_str(), l.guide)).collect();
+    assert_eq!(names, [("Layer 1", true), ("Merged", false)], "the guide stays, apart");
+}

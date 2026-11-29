@@ -37,6 +37,7 @@ craft-audio = { workspace = true }
 craft-keymap = { workspace = true }
 serde_json = { workspace = true }
 craft-atomic = { workspace = true }
+craft-control = { workspace = true }
 cpal = "0.16"
 
 [build-dependencies]

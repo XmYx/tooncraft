@@ -24,7 +24,7 @@ pub enum FillReference {
 impl FillReference {
     /// How to render the picture this reference looks at, for `layer`.
     pub fn render_options(self, layer: usize) -> tooncraft_doc::RenderOptions {
-        let base = tooncraft_doc::RenderOptions { paper: false, effects: false, ..Default::default() };
+        let base = tooncraft_doc::RenderOptions { paper: false, effects: false, guides: true, ..Default::default() };
         match self {
             FillReference::Layer => tooncraft_doc::RenderOptions { only_layer: Some(layer), ..base },
             FillReference::AllLayers => base,
@@ -244,6 +244,14 @@ pub enum Command {
         #[serde(default = "recolour_tolerance")]
         tolerance: u8,
     },
+    /// Clean up the scanned drawings of `layer` (one undo step): find the peg holes along an
+    /// edge and line every sheet up with the first, erase the holes, make the paper transparent
+    /// and remove specks (see `crate::scan`).
+    CleanScans {
+        layer: usize,
+        #[serde(default)]
+        options: crate::scan::ScanCleanup,
+    },
     /// Symmetry drawing for the following strokes (a setting, not an undo step).
     SetSymmetry {
         symmetry: tooncraft_doc::symmetry::Symmetry,
@@ -259,6 +267,11 @@ pub enum Command {
         profile: tooncraft_doc::colour::ProfileChoice,
         #[serde(default)]
         convert: bool,
+    },
+    /// Drawings with 16 bits per channel (`deep`), or 8 (one undo step). Going to 8 keeps every
+    /// colour's 8-bit value and drops the finer steps.
+    SetBitDepth {
+        deep: bool,
     },
     /// The soft-proof setup: the profile simulated, the rendering intent, black point
     /// compensation, paper white and the gamut warning (a view setting, not an undo step).
@@ -990,6 +1003,43 @@ pub enum Command {
     RemoveMarker {
         frame: u32,
     },
+    /// Comment on a frame as `author` (the app sends the name set in its preferences).
+    AddComment {
+        frame: u32,
+        author: String,
+        text: String,
+    },
+    /// Answer a comment.
+    ReplyToComment {
+        id: u64,
+        author: String,
+        text: String,
+    },
+    /// Change the text of a comment.
+    EditComment {
+        id: u64,
+        text: String,
+    },
+    /// Mark a comment dealt with (or open again).
+    ResolveComment {
+        id: u64,
+        resolved: bool,
+    },
+    RemoveComment {
+        id: u64,
+    },
+    /// Draw a review note over a frame: a stroke through `points` (canvas pixels). Review notes
+    /// show over the canvas only; they are never part of the picture or of an export.
+    AddReviewNote {
+        frame: u32,
+        points: Vec<(f32, f32)>,
+        colour: [u8; 4],
+        width: f32,
+    },
+    /// Remove the review notes over a frame, or over every frame (`frame: null`).
+    ClearReviewNotes {
+        frame: Option<u32>,
+    },
     /// Re-time `from..=to` with a timing preset (each drawing held as the preset says).
     ApplyTiming {
         layer: usize,
@@ -1017,6 +1067,17 @@ pub enum Command {
         ease: Ease,
         #[serde(default = "yes")]
         guides: bool,
+    },
+    /// Fill `count` new inbetweens between the vector key at or before `frame` and the next key
+    /// with lines morphed from the two keys, placed and posed along the spacing chart for `ease`.
+    /// Generated inbetweens are marked: they are never taken for keys, and a new run between the
+    /// same keys replaces them. Blank frames between the keys come to hold the drawing before.
+    GenerateInbetweens {
+        layer: usize,
+        frame: u32,
+        count: u32,
+        #[serde(default)]
+        ease: Ease,
     },
     /// Clip the layer to the layer below (it shows only where that layer has paint), or not.
     SetLayerClip {
@@ -1160,6 +1221,39 @@ pub enum Command {
         layer: usize,
         frame: u32,
     },
+    /// Move several opacity keys of a layer together (the graph editor's drag): by `by_frames` in
+    /// time and by `by_value` in opacity. Refused whole when a key would leave the shot or land on
+    /// a key that is not moving.
+    MoveOpacityKeys {
+        layer: usize,
+        frames: Vec<u32>,
+        #[serde(default)]
+        by_frames: i64,
+        #[serde(default)]
+        by_value: f32,
+    },
+    RemoveOpacityKeys {
+        layer: usize,
+        frames: Vec<u32>,
+    },
+    /// Move several keys of a camera together, as [`Command::MoveOpacityKeys`] does, changing
+    /// `value` by `by_value` when one is given.
+    MoveCameraKeys {
+        #[serde(default)]
+        camera: usize,
+        frames: Vec<u32>,
+        #[serde(default)]
+        by_frames: i64,
+        #[serde(default)]
+        value: Option<tooncraft_doc::CameraValue>,
+        #[serde(default)]
+        by_value: f32,
+    },
+    RemoveCameraKeys {
+        #[serde(default)]
+        camera: usize,
+        frames: Vec<u32>,
+    },
     /// Make the layer a matte for the layers right below it (`inside` / `outside`), or a normal
     /// layer again (`None`).
     SetLayerMatte {
@@ -1172,6 +1266,11 @@ pub enum Command {
     SetLayerReference {
         layer: usize,
         reference: bool,
+    },
+    /// Make the layer a guide (shown on screen to draw over, left out of every export), or not.
+    SetLayerGuide {
+        layer: usize,
+        guide: bool,
     },
     /// Make the layer an adjustment layer (its effects act on everything below it) or a normal
     /// layer again.
@@ -1413,6 +1512,7 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
         Command::SaveLibraryFile { item, path } => crate::drawing_library::save_file(e, item, &path),
         Command::OpenLibraryFile { path, placement } => crate::drawing_library::open_file(e, &path, placement),
         Command::RecolourLayer { layer, from, to, tolerance } => crate::drawing::recolour(e, layer, from, to, tolerance),
+        Command::CleanScans { layer, options } => crate::scan::clean_scans(e, layer, options),
         Command::SetSymmetry { symmetry } => {
             e.project.symmetry = symmetry.sanitized();
             e.touch();
@@ -1424,6 +1524,7 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             Ok(())
         }
         Command::SetWorkingSpace { profile, convert } => crate::colour::set_working_space(e, profile, convert),
+        Command::SetBitDepth { deep } => crate::colour::set_bit_depth(e, deep),
         Command::SetProofSetup { proof, intent, black_point, paper_white, gamut_warning } => {
             crate::colour::set_proof(e, proof, intent, black_point, paper_white, gamut_warning)
         }
@@ -2099,6 +2200,19 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             e.push(Entry { label: "Remove marker".into(), parts: vec![before] });
             Ok(())
         }
+        Command::AddComment { frame, author, text } => {
+            frame_ok(e, frame)?;
+            crate::review::add_comment(e, frame, &author, &text)
+        }
+        Command::ReplyToComment { id, author, text } => crate::review::reply(e, id, &author, &text),
+        Command::EditComment { id, text } => crate::review::edit(e, id, &text),
+        Command::ResolveComment { id, resolved } => crate::review::resolve(e, id, resolved),
+        Command::RemoveComment { id } => crate::review::remove(e, id),
+        Command::AddReviewNote { frame, points, colour, width } => {
+            frame_ok(e, frame)?;
+            crate::review::add_note(e, frame, points, colour, width)
+        }
+        Command::ClearReviewNotes { frame } => crate::review::clear_notes(e, frame),
         Command::ApplyTiming { layer, from, to, preset } => edit_layers(e, "Timing preset", |e| {
             e.check_unlocked(layer)?;
             e.project.layer_mut(layer)?.apply_timing(from, to, &preset).map_err(DocError::from)?;
@@ -2112,6 +2226,7 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             Ok(())
         }),
         Command::AddInbetweens { layer, frame, count, ease, guides } => crate::inbetween::add(e, layer, frame, count, ease, guides),
+        Command::GenerateInbetweens { layer, frame, count, ease } => crate::inbetween::generate(e, layer, frame, count, ease),
         Command::SetLayerClip { layer, clip } => edit_layers(e, "Clipping", |e| {
             e.project.layer_mut(layer)?.clip = clip;
             Ok(())
@@ -2281,8 +2396,39 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             l.opacity_keys.retain(|k| k.frame != frame);
             if l.opacity_keys.len() == n { Err(EngineError::NoEffect(frame as usize)) } else { Ok(()) }
         }),
+        Command::MoveOpacityKeys { layer, frames, by_frames, by_value } => {
+            let last = e.project.length().saturating_sub(1);
+            let label = if by_frames == 0 { "Change key values" } else { "Move keys" };
+            edit_layers(e, label, |e| {
+                e.project.layer_mut(layer)?.move_opacity_keys(&frames, by_frames, by_value, last)?;
+                Ok(())
+            })
+        }
+        Command::RemoveOpacityKeys { layer, frames } => edit_layers(e, "Remove opacity keys", |e| {
+            if e.project.layer_mut(layer)?.remove_opacity_keys(&frames) == 0 {
+                Err(DocError::NoKey(frames.first().copied().unwrap_or(0)).into())
+            } else {
+                Ok(())
+            }
+        }),
+        Command::MoveCameraKeys { camera, frames, by_frames, value, by_value } => {
+            let last = e.project.length().saturating_sub(1);
+            let (w, h) = (e.project.width(), e.project.height());
+            let label = if by_frames == 0 && value.is_some() { "Change key values" } else { "Move keys" };
+            cameras(e, label, |p| {
+                p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?.move_keys(&frames, by_frames, value, by_value, last, (w, h))?;
+                Ok(true)
+            })
+        }
+        Command::RemoveCameraKeys { camera, frames } => {
+            cameras(e, "Remove camera keys", |p| Ok(p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?.remove_keys(&frames) > 0))
+        }
         Command::SetLayerMatte { layer, matte } => edit_layers(e, "Matte", |e| {
             e.project.layer_mut(layer)?.matte = matte;
+            Ok(())
+        }),
+        Command::SetLayerGuide { layer, guide } => edit_layers(e, "Guide layer", |e| {
+            e.project.layer_mut(layer)?.guide = guide;
             Ok(())
         }),
         Command::SetLayerReference { layer, reference } => edit_layers(e, "Reference layer", |e| {
