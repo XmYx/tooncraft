@@ -1089,14 +1089,12 @@ pub fn show_as(app: &mut ToonApp, ui: &mut egui::Ui, id: egui::Id, main: bool, o
 /// The texture id of a layer's picture: the drawing's own id, or for a bent drawing an id of its
 /// own per layer and drawing (so the bent tiles never replace the plain drawing's textures,
 /// which another layer or a thumbnail may be showing).
-fn picture_id(p: &tooncraft_doc::Project, layer: usize, d: DrawingId, s: &std::borrow::Cow<'_, Surface>) -> DrawingId {
-    match s {
-        std::borrow::Cow::Borrowed(_) => d,
-        std::borrow::Cow::Owned(_) => {
-            let l = p.layers.get(layer).map(|l| l.id.0).unwrap_or(0);
-            DrawingId((u64::MAX / 2).wrapping_sub(l.wrapping_shl(32) ^ d.0))
-        }
+fn picture_id(p: &tooncraft_doc::Project, layer: usize, d: DrawingId, bent: bool) -> DrawingId {
+    if !bent {
+        return d;
     }
+    let l = p.layers.get(layer).map(|l| l.id.0).unwrap_or(0);
+    DrawingId((u64::MAX / 2).wrapping_sub(l.wrapping_shl(32) ^ d.0))
 }
 
 /// The paper and the layers seen through `c`; with `only`, that layer's drawing (and its onion
@@ -1130,7 +1128,7 @@ fn paint_layers(app: &mut ToonApp, ctx: &egui::Context, c: &Ctx, only: Option<us
             if let Some(d) = p.drawing_at(li, pin.frame)
                 && let Some(s) = p.bent_drawing(li, d, pin.frame)
             {
-                let d = picture_id(p, li, d, &s);
+                let d = picture_id(p, li, d, matches!(s, std::borrow::Cow::Owned(_)));
                 draw_surface(tex, ctx, c, d, &s, p.light_table.opacity, Some(p.light_table.tint), &p.pin_transform(li, pin), false);
             }
         }
@@ -1158,7 +1156,7 @@ fn paint_layers(app: &mut ToonApp, ctx: &egui::Context, c: &Ctx, only: Option<us
             for (d, off) in n {
                 // bent as the layer is bent now, as `t` places it as it is now
                 let Some(s) = p.bent_drawing(li, d, app.frame) else { continue };
-                let d = picture_id(p, li, d, &s);
+                let d = picture_id(p, li, d, matches!(s, std::borrow::Cow::Owned(_)));
                 let tint = if !lo.tinted {
                     None
                 } else if off < 0 {
@@ -1205,7 +1203,7 @@ fn paint_layers(app: &mut ToonApp, ctx: &egui::Context, c: &Ctx, only: Option<us
                 && let Some(s) = p.bent_drawing(li, d, app.frame)
             {
                 let t = transforms.get(li).copied().unwrap_or_else(|| p.layer_transform(li, app.frame));
-                let d = picture_id(p, li, d, &s);
+                let d = picture_id(p, li, d, matches!(s, std::borrow::Cow::Owned(_)));
                 draw_surface(tex, ctx, c, d, &s, opacity, None, &t, false);
             }
         }
