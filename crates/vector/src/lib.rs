@@ -116,6 +116,10 @@ pub struct VStroke {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct VDrawing {
     pub strokes: Vec<VStroke>,
+    /// Made by generating inbetweens (see [`morph`]): a later generate between the same keys
+    /// replaces it, and it is never taken for a key.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub generated: bool,
 }
 
 /// A circle as a polygon, with more sides for bigger ones.
@@ -572,6 +576,8 @@ impl VDrawing {
         self.strokes.iter().map(|s| s.points.len()).sum()
     }
 }
+
+pub mod morph;
 
 #[cfg(test)]
 mod tests;

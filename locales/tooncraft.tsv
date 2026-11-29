@@ -618,6 +618,9 @@ tooncraft	Gamma
 tooncraft	Gamut warning (grey where the proof cannot reach)	
 tooncraft	Gaps	
 tooncraft	General	
+tooncraft	Generate Inbetweens	
+tooncraft	Generated inbetweens morph vector lines: draw both keys on a vector layer	
+tooncraft	Generated {n} inbetweens	
 tooncraft	Ghosts	
 tooncraft	Ghosts towards X	
 tooncraft	Ghosts towards Y	
@@ -979,6 +982,7 @@ tooncraft	New Script
 tooncraft	New Shot…	
 tooncraft	New drawing	
 tooncraft	New drawings between this drawing and the next, placed along the spacing	
+tooncraft	New drawings between this drawing and the next, their lines morphed from the two and placed along the spacing	
 tooncraft	New grain every frame	
 tooncraft	New item	
 tooncraft	New layer above the current one	
