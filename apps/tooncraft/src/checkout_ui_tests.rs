@@ -55,7 +55,10 @@ fn someone_elses_shot_opens_read_only_until_taken_over() {
     assert!(!h.state_mut().run(Command::NewDrawing { layer: 0, frame: 0 }), "edits are refused");
     assert!(!h.state_mut().save(), "saving over it is refused");
     assert!(h.query_by_label_contains("Checked out by Ann on studio-7").is_some(), "the bar says who has it");
-    h.get_by_label("Take Over").click();
+    h.get_by_label("Take Over…").click();
+    h.run();
+    assert!(lock::read(&path).unwrap().unwrap().artist == "Ann", "nothing happens before the yes");
+    h.get_by_label("Yes, Take Over").click();
     h.run();
     assert!(h.state().engine.read_only().is_none());
     let l = lock::read(&path).unwrap().unwrap();
@@ -91,4 +94,35 @@ fn a_lock_left_by_this_artist_on_this_computer_is_still_ours() {
     h.run();
     assert!(h.state().engine.read_only().is_none());
     assert!(h.state().checkout.held.is_some(), "after a restart the lock is still ours");
+}
+
+#[test]
+fn saves_while_checked_out_still_check_in() {
+    let (_dir, path) = shot("save-then-in");
+    let mut h = harness();
+    h.state_mut().open(&path);
+    crate::checkout::check_out(h.state_mut());
+    assert!(h.state_mut().run(Command::NewDrawing { layer: 0, frame: 1 }));
+    assert!(h.state_mut().save());
+    assert!(h.state_mut().run(Command::NewDrawing { layer: 0, frame: 3 }));
+    crate::checkout::check_in(h.state_mut());
+    assert!(h.state().checkout.held.is_none(), "{}", h.state().status);
+    assert!(tooncraft_format::load(&path).unwrap().layers[0].drawing_at(3).is_some());
+}
+
+#[test]
+fn save_as_over_someone_elses_shot_is_refused_and_a_new_version_gives_the_lock_back() {
+    let (dir, path) = shot("save-as");
+    let other = dir.0.join("sc011.toon");
+    tooncraft_format::save(&other, &tooncraft_doc::Project::new("sc011", 64, 48, 12, 6).unwrap()).unwrap();
+    lock::check_out(&other, "Ann", "studio-7").unwrap();
+    let mut h = harness();
+    h.state_mut().open(&path);
+    assert!(!h.state_mut().save_to(&other), "Ann's shot is not overwritten");
+    assert_eq!(tooncraft_format::load(&other).unwrap().name, "sc011");
+    crate::checkout::check_out(h.state_mut());
+    h.state_mut().save_new_version();
+    assert!(h.state().path.as_deref() != Some(path.as_path()));
+    assert!(lock::read(&path).unwrap().is_none(), "the old shot's lock was given back");
+    assert!(h.state().checkout.held.is_none());
 }

@@ -596,7 +596,8 @@ fn run() -> Result<(), String> {
                 // the shot on disk is the version checked in: it must load, and a numbered copy is kept
                 load(&path)?;
                 let copy = tooncraft_format::next_version_path(&path);
-                std::fs::copy(&path, &copy).map_err(|e| format!("{}: {e}", copy.display()))?;
+                let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+                craft_atomic::atomic_write(&copy, &bytes).map_err(|e| format!("{}: {e}", copy.display()))?;
                 println!("kept {}", copy.display());
             }
             tooncraft_format::lock::release(&path, &l.token).map_err(|e| e.to_string())?;

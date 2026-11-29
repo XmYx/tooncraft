@@ -1190,17 +1190,18 @@ impl ToonApp {
             return false;
         }
         let old_key = self.autosave_key();
+        let before = self.path.clone();
         match tooncraft_format::save(p, &self.engine.project) {
             Ok(r) => {
                 self.engine.mark_saved();
                 self.path = Some(p.to_path_buf());
-                crate::checkout::saved(self);
                 crate::start_screen::note(self, p);
                 if let Some(dir) = &self.autosave_dir {
                     tooncraft_format::autosave::discard(dir, &old_key);
                     tooncraft_format::autosave::discard(dir, &self.autosave_key());
                 }
                 self.set_status(tlf!("Saved {file} ({size} KB)", file = p.display(), size = r.bytes / 1024));
+                crate::checkout::saved(self, before.as_deref());
                 true
             }
             Err(e) => {

@@ -24,6 +24,8 @@ pub struct Checkout {
     opened: Option<(u64, String)>,
     /// Their lock went away since: the shot can be reloaded to edit.
     pub released: bool,
+    /// Take Over was asked for and waits for a yes.
+    pub confirm_take_over: bool,
     last_check: f64,
 }
 
@@ -48,7 +50,7 @@ fn is_ours(app: &ToonApp, l: &Lock) -> bool {
 
 fn holder(l: &Lock) -> String {
     let local = l.since.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string();
-    tlf!("Checked out by {artist} on {machine} since {time}", artist = l.artist, machine = l.machine, time = local).to_string()
+    tlf!("Checked out by {artist} on {machine} since {time} ({age} ago)", artist = l.artist, machine = l.machine, time = local, age = lock::age(l)).to_string()
 }
 
 /// Read the lock of the open shot again and set the shot read-only (or not) to match.
@@ -100,16 +102,43 @@ pub fn opened(app: &mut ToonApp) {
     refresh(app);
 }
 
-/// After the open shot was saved here.
-pub fn saved(app: &mut ToonApp) {
+/// After the open shot was saved at its path (`before` is the path it had before the save): the
+/// lock holder's lock records the new file; a save to another file (Save As, Save New Version)
+/// gives the old shot's lock back, since this session now works on the new file.
+pub fn saved(app: &mut ToonApp, before: Option<&Path>) {
     app.checkout.opened = app.path.as_deref().and_then(fingerprint);
+    let Some(token) = app.checkout.held.as_ref().map(|l| l.token.clone()) else { return };
+    match (before, app.path.clone()) {
+        (Some(old), Some(new)) if old == new => match lock::note_save(&new, &token) {
+            Ok(l) => app.checkout.held = Some(l),
+            Err(e) => app.set_status(tlf!("Saved, but the check-out lock could not be updated: {error}", error = e)),
+        },
+        (Some(old), _) => {
+            let _ = lock::release(old, &token);
+            app.checkout.held = None;
+            app.set_status(tlf!("Saved as a new file; the check-out of {file} was given back", file = old.display()));
+        }
+        _ => {}
+    }
 }
 
-/// Before saving: false (with a message) when someone else has the shot or took our lock.
+/// Before saving to `target`: false (with a message) when someone else has that shot checked out
+/// or took our lock.
 pub fn may_save(app: &mut ToonApp, target: &Path) -> bool {
     if app.path.as_deref() != Some(target) {
-        // Save As somewhere else makes an unlocked copy
-        return true;
+        // Save As over another shot: refused when someone else has it checked out
+        return match lock::read(target) {
+            Ok(Some(l)) if !(l.artist == artist(app).trim() && l.machine == lock::machine_name()) => {
+                let who = holder(&l);
+                app.set_status(tlf!("Not saved: {who}", who = who));
+                false
+            }
+            Ok(_) => true,
+            Err(e) => {
+                app.set_status(tlf!("Not saved: {error}", error = e));
+                false
+            }
+        };
     }
     refresh(app);
     if let Some(l) = &app.checkout.theirs {
@@ -174,7 +203,7 @@ pub fn check_in(app: &mut ToonApp) {
         Ok(copy) => {
             app.engine.mark_saved();
             app.checkout.held = None;
-            saved(app);
+            app.checkout.opened = fingerprint(&path);
             app.set_status(tlf!("Checked in; this version is also kept as {file}", file = copy.display()));
         }
         Err(e) => {
@@ -196,16 +225,20 @@ pub fn release(app: &mut ToonApp) {
     }
 }
 
+/// Ask before taking the check-out over (the bar shows the question).
+pub fn ask_take_over(app: &mut ToonApp) {
+    app.checkout.confirm_take_over = true;
+}
+
+/// Take the check-out over, then open the shot again from disk, so this session edits the last
+/// version saved (never an older copy it had open).
 pub fn take_over(app: &mut ToonApp) {
+    app.checkout.confirm_take_over = false;
     let Some(path) = shot_path(app) else { return };
     match lock::take_over(&path, &artist(app), &lock::machine_name()) {
-        Ok(l) => {
-            app.checkout.held = Some(l);
-            app.checkout.theirs = None;
-            app.checkout.damaged = false;
-            app.checkout.opened = fingerprint(&path);
-            app.engine.set_read_only(None);
-            app.set_status(tl!("Taken over: the shot is checked out to you"));
+        Ok(_) => {
+            app.open(&path);
+            app.set_status(tl!("Taken over: the shot was opened again from disk and is checked out to you"));
         }
         Err(e) => app.set_status(tlf!("Not taken over: {error}", error = e)),
     }
@@ -242,8 +275,20 @@ pub fn bar(app: &mut ToonApp, ui: &mut egui::Ui) {
             if ui.button(tl!("Open a Copy")).on_hover_text(tl!("Edit a copy that is saved somewhere else")).clicked() {
                 open_copy(app);
             }
-            if ui.button(tl!("Take Over")).on_hover_text(tl!("Take the check-out, for example after a crash; the other artist's lock is recorded")).clicked() {
-                take_over(app);
+            if app.checkout.confirm_take_over {
+                ui.label(tl!("Take the shot from them? Work they have not saved stays on their computer."));
+                if ui.button(tl!("Yes, Take Over")).clicked() {
+                    take_over(app);
+                }
+                if ui.button(tl!("Keep Read-Only")).clicked() {
+                    app.checkout.confirm_take_over = false;
+                }
+            } else if ui
+                .button(tl!("Take Over…"))
+                .on_hover_text(tl!("Take the check-out, for example after a crash; the other artist's lock is recorded"))
+                .clicked()
+            {
+                ask_take_over(app);
             }
         }
     });

@@ -210,7 +210,7 @@ tooncraft	Check In
 tooncraft	Check Out	
 tooncraft	Check-out released without saving	
 tooncraft	Checked in; this version is also kept as {file}	
-tooncraft	Checked out by {artist} on {machine} since {time}	
+tooncraft	Checked out by {artist} on {machine} since {time} ({age} ago)	
 tooncraft	Checked out: the shot is yours until you check it in	
 tooncraft	Choose Change, then press the new key. Escape cancels.	
 tooncraft	Choose a brush tool first	
@@ -715,6 +715,7 @@ tooncraft	Jitter
 tooncraft	Joints	
 tooncraft	Keep Editing	
 tooncraft	Keep Overlap	
+tooncraft	Keep Read-Only	
 tooncraft	Keep in place	
 tooncraft	Keep proportions	
 tooncraft	Keep the bottom in place	
@@ -993,6 +994,8 @@ tooncraft	Not checked in: {error}
 tooncraft	Not checked in: {error}. Use Save As to keep your work.	
 tooncraft	Not checked out: {error}	
 tooncraft	Not released: {error}	
+tooncraft	Not saved: {error}	
+tooncraft	Not saved: {who}	
 tooncraft	Not saved: {who}. Use Save As to keep your work.	
 tooncraft	Not taken over: {error}	
 tooncraft	Note for frame {n}	
@@ -1387,12 +1390,14 @@ tooncraft	Save the shot first
 tooncraft	Save the shot first: a check-out needs its file	
 tooncraft	Save this layer's effects to a file (.toonfx)	
 tooncraft	Save to Library	
+tooncraft	Saved as a new file; the check-out of {file} was given back	
 tooncraft	Saved brush {name}	
 tooncraft	Saved to the library as {name}	
 tooncraft	Saved workspace {name}	
 tooncraft	Saved {file}	
 tooncraft	Saved {file} ({size} KB)	
 tooncraft	Saved {n} steps to {file}	
+tooncraft	Saved, but the check-out lock could not be updated: {error}	
 tooncraft	Scale 200 %	
 tooncraft	Scale 50 %	
 tooncraft	Scale X	
@@ -1591,12 +1596,13 @@ tooncraft	TGA Sequence
 tooncraft	TGA Sequence…	
 tooncraft	TIFF Sequence	
 tooncraft	TIFF Sequence…	
-tooncraft	Take Over	
 tooncraft	Take Over Check-Out	
+tooncraft	Take Over…	
 tooncraft	Take dropped	
 tooncraft	Take every	
 tooncraft	Take the check-out, for example after a crash; the other artist's lock is recorded	
-tooncraft	Taken over: the shot is checked out to you	
+tooncraft	Take the shot from them? Work they have not saved stays on their computer.	
+tooncraft	Taken over: the shot was opened again from disk and is checked out to you	
 tooncraft	Teeth on lip (F V)	
 tooncraft	Text	
 tooncraft	Text dropped	
@@ -1802,6 +1808,7 @@ tooncraft	XDTS Exposure Sheet with Drawings
 tooncraft	XDTS Exposure Sheet with Drawings…	
 tooncraft	Y	
 tooncraft	Yellow	
+tooncraft	Yes, Take Over	
 tooncraft	Your check-out is gone: the lock file was removed	
 tooncraft	Your check-out was taken over: {who}	
 tooncraft	Your name	

@@ -357,7 +357,7 @@ pub static ALL: &[Cmd] = &[
     when(cmd("file.check_out", tlm!("Check Out"), None, G::File, NoKey, |a, _, _| crate::checkout::check_out(a)), can_check_out),
     when(cmd("file.check_in", tlm!("Check In"), None, G::File, NoKey, |a, _, _| crate::checkout::check_in(a)), holds_lock),
     when(cmd("file.release_lock", tlm!("Release Check-Out"), None, G::File, NoKey, |a, _, _| crate::checkout::release(a)), holds_lock),
-    when(cmd("file.take_over", tlm!("Take Over Check-Out"), None, G::File, NoKey, |a, _, _| crate::checkout::take_over(a)), locked_by_others),
+    when(cmd("file.take_over", tlm!("Take Over Check-Out"), None, G::File, NoKey, |a, _, _| crate::checkout::ask_take_over(a)), locked_by_others),
     cmd("file.import_images", tlm!("Import Image Sequence…"), None, G::File, NoKey, |a, _, _| a.import_images()),
     cmd("file.import_video", tlm!("Import Video…"), None, G::File, NoKey, |a, _, _| crate::video_dialog::open(a)),
     cmd("file.import_sound", tlm!("Import Sound…"), Some(Icon::Sound), G::File, NoKey, |a, _, _| a.import_sound()),

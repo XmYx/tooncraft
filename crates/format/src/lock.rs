@@ -101,7 +101,8 @@ fn fingerprint(shot: &Path) -> LockResult<Option<(u64, String)>> {
     }
 }
 
-/// A fresh random-enough token: the time, the process, a counter and an address, hashed.
+/// A token unique to this check-out (not a secret): the time, the process, a counter and an
+/// address, hashed.
 fn new_token() -> String {
     static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -180,26 +181,59 @@ fn bytes(l: &Lock) -> LockResult<Vec<u8>> {
     serde_json::to_vec_pretty(l).map_err(|e| LockError::Damaged(e.to_string()))
 }
 
-/// Check `shot` out for `artist` on `machine`: writes the lock with create-new. Someone else's lock
-/// is [`LockError::Held`].
+/// Check `shot` out for `artist` on `machine`. The whole lock is written to a file of its own
+/// first and then linked into place, which fails when a lock is already there, so a reader never
+/// sees a half-written lock and only one artist gets it. Someone else's lock is
+/// [`LockError::Held`].
 pub fn check_out(shot: &Path, artist: &str, machine: &str) -> LockResult<Lock> {
     let lock = new_lock(shot, artist, machine, None)?;
     let data = bytes(&lock)?;
     let path = lock_path(shot);
-    match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
-        Ok(mut f) => {
-            if let Err(e) = f.write_all(&data).and_then(|_| f.sync_all()) {
-                drop(f);
-                let _ = std::fs::remove_file(&path);
-                return Err(e.into());
-            }
-            Ok(lock)
+    let tmp = path.with_file_name(format!(".{}.{}", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), lock.token));
+    {
+        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+        if let Err(e) = f.write_all(&data).and_then(|_| f.sync_all()) {
+            drop(f);
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e.into());
         }
+    }
+    let linked = match std::fs::hard_link(&tmp, &path) {
+        // a file system without hard links (some shares): create the lock in place instead
+        Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {
+            std::fs::OpenOptions::new().write(true).create_new(true).open(&path).and_then(|mut f| f.write_all(&data).and_then(|_| f.sync_all()))
+        }
+        other => other,
+    };
+    let _ = std::fs::remove_file(&tmp);
+    match linked {
+        Ok(()) => Ok(lock),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => match read(shot)? {
             Some(held) => Err(LockError::Held(Box::new(held))),
             None => Err(e.into()),
         },
         Err(e) => Err(e.into()),
+    }
+}
+
+/// After the lock holder saved the shot: record the file as it is now, so the check-in compares
+/// against the holder's own last save.
+pub fn note_save(shot: &Path, token: &str) -> LockResult<Lock> {
+    let mut l = verify(shot, token)?;
+    let fp = fingerprint(shot)?;
+    l.size = fp.as_ref().map(|f| f.0);
+    l.hash = fp.map(|f| f.1);
+    craft_atomic::atomic_write(&lock_path(shot), &bytes(&l)?)?;
+    Ok(l)
+}
+
+/// How long ago the lock was taken, in words ("5 min", "3 h", "2 days").
+pub fn age(l: &Lock) -> String {
+    let mins = (Utc::now() - l.since).num_minutes().max(0);
+    match mins {
+        m if m < 60 => format!("{m} min"),
+        m if m < 48 * 60 => format!("{} h", m / 60),
+        m => format!("{} days", m / (24 * 60)),
     }
 }
 
@@ -237,6 +271,8 @@ pub fn check_in(shot: &Path, token: &str, encoded: &[u8]) -> LockResult<PathBuf>
     crate::save_bytes(shot, encoded)?;
     let copy = crate::next_version_path(shot);
     craft_atomic::atomic_write(&copy, encoded)?;
+    // the lock is still ours (nobody took it over while saving) before it goes
+    verify(shot, token)?;
     std::fs::remove_file(lock_path(shot))?;
     Ok(copy)
 }
@@ -290,6 +326,47 @@ mod tests {
     }
 
     #[test]
+    fn saves_by_the_holder_keep_the_check_in_possible() {
+        let d = dir("saves");
+        let shot = d.0.join("sc05.toon");
+        std::fs::write(&shot, shot_bytes("a")).unwrap();
+        let l = check_out(&shot, "Ann", "m1").unwrap();
+        crate::save_bytes(&shot, &shot_bytes("saved once")).unwrap();
+        note_save(&shot, &l.token).unwrap();
+        check_in(&shot, &l.token, &shot_bytes("checked in")).unwrap();
+        assert_eq!(crate::load(&shot).unwrap().name, "checked in");
+    }
+
+    #[test]
+    fn of_many_artists_checking_out_at_once_exactly_one_gets_the_shot() {
+        let d = dir("race");
+        let shot = d.0.join("sc06.toon");
+        std::fs::write(&shot, shot_bytes("a")).unwrap();
+        let wins: usize = std::thread::scope(|s| {
+            let handles: Vec<_> = (0..8)
+                .map(|i| {
+                    let shot = shot.clone();
+                    s.spawn(move || check_out(&shot, &format!("artist {i}"), "m").is_ok())
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap_or(false) as usize).sum()
+        });
+        assert_eq!(wins, 1);
+        assert!(read(&shot).unwrap().is_some(), "the lock is whole");
+        let leftovers = std::fs::read_dir(&d.0).unwrap().filter(|e| e.as_ref().is_ok_and(|e| e.file_name().to_string_lossy().starts_with('.'))).count();
+        assert_eq!(leftovers, 0, "no temporary lock files are left");
+    }
+
+    #[test]
+    fn a_lock_says_how_old_it_is() {
+        let mut l = check_out(&dir("age").0.join("sc07.toon"), "Ann", "m").unwrap();
+        l.since -= chrono::Duration::hours(3);
+        assert_eq!(age(&l), "3 h");
+        l.since -= chrono::Duration::days(2);
+        assert_eq!(age(&l), "2 days");
+    }
+
+    #[test]
     fn a_changed_file_or_a_take_over_refuses_the_check_in() {
         let d = dir("changed");
         let shot = d.0.join("sc02.toon");
@@ -334,7 +411,7 @@ mod tests {
         assert_eq!(l.machine, "Someone");
         // a damaged lock still blocks a check-out (create-new fails) and can be taken over
         std::fs::write(lock_path(&shot), b"{not json").unwrap();
-        assert!(check_out(&shot, "A", "m").is_err());
+        assert!(matches!(check_out(&shot, "A", "m"), Err(LockError::Damaged(_))));
         assert!(take_over(&shot, "A", "m").is_ok());
     }
 

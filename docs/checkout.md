@@ -7,8 +7,10 @@ checked in again.
 
 ## The lock file
 
-**File ▸ Check Out** writes `<shot>.toon.lock` beside `<shot>.toon`, created with create-new (an
-existing file makes the call fail), so only one artist can hold it. It is JSON:
+**File ▸ Check Out** writes `<shot>.toon.lock` beside `<shot>.toon`. The whole lock is written to a
+temporary file first and then hard-linked into place, which fails when a lock exists, so only one
+artist can hold it and nobody reads a half-written lock (where a file system has no hard links, the
+lock is created with create-new instead). It is JSON:
 
 ```json
 {
@@ -27,7 +29,8 @@ existing file makes the call fail), so only one artist can hold it. It is JSON:
 
 - `artist` is the name set in Preferences ▸ General ▸ Your name (the same name comments use);
   `machine` is the computer's host name; `since` is UTC, written with `chrono`.
-- `token` is random per check-out. Only the session holding the token may check in or release.
+- `token` is unique to each check-out (a hash of the time, the process and a counter; it is not a
+  secret). Only the session holding the token may check in or release.
 - `size` and `hash` (a content hash of the `.toon` file) are the shot as it was checked out.
 - The file is read as hostile input: at most 64 KB, unknown fields ignored, text cut to the same
   lengths as comment authors.
@@ -38,8 +41,10 @@ existing file makes the call fail), so only one artist can hold it. It is JSON:
 - **Someone else's lock:** the shot opens **read-only**. A bar over the canvas says "Checked out
   by Ann on studio-3 since 14:05 (2 h ago)" and offers:
   - **Open a Copy**: the shot opens as an unsaved copy (Save As to keep it);
-  - **Take Over**: rewrites the lock with our name and a new token, keeping the old holder in
-    `previous`. It asks first, and is meant for a lock left by a crash or by someone away.
+  - **Take Over…**: asks first, then rewrites the lock with our name and a new token, keeping the
+    old holder in `previous`, and opens the shot again from disk, so the work goes on from the last
+    version saved, never from an older copy this session had open. It is meant for a lock left by a
+    crash or by someone away.
 - Read-only means every command that changes the shot is refused with the bar's message; viewing,
   playback, export and comments on a copy still work. Save is disabled; Save As works and makes an
   unlocked copy elsewhere.
@@ -60,6 +65,11 @@ The check-in is refused, with Save As offered, when:
 - the `.toon` file on disk no longer matches the size and hash recorded at check-out (it was changed
   by someone or something else).
 
+Saving while the shot is checked out to you updates the size and hash in the lock, so the check-in
+compares against your own last save. Save As or Save New Version to another file gives the old
+shot's lock back (this session now works on the new file), and Save As over a shot someone else has
+checked out is refused.
+
 **Release** gives the lock back without saving. **Check Out** on a shot whose file changed since it
 was opened is refused with a message to reload it first.
 
@@ -79,7 +89,8 @@ check at check-in catches the first, and the read-back catches the second.
 `tooncraft-cli checkout | checkin | release | lock-status <shot.toon> [--artist NAME]` let a pipeline
 script show and manage locks; the artist is `--artist`, else `TOONCRAFT_ARTIST`, else the account's
 name, and a lock is theirs when it names that artist on this computer. `checkin` keeps a numbered
-copy of the shot as it is on disk and removes the lock. Commands that save a shot (`run`,
+copy of the shot as it is on disk and removes the lock; it does not compare the file with the
+check-out, since command-line runs change the shot on disk in between. Commands that save a shot (`run`,
 `run-script` …) refuse a shot someone else has checked out.
 
 The machine name comes from `HOSTNAME`, `COMPUTERNAME` or `HOST`, else the system's host-name file.
