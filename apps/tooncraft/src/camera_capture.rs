@@ -8,9 +8,12 @@
 //!
 //! The live view shows the previous frame over it (onion skin) at a set opacity. Capture Frame
 //! saves the picture as a PNG among the shot's captures (`<shot name> captures/` beside the shot,
-//! or the autosave folder for a shot not saved yet) and runs `place_capture`: a new drawing at
-//! the current frame on the capture layer, held one or two frames, the playhead moved on. Every
-//! capture is one undo step and its original stays on disk.
+//! or the autosave folder for a shot not saved yet); a picture from a watched folder is copied
+//! there. Then `place_capture` makes it a new drawing at the current frame on the capture layer
+//! (a new "Capture" layer when the current one is locked, in the same undo step), held one or
+//! two frames, and the playhead moves on. Every capture is one undo step and its original stays
+//! on disk. A camera that stops (unplugged) is marked stopped: its last picture is dropped and
+//! Capture Frame is off until another source starts.
 //!
 //! Keyboard path: the window's controls are labelled; Capture Frame is a button and the
 //! `camera.capture` command (Find Command).
@@ -26,6 +29,10 @@ use crate::app::ToonApp;
 
 /// The largest picture side a source delivers (bigger frames are refused, not decoded).
 pub const MAX_SOURCE_SIDE: u32 = 8192;
+/// The largest picture area a source delivers (40 megapixels, 160 MB decoded).
+pub const MAX_SOURCE_PIXELS: u64 = 40_000_000;
+/// Pictures from a watched folder waiting to be placed; more wait in the folder.
+pub const MAX_QUEUED: usize = 64;
 
 /// A camera the system offers.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,9 +58,11 @@ pub fn cameras() -> Vec<Camera> {
 struct Shared {
     /// The newest picture, and a count that changes with every new one.
     latest: Option<(u64, Arc<RgbaImage>)>,
-    /// A new file in a watched folder, waiting to be placed.
-    new_file: Option<PathBuf>,
+    /// New files in a watched folder, oldest first, waiting to be placed.
+    new_files: std::collections::VecDeque<PathBuf>,
     error: Option<String>,
+    /// The source stopped for good (a camera unplugged).
+    dead: bool,
 }
 
 /// A running source; dropping it stops its thread.
@@ -76,17 +85,23 @@ impl Live {
         (Self { shared: shared.clone(), stop: stop.clone(), label }, shared, stop)
     }
 
+    /// The newest picture; none once the source has stopped.
     pub fn latest(&self) -> Option<(u64, Arc<RgbaImage>)> {
-        self.shared.lock().ok().and_then(|s| s.latest.clone())
+        self.shared.lock().ok().and_then(|s| if s.dead { None } else { s.latest.clone() })
+    }
+
+    /// Whether the source stopped for good (a camera unplugged).
+    pub fn is_dead(&self) -> bool {
+        self.shared.lock().map(|s| s.dead).unwrap_or(true)
     }
 
     pub fn error(&self) -> Option<String> {
         self.shared.lock().ok().and_then(|s| s.error.clone())
     }
 
-    /// A new file from a watched folder (taken: it is returned once).
+    /// The oldest new file from a watched folder (taken: each is returned once).
     pub fn take_new_file(&self) -> Option<PathBuf> {
-        self.shared.lock().ok().and_then(|mut s| s.new_file.take())
+        self.shared.lock().ok().and_then(|mut s| s.new_files.pop_front())
     }
 
     /// Start a camera.
@@ -112,23 +127,39 @@ impl Live {
         let mut seen: std::collections::BTreeSet<PathBuf> = pictures(&dir).into_iter().collect();
         let spawned = std::thread::Builder::new().name("tooncraft-capture-folder".into()).spawn(move || {
             let mut count = 0u64;
+            // the size each new file had at the last look: a file is read once its size holds
+            // still between two looks (a program still writing it is waited for)
+            let mut sizes: std::collections::HashMap<PathBuf, u64> = std::collections::HashMap::new();
+            // files that did not decode, by size: tried again only when they change
+            let mut failed: std::collections::HashMap<PathBuf, u64> = std::collections::HashMap::new();
             while !stop.load(Ordering::Relaxed) {
                 for f in pictures(&dir) {
                     if seen.contains(&f) || seen.len() > 1_000_000 {
                         continue;
                     }
-                    // a file still being written does not decode yet; it is tried again next round
+                    let Ok(len) = std::fs::metadata(&f).map(|m| m.len()) else { continue };
+                    if len == 0 || failed.get(&f) == Some(&len) || sizes.insert(f.clone(), len) != Some(len) {
+                        continue;
+                    }
+                    if shared.lock().map(|s| s.new_files.len() >= MAX_QUEUED).unwrap_or(true) {
+                        break; // the rest waits in the folder until the queue drains
+                    }
                     match decode_file(&f) {
                         Ok(img) => {
                             seen.insert(f.clone());
+                            sizes.remove(&f);
                             count += 1;
                             if let Ok(mut s) = shared.lock() {
                                 s.latest = Some((count, Arc::new(img)));
-                                s.new_file = Some(f);
+                                s.new_files.push_back(f);
                                 s.error = None;
                             }
                         }
                         Err(e) => {
+                            failed.insert(f.clone(), len);
+                            if failed.len() > 10_000 {
+                                failed.clear();
+                            }
                             if let Ok(mut s) = shared.lock() {
                                 s.error = Some(e);
                             }
@@ -169,7 +200,7 @@ fn decode_file(path: &Path) -> std::result::Result<RgbaImage, String> {
 /// Encoded picture bytes (JPEG and the others craft-image-codecs reads) as an image.
 pub fn decode_bytes(bytes: &[u8]) -> std::result::Result<RgbaImage, String> {
     let (w, h) = craft_image_codecs::probe_size(bytes).map_err(|e| e.to_string())?;
-    if w == 0 || h == 0 || w > MAX_SOURCE_SIDE || h > MAX_SOURCE_SIDE {
+    if w == 0 || h == 0 || w > MAX_SOURCE_SIDE || h > MAX_SOURCE_SIDE || w as u64 * h as u64 > MAX_SOURCE_PIXELS {
         return Err(format!("a {w}×{h} picture is too large"));
     }
     let img = craft_image_codecs::decode(bytes).map_err(|e| e.to_string())?;
@@ -254,8 +285,11 @@ mod v4l2 {
                     }
                     // a damaged frame is skipped
                     Ok(Err(e)) => s.error = Some(e),
+                    // the camera is gone (unplugged): its last picture must not be captured
                     Err(e) => {
                         s.error = Some(e.to_string());
+                        s.latest = None;
+                        s.dead = true;
                         break;
                     }
                 }
@@ -282,11 +316,32 @@ pub struct CameraUi {
     pub error: Option<String>,
     /// The last capture's number (numbering the files).
     taken: u32,
+    /// The cameras found by the last look (made on a thread, not every frame).
+    cams: Vec<Camera>,
+    /// A look for cameras in progress.
+    scan: Option<std::sync::mpsc::Receiver<Vec<Camera>>>,
+    /// Whether the cameras were looked for since the window opened.
+    scanned: bool,
+    /// The previous frame's texture over the live view, and what it was made from.
+    onion_tex: Option<((tooncraft_doc::DrawingId, u64), egui::TextureHandle)>,
 }
 
 impl Default for CameraUi {
     fn default() -> Self {
-        Self { open: false, live: None, hold: 1, onion: 0.4, auto_place: true, texture: None, error: None, taken: 0 }
+        Self {
+            open: false,
+            live: None,
+            hold: 1,
+            onion: 0.4,
+            auto_place: true,
+            texture: None,
+            error: None,
+            taken: 0,
+            cams: Vec::new(),
+            scan: None,
+            scanned: false,
+            onion_tex: None,
+        }
     }
 }
 
@@ -300,48 +355,66 @@ pub fn captures_dir(app: &ToonApp) -> PathBuf {
     }
 }
 
-/// The layer captures go on: the current one, or a new "Capture" layer when it is locked.
-fn capture_layer(app: &mut ToonApp) -> Option<usize> {
-    if app.engine.project.layers.get(app.layer).is_some_and(|l| !l.locked) {
-        return Some(app.layer);
-    }
-    let index = app.engine.project.layers.len();
-    app.run(Command::AddLayer { name: tl!("Capture").to_string(), index: Some(index) }).then_some(index)
-}
-
-/// Place `file` (an existing picture) at the current frame and move the playhead on.
+/// Place `file` (an existing picture) at the current frame and move the playhead on. When the
+/// current layer is locked, a new "Capture" layer is made in the same undo step.
 pub fn place(app: &mut ToonApp, file: &Path) {
-    let Some(layer) = capture_layer(app) else { return };
+    let usable = app.engine.project.layers.get(app.layer).is_some_and(|l| !l.locked);
+    let new_layer = (!usable).then(|| tl!("Capture").to_string());
     let hold = app.camera.hold.clamp(1, 2);
     let frame = app.frame;
-    if app.run(Command::PlaceCapture { layer, frame, path: file.display().to_string(), hold }) {
+    let layer = if usable { app.layer } else { app.engine.project.layers.len() };
+    if app.run(Command::PlaceCapture { layer: app.layer, frame, path: file.display().to_string(), hold, new_layer }) {
         app.layer = layer;
         app.frame = (frame + hold).min(app.engine.project.length().saturating_sub(1));
         app.set_status(tlf!("Captured frame {frame}", frame = frame + 1));
     }
 }
 
+/// The next free file in the captures folder with extension `ext` (earlier captures are never
+/// overwritten).
+fn next_capture_file(app: &mut ToonApp, ext: &str) -> std::result::Result<PathBuf, String> {
+    let dir = captures_dir(app);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let mut n = app.camera.taken + 1;
+    let mut file = dir.join(format!("capture_{n:04}.{ext}"));
+    while file.exists() && n < 1_000_000 {
+        n += 1;
+        file = dir.join(format!("capture_{n:04}.{ext}"));
+    }
+    app.camera.taken = n;
+    Ok(file)
+}
+
+/// A picture from a watched folder: copied among the shot's captures, then placed.
+fn place_from_folder(app: &mut ToonApp, src: &Path) {
+    let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("png").to_ascii_lowercase();
+    match next_capture_file(app, &ext).and_then(|dst| std::fs::copy(src, &dst).map(|_| dst).map_err(|e| e.to_string())) {
+        Ok(dst) => place(app, &dst),
+        Err(e) => app.set_status(tlf!("Could not save the capture: {error}", error = e)),
+    }
+}
+
 /// Capture Frame: save the live picture among the captures and place it.
 pub fn capture(app: &mut ToonApp) {
-    let Some((_, img)) = app.camera.live.as_ref().and_then(|l| l.latest()) else {
+    let Some(live) = app.camera.live.as_ref() else {
         app.set_status(tl!("No picture from the camera yet"));
         return;
     };
-    let dir = captures_dir(app);
-    if let Err(e) = std::fs::create_dir_all(&dir) {
-        app.set_status(tlf!("Could not make the captures folder: {error}", error = e));
+    if live.is_dead() {
+        app.set_status(tl!("The camera stopped; start it again to capture"));
         return;
     }
-    // the next free number, so earlier captures are never overwritten
-    let mut n = app.camera.taken + 1;
-    let mut file = dir.join(format!("capture_{n:04}.png"));
-    while file.exists() && n < 1_000_000 {
-        n += 1;
-        file = dir.join(format!("capture_{n:04}.png"));
-    }
-    app.camera.taken = n;
-    match tooncraft_format::encode_png(&img).map_err(|e| e.to_string()).and_then(|b| craft_atomic::atomic_write(&file, &b).map_err(|e| e.to_string())) {
-        Ok(()) => place(app, &file),
+    let Some((_, img)) = live.latest() else {
+        app.set_status(tl!("No picture from the camera yet"));
+        return;
+    };
+    match next_capture_file(app, "png").and_then(|file| {
+        tooncraft_format::encode_png(&img)
+            .map_err(|e| e.to_string())
+            .and_then(|b| craft_atomic::atomic_write(&file, &b).map_err(|e| e.to_string()))
+            .map(|_| file)
+    }) {
+        Ok(file) => place(app, &file),
         Err(e) => app.set_status(tlf!("Could not save the capture: {error}", error = e)),
     }
 }
@@ -349,10 +422,12 @@ pub fn capture(app: &mut ToonApp) {
 /// The Camera Capture window, and the watched folder's new pictures.
 pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
     // new pictures from a watched folder are placed even while the window is closed
-    if app.camera.auto_place
-        && let Some(f) = app.camera.live.as_ref().and_then(|l| l.take_new_file())
-    {
-        place(app, &f);
+    if app.camera.auto_place {
+        // every picture that arrived, oldest first (a few per frame at most)
+        for _ in 0..8 {
+            let Some(f) = app.camera.live.as_ref().and_then(|l| l.take_new_file()) else { break };
+            place_from_folder(app, &f);
+        }
     }
     if app.camera.live.is_some() {
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
@@ -364,20 +439,49 @@ pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
     let mut start: Option<std::result::Result<Live, String>> = None;
     let mut stop = false;
     let mut take = false;
-    let cams = cameras();
+    // the cameras are looked for on a thread when the window opens or on Look Again
+    if !app.camera.scanned && app.camera.scan.is_none() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        if std::thread::Builder::new().name("tooncraft-camera-scan".into()).spawn(move || drop(tx.send(cameras()))).is_ok() {
+            app.camera.scan = Some(rx);
+        }
+        app.camera.scanned = true;
+    }
+    if let Some(rx) = &app.camera.scan {
+        match rx.try_recv() {
+            Ok(c) => {
+                app.camera.cams = c;
+                app.camera.scan = None;
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => app.camera.scan = None,
+            Err(std::sync::mpsc::TryRecvError::Empty) => ctx.request_repaint_after(std::time::Duration::from_millis(100)),
+        }
+    }
+    let cams = app.camera.cams.clone();
+    let mut rescan = false;
     let latest = app.camera.live.as_ref().and_then(|l| l.latest());
+    if latest.is_none() {
+        app.camera.texture = None;
+    }
     if let Some((count, img)) = &latest
         && app.camera.texture.as_ref().is_none_or(|(c, _)| c != count)
     {
         let image = egui::ColorImage::from_rgba_premultiplied([img.width as usize, img.height as usize], &img.data);
         app.camera.texture = Some((*count, ctx.load_texture("tooncraft-camera-live", image, egui::TextureOptions::LINEAR)));
     }
-    let previous = app
-        .frame
-        .checked_sub(1)
-        .and_then(|f| app.engine.project.drawing_at(app.layer, f))
-        .and_then(|d| app.engine.project.drawing(d))
-        .map(|s| s.to_image().downscaled(640));
+    // the previous frame's texture, made again only when that drawing or the shot changes
+    let prev_key = app.frame.checked_sub(1).and_then(|f| app.engine.project.drawing_at(app.layer, f)).map(|d| (d, app.engine.changes()));
+    if prev_key.is_none() {
+        app.camera.onion_tex = None;
+    } else if app.camera.onion_tex.as_ref().map(|(k, _)| Some(*k)) != Some(prev_key)
+        && let Some((d, _)) = prev_key
+        && let Some(img) = app.engine.project.drawing(d).map(|s| s.to_image().downscaled(640))
+        && let Some(key) = prev_key
+    {
+        let image = egui::ColorImage::from_rgba_premultiplied([img.width as usize, img.height as usize], &img.data);
+        app.camera.onion_tex = Some((key, ctx.load_texture("tooncraft-camera-onion", image, egui::TextureOptions::LINEAR)));
+    }
+    let onion_tex = app.camera.onion_tex.as_ref().map(|(_, t)| t.id());
     egui::Window::new(tl!("Camera Capture")).collapsible(false).default_width(560.0).open(&mut open).show(ctx, |ui| {
         ui.horizontal_wrapped(|ui| {
             for c in &cams {
@@ -385,8 +489,15 @@ pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
                     start = Some(Live::camera(c));
                 }
             }
-            if cams.is_empty() {
-                ui.weak(tl!("No camera found (cameras are read on Linux)."));
+            if cfg!(not(target_os = "linux")) {
+                ui.weak(tl!("Cameras are read on Linux in this version; use a watched folder."));
+            } else if app.camera.scan.is_some() {
+                ui.weak(tl!("Looking for cameras…"));
+            } else if cams.is_empty() {
+                ui.weak(tl!("No camera found."));
+            }
+            if ui.button(tl!("Look Again")).on_hover_text(tl!("Look for cameras again (after plugging one in)")).clicked() {
+                rescan = true;
             }
             if ui.button(tl!("Watch a Folder…")).on_hover_text(tl!("Each new picture a tethered camera saves there becomes a frame")).clicked()
                 && let Some(d) = rfd::FileDialog::new().pick_folder()
@@ -398,7 +509,11 @@ pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
             }
         });
         if let Some(l) = &app.camera.live {
-            ui.label(tlf!("Source: {source}", source = l.label));
+            if l.is_dead() {
+                ui.colored_label(ui.visuals().error_fg_color, tlf!("{source} stopped; capture is off until a source starts again", source = l.label));
+            } else {
+                ui.label(tlf!("Source: {source}", source = l.label));
+            }
         }
         // the live view with the previous frame over it
         let size = egui::vec2(520.0, 292.0);
@@ -412,13 +527,11 @@ pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
             let r = egui::Rect::from_center_size(rect.center(), s * k);
             let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
             painter.image(t.id(), r, uv, egui::Color32::WHITE);
-            if let Some(prev) = &previous
+            if let Some(tex) = onion_tex
                 && app.camera.onion > 0.0
             {
-                let image = egui::ColorImage::from_rgba_premultiplied([prev.width as usize, prev.height as usize], &prev.data);
-                let tex = ui.ctx().load_texture("tooncraft-camera-onion", image, egui::TextureOptions::LINEAR);
                 let a = (app.camera.onion.clamp(0.0, 1.0) * 255.0) as u8;
-                painter.image(tex.id(), r, uv, egui::Color32::from_white_alpha(a));
+                painter.image(tex, r, uv, egui::Color32::from_white_alpha(a));
             }
         } else {
             painter.text(rect.center(), egui::Align2::CENTER_CENTER, tl!("No picture yet"), egui::FontId::proportional(14.0), egui::Color32::GRAY);
@@ -443,6 +556,9 @@ pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
             ui.colored_label(ui.visuals().error_fg_color, e);
         }
     });
+    if rescan {
+        app.camera.scanned = false;
+    }
     if stop {
         app.camera.live = None;
         app.camera.texture = None;
@@ -461,6 +577,7 @@ pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
     }
     if !open {
         app.camera.open = false;
+        app.camera.scanned = false;
     }
 }
 
@@ -477,9 +594,11 @@ mod tests {
         assert!(g[0].abs_diff(130) <= 3 && g[0] == g[1] && g[1] == g[2], "{g:?}");
         let r = img.pixel(2, 0);
         assert!(r[0] > 200 && r[1] < 60 && r[2] < 60, "{r:?}");
-        // half a row of data: no panic, the rest black
+        // half a row of data: the first two pixels are read, the rest stays black, no panic
         let short = yuyv_to_image(&data[..4], 4, 2, 8);
-        assert_eq!(short.pixel(3, 1), [0, 0, 0, 255]);
+        assert_eq!(short.pixel(0, 0), g);
+        assert_eq!(short.pixel(2, 0), [0, 0, 0, 255]);
+        assert_eq!(short.pixel(0, 1), [0, 0, 0, 255]);
     }
 
     #[test]
@@ -507,8 +626,53 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
         assert_eq!(got.as_deref(), Some(dir.join("new.png").as_path()));
+        // two pictures arriving together are both reported, in order
+        std::fs::write(dir.join("b1.png"), png([0, 255, 0, 255])).unwrap();
+        std::fs::write(dir.join("b2.png"), png([0, 0, 255, 255])).unwrap();
+        let mut both = Vec::new();
+        for _ in 0..60 {
+            while let Some(f) = live.take_new_file() {
+                both.push(f);
+            }
+            if both.len() == 2 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        both.sort();
+        assert_eq!(both, vec![dir.join("b1.png"), dir.join("b2.png")]);
+        // a file that does not decode is reported once and not read again until it changes
+        std::fs::write(dir.join("broken.png"), b"not a picture").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        assert!(live.error().is_some());
+        assert!(live.take_new_file().is_none());
         assert_eq!(live.latest().unwrap().1.pixel(1, 1), [255, 0, 0, 255]);
-        assert!(live.take_new_file().is_none(), "reported once");
         assert!(Live::folder(&dir.join("missing")).is_err());
+    }
+}
+
+/// A source fed by a test: pictures in, then the "unplug".
+#[cfg(test)]
+pub(crate) struct FakeFeed(Arc<Mutex<Shared>>, u64);
+
+#[cfg(test)]
+impl FakeFeed {
+    pub(crate) fn new(label: &str) -> (Live, FakeFeed) {
+        let (live, shared, _) = Live::new(label.to_string());
+        (live, FakeFeed(shared, 0))
+    }
+    pub(crate) fn frame(&mut self, img: RgbaImage) {
+        self.1 += 1;
+        if let Ok(mut s) = self.0.lock() {
+            s.latest = Some((self.1, Arc::new(img)));
+        }
+    }
+    /// What the camera thread does when the device goes away.
+    pub(crate) fn unplug(&self, why: &str) {
+        if let Ok(mut s) = self.0.lock() {
+            s.error = Some(why.to_string());
+            s.latest = None;
+            s.dead = true;
+        }
     }
 }

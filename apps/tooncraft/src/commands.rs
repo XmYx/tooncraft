@@ -288,7 +288,7 @@ pub static ALL: &[Cmd] = &[
         }),
         |a| a.engine.project.onion.enabled,
     ),
-    cmd("camera.open", tlm!("Camera Capture…"), None, G::File, NoKey, |a, _, _| a.camera.open = true),
+    cmd("camera.open", tlm!("Camera Capture…"), Some(Icon::Camera), G::File, NoKey, |a, _, _| a.camera.open = true),
     when(cmd("camera.capture", tlm!("Capture Frame"), None, G::File, NoKey, |a, _, _| crate::camera_capture::capture(a)), |a| {
         if a.camera.live.is_some() { Ok(()) } else { Err(tl!("Start a camera or a watched folder first").to_string()) }
     }),

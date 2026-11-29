@@ -82,6 +82,10 @@ fn a_new_picture_in_the_watched_folder_becomes_the_next_frame() {
     assert_eq!(tooncraft_raster::unpremultiply(app.engine.project.drawing(d).unwrap().pixel(cx, cy))[1], 200);
     assert_eq!(app.frame, frame + 1, "the playhead moved on");
     assert_eq!(app.engine.undo_label(), Some("Capture frame"));
+    // the picture was copied among the shot's captures; the folder keeps its own
+    let copy = crate::camera_capture::captures_dir(app).join("capture_0001.png");
+    assert!(copy.starts_with(&dir) && copy.exists(), "{}", copy.display());
+    assert!(watch.join("IMG_0001.png").exists());
 }
 
 #[test]
@@ -106,4 +110,42 @@ fn capture_frame_saves_the_live_picture_and_places_it_on_twos() {
     assert_eq!(app.frame, frame + 2);
     let saved = crate::camera_capture::captures_dir(app).join("capture_0001.png");
     assert!(saved.starts_with(&dir) && saved.exists(), "{}", saved.display());
+}
+
+#[test]
+fn an_unplugged_camera_stops_capture_instead_of_placing_its_last_frame() {
+    let (dir, _gone) = scratch("camera-unplug");
+    let mut h = harness(&dir);
+    let (live, mut feed) = crate::camera_capture::FakeFeed::new("Test camera");
+    feed.frame(RgbaImage::filled(32, 24, [200, 20, 20, 255]));
+    h.state_mut().camera.open = true;
+    h.state_mut().camera.live = Some(live);
+    h.run();
+    let (layer, frame) = (h.state().layer, h.state().frame);
+    feed.unplug("No such device");
+    h.run();
+    // the button is off and the command refuses: no stale frame lands in the shot
+    crate::camera_capture::capture(h.state_mut());
+    h.run();
+    assert!(h.state().engine.project.drawing_at(layer, frame).is_none());
+    assert!(h.state().status.contains("stopped"), "{}", h.state().status);
+    assert!(h.get(By::new().label_contains("stopped")).accessibility_node().is_some());
+}
+
+#[test]
+fn a_locked_layer_gets_a_capture_layer_in_the_same_undo_step() {
+    let (dir, _gone) = scratch("camera-locked");
+    let mut h = harness(&dir);
+    let (live, mut feed) = crate::camera_capture::FakeFeed::new("Test camera");
+    feed.frame(RgbaImage::filled(32, 24, [20, 20, 200, 255]));
+    h.state_mut().camera.live = Some(live);
+    let layer = h.state().layer;
+    h.state_mut().engine.apply(tooncraft_engine::Command::SetLayer { layer, visible: None, locked: Some(true), opacity: None }).unwrap();
+    let (layers, undo) = (h.state().engine.project.layers.len(), h.state().engine.undo_len());
+    crate::camera_capture::capture(h.state_mut());
+    h.run();
+    let app = h.state();
+    assert_eq!(app.engine.project.layers.len(), layers + 1);
+    assert_eq!(app.engine.undo_len(), undo + 1);
+    assert_eq!(app.layer, layers, "the new layer is current");
 }

@@ -368,19 +368,22 @@ pub enum Command {
         to: u32,
         times: u32,
     },
-    /// Images (PNG, JPEG, WebP, TIFF …) as drawings, one per `hold` frames from `frame`: on a new
-    /// layer, one layer per file name, or an existing layer, placed as `options` says (by default
-    /// centred and scaled down to fit the canvas).
     /// A captured picture (the file at `path`, from a camera or a watched folder) as a new
     /// drawing on `layer` at `frame`, held `hold` frames; the shot grows when it runs past the
-    /// end. One undo step.
+    /// end. With `new_layer`, a layer of that name is added on top and used instead (for a
+    /// locked current layer). One undo step; on an error nothing changes.
     PlaceCapture {
         layer: usize,
         frame: u32,
         path: String,
         #[serde(default = "one_frame")]
         hold: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        new_layer: Option<String>,
     },
+    /// Images (PNG, JPEG, WebP, TIFF …) as drawings, one per `hold` frames from `frame`: on a new
+    /// layer, one layer per file name, or an existing layer, placed as `options` says (by default
+    /// centred and scaled down to fit the canvas).
     ImportImages {
         paths: Vec<String>,
         frame: u32,
@@ -1566,7 +1569,7 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             e.project.layer_mut(layer)?.cycle(from, to, times).map_err(DocError::from)?;
             Ok(())
         }),
-        Command::PlaceCapture { layer, frame, path, hold } => crate::capture::place_capture(e, layer, frame, &path, hold),
+        Command::PlaceCapture { layer, frame, path, hold, new_layer } => crate::capture::place_capture(e, layer, frame, &path, hold, new_layer.as_deref()),
         Command::ImportImages { paths, frame, hold, name, options } => crate::import::images(e, &paths, frame, hold.clamp(1, 64), &name, &options),
         Command::TransformSelection { layer, frame, polygon, rings, dx, dy, scale_x, scale_y, angle, skew_x, skew_y, resample, feather } => {
             crate::select::transform(e, layer, frame, (&polygon, &rings, feather), (dx, dy, scale_x, scale_y, angle), (skew_x, skew_y), resample)
