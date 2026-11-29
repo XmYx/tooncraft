@@ -39,7 +39,7 @@ pub use onion::{
     PickError, Pin, PinShift,
 };
 pub use peg::{Channel, Ease, Peg, PegId, PegKey};
-pub use render::{RenderOptions, render_camera, render_frame, render_region};
+pub use render::{RenderOptions, render_camera, render_comp_node, render_frame, render_region};
 pub use sound::{AudioTrack, Soundtrack, VolumeKey};
 pub use timing::{Mark, TimingPreset};
 pub use tooncraft_raster::select::Affine;
