@@ -984,8 +984,10 @@ pub enum Command {
         #[serde(default = "yes")]
         guides: bool,
     },
-    /// Fill `count` new inbetweens between the vector drawing at `frame` and the next key with
-    /// lines morphed from the two keys, placed and posed along the spacing chart for `ease`.
+    /// Fill `count` new inbetweens between the vector key at or before `frame` and the next key
+    /// with lines morphed from the two keys, placed and posed along the spacing chart for `ease`.
+    /// Generated inbetweens are marked: they are never taken for keys, and a new run between the
+    /// same keys replaces them. Blank frames between the keys come to hold the drawing before.
     GenerateInbetweens {
         layer: usize,
         frame: u32,

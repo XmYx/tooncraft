@@ -16,6 +16,9 @@ pub const MAX_MORPH_POINTS: usize = 512;
 /// Most line pairs the matching looks at (lines of one key × lines of the other); above it the
 /// lines pair in drawing order.
 pub const MAX_MATCH_PAIRS: usize = 1_000_000;
+/// About how many points a line is sampled to before it is resampled (longer lines are sampled
+/// further apart), so a key's lines cost at most this many points each.
+pub const MAX_CURVE_SAMPLES: usize = 1024;
 
 /// One line of a morph.
 #[derive(Clone, Debug, PartialEq)]
@@ -28,15 +31,29 @@ enum Pair {
     Arriving(VStroke),
 }
 
+/// A line of the morph and where it sits in each key's drawing order (lines are painted in
+/// order: the first key's order before halfway, the second key's after).
+#[derive(Clone, Debug, PartialEq)]
+struct Line {
+    pair: Pair,
+    in_a: Option<usize>,
+    in_b: Option<usize>,
+}
+
 /// Two key drawings made ready to blend: [`Morph::at`] gives any inbetween.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Morph {
-    pairs: Vec<Pair>,
+    lines: Vec<Line>,
 }
 
-/// The line's points along the curve, about a pixel apart (capped).
+/// The line's points along the curve: about a pixel apart, further for long lines, so a line
+/// gives about [`MAX_CURVE_SAMPLES`] points at most (plus its stored points).
 fn curve(s: &VStroke) -> Vec<VPoint> {
-    s.samples(1.0)
+    let rough: f32 = s.points.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).filter(|l| l.is_finite()).sum();
+    let step = (rough / MAX_CURVE_SAMPLES as f32).max(1.0);
+    let mut p = s.samples(step);
+    p.truncate(MAX_CURVE_SAMPLES + crate::MAX_POINTS);
+    p
 }
 
 fn length(p: &[VPoint]) -> f32 {
@@ -187,7 +204,7 @@ impl Morph {
         let cb: Vec<Vec<VPoint>> = sb.iter().map(curve).collect();
         let of_a = pair_up(&ca, &cb);
         let mut used = vec![false; sb.len()];
-        let mut pairs = Vec::with_capacity(sa.len().max(sb.len()));
+        let mut lines = Vec::with_capacity(sa.len().max(sb.len()));
         for (i, s) in sa.iter().enumerate() {
             let partner = of_a.get(i).copied().flatten().and_then(|j| Some((j, sb.get(j)?, ca.get(i)?, cb.get(j)?)));
             match partner {
@@ -199,25 +216,45 @@ impl Morph {
                     let n = if longest.is_finite() { ((longest / 3.0).ceil() as usize).clamp(2, MAX_MORPH_POINTS) } else { 2 };
                     let ra = resample(pa, n);
                     let rb = align(&ra, resample(pb, n));
-                    pairs.push(Pair::Both { a: ra, b: rb, colors: (s.color, other.color), styles: (s.style, other.style) });
+                    let pair = Pair::Both { a: ra, b: rb, colors: (s.color, other.color), styles: (s.style, other.style) };
+                    lines.push(Line { pair, in_a: Some(i), in_b: Some(j) });
                 }
-                None => pairs.push(Pair::Leaving(s.clone())),
+                None => lines.push(Line { pair: Pair::Leaving(s.clone()), in_a: Some(i), in_b: None }),
             }
         }
-        for (s, u) in sb.iter().zip(&used) {
+        for (j, (s, u)) in sb.iter().zip(&used).enumerate() {
             if !u {
-                pairs.push(Pair::Arriving(s.clone()));
+                lines.push(Line { pair: Pair::Arriving(s.clone()), in_a: None, in_b: Some(j) });
             }
         }
-        Morph { pairs }
+        Morph { lines }
+    }
+
+    /// How many points one inbetween of this morph holds at most (for work caps).
+    pub fn points(&self) -> usize {
+        self.lines
+            .iter()
+            .map(|l| match &l.pair {
+                Pair::Both { a, .. } => a.len(),
+                Pair::Leaving(s) | Pair::Arriving(s) => s.points.len(),
+            })
+            .sum()
     }
 
     /// The inbetween `t` of the way from the first key to the second (clamped to 0…1).
     pub fn at(&self, t: f32) -> VDrawing {
         let t = if t.is_finite() { t.clamp(0.0, 1.0) } else { 0.0 };
-        let mut strokes = Vec::with_capacity(self.pairs.len());
-        for p in &self.pairs {
-            let s = match p {
+        // painted in the first key's order before halfway and the second's after; a line only in
+        // the other key goes after the lines of this one
+        let mut order: Vec<&Line> = self.lines.iter().collect();
+        let first = t < 0.5;
+        order.sort_by_key(|l| {
+            let (mine, other) = if first { (l.in_a, l.in_b) } else { (l.in_b, l.in_a) };
+            (mine.is_none(), mine.unwrap_or(0), other.unwrap_or(0))
+        });
+        let mut strokes = Vec::with_capacity(self.lines.len());
+        for l in order {
+            let s = match &l.pair {
                 Pair::Both { a, b, colors, styles } => {
                     let points = a.iter().zip(b).map(|(p, q)| VPoint::new(lerp(p.x, q.x, t), lerp(p.y, q.y, t), lerp(p.width, q.width, t))).collect();
                     Some(VStroke { points, color: mix(colors.0, colors.1, t), style: if t < 0.5 { styles.0 } else { styles.1 } })
@@ -229,12 +266,12 @@ impl Morph {
                 strokes.push(s);
             }
         }
-        VDrawing { strokes }
+        VDrawing { strokes, generated: false }
     }
 
     /// How many lines pair with a line of the other key, how many leave and how many arrive.
     pub fn counts(&self) -> (usize, usize, usize) {
-        self.pairs.iter().fold((0, 0, 0), |(b, l, r), p| match p {
+        self.lines.iter().fold((0, 0, 0), |(b, l, r), p| match p.pair {
             Pair::Both { .. } => (b + 1, l, r),
             Pair::Leaving(_) => (b, l + 1, r),
             Pair::Arriving(_) => (b, l, r + 1),
@@ -245,6 +282,10 @@ impl Morph {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn vd(strokes: Vec<VStroke>) -> VDrawing {
+        VDrawing { strokes, generated: false }
+    }
 
     fn line(pts: &[(f32, f32)], color: [u8; 4]) -> VStroke {
         VStroke { points: pts.iter().map(|&(x, y)| VPoint::new(x, y, 4.0)).collect(), color, style: LineStyle::default() }
@@ -257,8 +298,8 @@ mod tests {
 
     #[test]
     fn the_middle_inbetween_sits_halfway_and_the_ends_are_the_keys() {
-        let a = VDrawing { strokes: vec![line(&[(0.0, 0.0), (100.0, 0.0)], [255, 0, 0, 255])] };
-        let b = VDrawing { strokes: vec![line(&[(0.0, 50.0), (100.0, 50.0)], [0, 0, 255, 255])] };
+        let a = vd(vec![line(&[(0.0, 0.0), (100.0, 0.0)], [255, 0, 0, 255])]);
+        let b = vd(vec![line(&[(0.0, 50.0), (100.0, 50.0)], [0, 0, 255, 255])]);
         let m = Morph::new(&a, &b);
         assert_eq!(m.counts(), (1, 0, 0));
         let mid = m.at(0.5);
@@ -272,8 +313,8 @@ mod tests {
 
     #[test]
     fn a_line_drawn_the_other_way_does_not_flip_over() {
-        let a = VDrawing { strokes: vec![line(&[(0.0, 0.0), (100.0, 0.0)], [0, 0, 0, 255])] };
-        let b = VDrawing { strokes: vec![line(&[(100.0, 10.0), (0.0, 10.0)], [0, 0, 0, 255])] };
+        let a = vd(vec![line(&[(0.0, 0.0), (100.0, 0.0)], [0, 0, 0, 255])]);
+        let b = vd(vec![line(&[(100.0, 10.0), (0.0, 10.0)], [0, 0, 0, 255])]);
         let mid = Morph::new(&a, &b).at(0.5);
         let p = &mid.strokes[0].points;
         // without turning it round the middle line would collapse to its centre
@@ -284,23 +325,46 @@ mod tests {
     fn lines_pair_with_the_nearest_line_not_the_drawing_order() {
         let left = line(&[(0.0, 0.0), (0.0, 40.0)], [255, 0, 0, 255]);
         let right = line(&[(200.0, 0.0), (200.0, 40.0)], [0, 0, 255, 255]);
-        let a = VDrawing { strokes: vec![left.clone(), right.clone()] };
+        let a = vd(vec![left.clone(), right.clone()]);
         // the same lines nudged, drawn in the other order
         let (mut l2, mut r2) = (left, right);
         for p in l2.points.iter_mut().chain(r2.points.iter_mut()) {
             p.x += 10.0;
         }
-        let b = VDrawing { strokes: vec![r2, l2] };
+        let b = vd(vec![r2, l2]);
         let mid = Morph::new(&a, &b).at(0.5);
         let xs: Vec<f32> = mid.strokes.iter().map(|s| s.points[0].x).collect();
         assert!(xs.iter().any(|x| (x - 5.0).abs() < 1e-3) && xs.iter().any(|x| (x - 205.0).abs() < 1e-3), "{xs:?}");
     }
 
     #[test]
+    fn lines_keep_the_drawing_order_of_the_nearer_key() {
+        let red = line(&[(0.0, 0.0), (0.0, 40.0)], [255, 0, 0, 255]);
+        let blue = line(&[(200.0, 0.0), (200.0, 40.0)], [0, 0, 255, 255]);
+        let m = Morph::new(&vd(vec![red.clone(), blue.clone()]), &vd(vec![blue, red]));
+        let colour = |d: &VDrawing| d.strokes.iter().map(|s| s.color[0]).collect::<Vec<_>>();
+        assert_eq!(colour(&m.at(0.25)), [255, 0], "red under blue, as in the first key");
+        assert_eq!(colour(&m.at(0.75)), [0, 255], "blue under red, as in the second");
+        assert!(m.points() >= 4);
+    }
+
+    #[test]
+    fn long_lines_are_sampled_within_a_budget() {
+        let long = VStroke {
+            points: (0..4096).map(|i| VPoint::new((i % 2) as f32 * 9000.0, i as f32 * 200.0, 2.0)).collect(),
+            color: [0; 4],
+            style: LineStyle::default(),
+        };
+        assert!(curve(&long).len() <= MAX_CURVE_SAMPLES + crate::MAX_POINTS);
+        let m = Morph::new(&vd(vec![long.clone(); 4]), &vd(vec![long; 4]));
+        assert!(m.points() <= 4 * MAX_MORPH_POINTS);
+    }
+
+    #[test]
     fn loops_line_up_where_they_start() {
         // the same circle, moved, drawn from a quarter turn further round
-        let a = VDrawing { strokes: vec![ring(100.0, 100.0, 40.0, 0.0)] };
-        let b = VDrawing { strokes: vec![ring(140.0, 100.0, 40.0, std::f32::consts::FRAC_PI_2)] };
+        let a = vd(vec![ring(100.0, 100.0, 40.0, 0.0)]);
+        let b = vd(vec![ring(140.0, 100.0, 40.0, std::f32::consts::FRAC_PI_2)]);
         let mid = Morph::new(&a, &b).at(0.5);
         // every point of the middle loop is about 40 px from the middle centre: no twist
         for p in &mid.strokes[0].points {
@@ -311,8 +375,8 @@ mod tests {
 
     #[test]
     fn unpaired_lines_shrink_away_and_grow_in() {
-        let a = VDrawing { strokes: vec![line(&[(0.0, 0.0), (100.0, 0.0)], [0, 0, 0, 255]), line(&[(0.0, 80.0), (60.0, 80.0)], [0, 0, 0, 255])] };
-        let b = VDrawing { strokes: vec![line(&[(0.0, 5.0), (100.0, 5.0)], [0, 0, 0, 255])] };
+        let a = vd(vec![line(&[(0.0, 0.0), (100.0, 0.0)], [0, 0, 0, 255]), line(&[(0.0, 80.0), (60.0, 80.0)], [0, 0, 0, 255])]);
+        let b = vd(vec![line(&[(0.0, 5.0), (100.0, 5.0)], [0, 0, 0, 255])]);
         let m = Morph::new(&a, &b);
         assert_eq!(m.counts(), (1, 1, 0));
         assert_eq!(m.at(0.0).strokes.len(), 2);
@@ -333,8 +397,8 @@ mod tests {
             color: [9; 4],
             style: LineStyle::default(),
         };
-        let a = VDrawing { strokes: vec![wild.clone(); 3] };
-        let b = VDrawing { strokes: vec![VStroke { points: vec![VPoint::new(0.0, 0.0, 1.0)], color: [0; 4], style: LineStyle::default() }] };
+        let a = vd(vec![wild.clone(); 3]);
+        let b = vd(vec![VStroke { points: vec![VPoint::new(0.0, 0.0, 1.0)], color: [0; 4], style: LineStyle::default() }]);
         for t in [f32::NAN, -1.0, 0.3, 2.0] {
             for d in [Morph::new(&a, &b).at(t), Morph::new(&b, &a).at(t), Morph::new(&a, &a).at(t)] {
                 for s in &d.strokes {

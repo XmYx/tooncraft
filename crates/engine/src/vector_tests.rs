@@ -370,8 +370,22 @@ fn generated_inbetweens_morph_the_keys_lines_along_the_chart_in_one_undo_step() 
         assert!(e.pick_color(f, 100, 40)[0] > 200 && e.pick_color(f, 100, 120)[0] > 200, "frame {f} is not a key");
     }
     let mid = e.project.drawing_at(0, 4).unwrap();
-    assert!(e.project.vectors.get(&mid).is_some_and(|v| v.strokes.len() == 1), "the inbetween keeps editable lines");
+    let v = e.project.vectors.get(&mid).unwrap();
+    assert!(v.strokes.len() == 1 && v.generated, "the inbetween keeps editable lines, marked as generated");
+    // exactly halfway down (40 → 120), from end to end
+    assert!(v.strokes[0].points.iter().all(|p| (p.y - 80.0).abs() < 1e-3), "{:?}", v.strokes[0].points.first());
+    assert!((v.strokes[0].points[0].x - 20.0).abs() < 1e-3 && (v.strokes[0].points.last().unwrap().x - 180.0).abs() < 1e-3);
     assert_ne!(Some(mid), e.project.drawing_at(0, 0));
+    // a second run, from a generated frame, finds the same keys and replaces the first run
+    let first_run = e.project.clone();
+    e.apply(Command::GenerateInbetweens { layer: 0, frame: 4, count: 1, ease: tooncraft_doc::Ease::Linear }).unwrap();
+    let keys: Vec<u32> = (0..10).filter(|f| matches!(e.project.layers[0].cells.get(*f as usize), Some(tooncraft_doc::Cell::Key(_)))).collect();
+    assert_eq!(keys, [0, 4, 8], "one inbetween now, halfway; the three from before are gone");
+    let mid = e.project.drawing_at(0, 4).unwrap();
+    assert!(e.project.vectors.get(&mid).unwrap().strokes[0].points.iter().all(|p| (p.y - 80.0).abs() < 1e-3), "morphed from the keys, not the first run");
+    assert!(e.pick_color(2, 100, 60)[0] > 200, "the first run's frame 2 inbetween is gone");
+    e.undo().unwrap();
+    assert_eq!(e.project, first_run);
     e.undo().unwrap();
     assert_eq!(e.project, before, "one undo takes every inbetween back");
 }

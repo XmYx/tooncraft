@@ -106,38 +106,50 @@ pub(crate) fn add(e: &mut Engine, layer: usize, frame: u32, count: u32, ease: Ea
 /// Most vector points all the generated inbetweens of one command hold together.
 pub const MAX_GENERATED_POINTS: usize = 4_000_000;
 
-/// Fill `count` new drawings between the vector drawing at `frame` and the next key with lines
-/// morphed from the two, placed (and posed) along the spacing chart for `ease`. Both keys must be
-/// vector drawings; the frames between must show only the first key (no drawings of their own
-/// would be covered). One undo step.
+/// Is the drawing a generated inbetween (never taken for a key)?
+fn generated(e: &Engine, d: DrawingId) -> bool {
+    e.project.vectors.get(&d).is_some_and(|v| v.generated)
+}
+
+/// Fill `count` new drawings between the key drawing at or before `frame` and the next key with
+/// lines morphed from the two, placed (and posed) along the spacing chart for `ease`. Generated
+/// inbetweens are not keys: they are skipped when looking for the keys, and a new run replaces
+/// the ones an earlier run left between the same keys. Both keys must be vector drawings. Blank
+/// frames between the keys come to hold the drawings before them. One undo step.
 pub(crate) fn generate(e: &mut Engine, layer: usize, frame: u32, count: u32, ease: Ease) -> Result<()> {
     e.check_unlocked(layer)?;
     if count == 0 || count > MAX_INBETWEENS {
         return Err(EngineError::Limit("inbetweens (1 to 32 at a time)"));
     }
     let l = e.project.layer(layer)?;
-    let a = l.exposure_start(frame).ok_or(EngineError::NoDrawing(frame))?;
-    let da = l.drawing_at(a).ok_or(EngineError::NoDrawing(frame))?;
     let len = l.cells.len() as u32;
-    let b = (a + 1..len).find(|f| matches!(l.cells.get(*f as usize), Some(Cell::Key(_)))).ok_or(EngineError::NoDrawing(frame + 1))?;
-    let db = l.drawing_at(b).ok_or(EngineError::NoDrawing(b))?;
+    let key_at = |f: u32| match l.cells.get(f as usize) {
+        Some(Cell::Key(d)) => !generated(e, *d),
+        _ => false,
+    };
+    // the key at or before the frame (past generated drawings), and the next key after it
+    let start = l.exposure_start(frame).ok_or(EngineError::NoDrawing(frame))?;
+    let a = (0..=start).rev().find(|f| key_at(*f)).ok_or(EngineError::NoDrawing(frame))?;
+    let b = (a + 1..len).find(|f| key_at(*f)).ok_or(EngineError::NoDrawing(frame + 1))?;
+    let (da, db) = (l.drawing_at(a).ok_or(EngineError::NoDrawing(a))?, l.drawing_at(b).ok_or(EngineError::NoDrawing(b))?);
     let at = frames(a, b, count, ease).ok_or(DocError::from(tooncraft_doc::ExposureError::BadRange(a, b)))?;
     let (Some(va), Some(vb)) = (e.project.vectors.get(&da), e.project.vectors.get(&db)) else { return Err(EngineError::NotVector) };
-    // the work and memory cap, checked before anything is made
-    let points = va.point_count().max(vb.point_count()).max(va.strokes.len().max(vb.strokes.len()) * 2);
-    if points.saturating_mul(at.len()) > MAX_GENERATED_POINTS {
-        return Err(EngineError::Limit("vector points for inbetweens at once (fewer inbetweens or simpler keys)"));
-    }
     if e.project.drawing_count().saturating_add(at.len()) > tooncraft_doc::MAX_DRAWINGS {
         return Err(DocError::TooManyDrawings.into());
     }
+    // pairing samples every line within a fixed budget per line; the inbetweens' size is then
+    // known exactly and capped before any is made
     let morph = tooncraft_vector::morph::Morph::new(va, vb);
+    if morph.points().saturating_mul(at.len()) > MAX_GENERATED_POINTS {
+        return Err(EngineError::Limit("vector points for inbetweens at once (fewer inbetweens or simpler keys)"));
+    }
     let (w, h) = (e.project.width(), e.project.height());
     let mut parts = vec![Part::Layers(e.project.layers.clone())];
     let mut made: Vec<(u32, DrawingId)> = Vec::with_capacity(at.len());
     let result = (|| -> Result<()> {
         for (f, t) in at.iter().zip(spacing(count, ease)) {
-            let v = morph.at(t);
+            let mut v = morph.at(t);
+            v.generated = true;
             let surface = crate::vector::render(&v, w, h)?;
             let id = e.project.add_drawing(Some(surface))?;
             parts.insert(0, Part::Drawing { id, surface: None });
@@ -147,10 +159,12 @@ pub(crate) fn generate(e: &mut Engine, layer: usize, frame: u32, count: u32, eas
         Ok(())
     })();
     if let Err(x) = result {
-        // put back what was made: no change without an undo step
-        let _ = Entry { label: String::new(), parts }.swap(&mut e.project);
+        // put back what was made: no change without an undo step (`swap` cannot fail; what it
+        // returns is the redo entry, not needed here)
+        let _redo = Entry { label: String::new(), parts }.swap(&mut e.project);
         return Err(x);
     }
+    // the earlier run's drawings between the keys give way (undo brings them back)
     let l = e.project.layer_mut(layer)?;
     for f in a + 1..b {
         if let Some(c) = l.cells.get_mut(f as usize) {
