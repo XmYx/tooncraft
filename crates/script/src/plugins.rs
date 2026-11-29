@@ -319,7 +319,7 @@ mod tests {
         std::fs::create_dir_all(&big).unwrap();
         std::fs::write(big.join(MANIFEST), vec![b' '; MAX_MANIFEST_BYTES as usize + 1]).unwrap();
         let results = scan_plugins(&d.0);
-        assert!(results.len() >= cases.len() + 1);
+        assert!(results.len() > cases.len());
         for r in &results {
             assert!(r.is_err(), "{r:?} must be refused");
         }
