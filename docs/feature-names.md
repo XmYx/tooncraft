@@ -27,6 +27,7 @@ are due in the pull request that proposes ToonCraft. Until then every label is p
 | Mirror view | Descriptive | Use |
 | Purge unused drawings | Our wording | Use |
 | Paper, Paper grain | Descriptive | Use |
+| Script panel, Script workspace, Run, Go to Line, Functions and objects | Generic words for editing and running a script; used descriptively by many apps | Use (common) |
 | Save New Version | Descriptive; common phrase | Use |
 | Paste as New Drawings, Paste Frames Moving Later Frames | Our wording | Use |
 | Reverse Selected Frames, Repeat Selected Frames | Descriptive (instead of vendor terms for cycles) | Use |
