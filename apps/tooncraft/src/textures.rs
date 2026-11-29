@@ -37,6 +37,9 @@ pub struct TileTextures {
     pub uploads: usize,
     /// The (picture, tile) pairs drawn in the current frame: what the canvas shows (tests).
     pub drawn: Vec<(DrawingId, u32)>,
+    /// The colour conversion every untinted tile is shown through (display profile, soft
+    /// proof; see `colour_manage`), `None` to show the colours as they are.
+    look: Option<std::sync::Arc<tooncraft_doc::colour::Converter>>,
 }
 
 const OPTIONS: TextureOptions = TextureOptions {
@@ -48,7 +51,7 @@ const OPTIONS: TextureOptions = TextureOptions {
 
 impl Default for TileTextures {
     fn default() -> Self {
-        Self { map: HashMap::new(), paper: None, frame: 0, budget: 768 << 20, uploads: 0, drawn: Vec::new() }
+        Self { map: HashMap::new(), paper: None, frame: 0, budget: 768 << 20, uploads: 0, look: None, drawn: Vec::new() }
     }
 }
 
@@ -70,7 +73,8 @@ impl TileTextures {
         if self.drawn.len() < 65_536 {
             self.drawn.push((drawing, index));
         }
-        let img = |t: &Tile| if outline { image(&tooncraft_raster::reframe::outline(t), tint) } else { image(t, tint) };
+        let look = self.look.as_deref();
+        let img = |t: &Tile| if outline { image(&tooncraft_raster::reframe::outline(t), tint, look) } else { image(t, tint, look) };
         let frame = self.frame;
         if let Some(e) = self.map.get_mut(&key) {
             e.used = frame;
@@ -106,6 +110,12 @@ impl TileTextures {
         self.paper = None;
     }
 
+    /// Show the tiles through `look` from now on (the textures are made again).
+    pub fn set_look(&mut self, look: Option<std::sync::Arc<tooncraft_doc::colour::Converter>>) {
+        self.look = look;
+        self.clear();
+    }
+
     /// The repeating paper texture (`tooncraft_doc::PAPER_TILE` square, wrapping), or `None` for
     /// plain paper. Made once per change of the paper's settings, not per frame.
     pub fn paper(&mut self, ctx: &egui::Context, p: &tooncraft_doc::Project) -> Option<TextureId> {
@@ -123,7 +133,11 @@ impl TileTextures {
             return Some(tex.id());
         }
         let n = tooncraft_doc::PAPER_TILE as usize;
-        let img = ColorImage::from_rgba_unmultiplied([n, n], &p.paper_look().tile());
+        let mut px = p.paper_look().tile();
+        if let Some(l) = &self.look {
+            l.straight_rgba(&mut px);
+        }
+        let img = ColorImage::from_rgba_unmultiplied([n, n], &px);
         let options = TextureOptions { wrap_mode: egui::TextureWrapMode::Repeat, ..OPTIONS };
         let tex = ctx.load_texture("paper", img, options);
         let id = tex.id();
@@ -133,10 +147,17 @@ impl TileTextures {
     }
 }
 
-fn image(tile: &Tile, tint: Option<[u8; 3]>) -> ColorImage {
+fn image(tile: &Tile, tint: Option<[u8; 3]>, look: Option<&tooncraft_doc::colour::Converter>) -> ColorImage {
     let size = [TILE as usize, TILE as usize];
     match tint {
-        None => ColorImage::from_rgba_premultiplied(size, tile.bytes()),
+        None => match look {
+            Some(l) => {
+                let mut px = tile.bytes().to_vec();
+                l.premultiplied_rgba(&mut px);
+                ColorImage::from_rgba_premultiplied(size, &px)
+            }
+            None => ColorImage::from_rgba_premultiplied(size, tile.bytes()),
+        },
         Some(t) => {
             let mut px = Vec::with_capacity(TILE_BYTES);
             for p in tile.bytes().as_chunks::<4>().0.iter() {

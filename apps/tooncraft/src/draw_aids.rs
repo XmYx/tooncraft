@@ -271,6 +271,7 @@ pub fn track_stroke(app: &mut ToonApp, ctx: &egui::Context) {
             let brush = app.brush();
             app.engine.cancel_stroke();
             app.stroke_start = None;
+            app.ink_touch = None;
             let (layer, frame) = (app.layer, app.frame);
             if app.run(Command::Shape { layer, frame, brush, shape: kind, from, to, constrain: false }) {
                 app.set_status(tl!("Straightened"));

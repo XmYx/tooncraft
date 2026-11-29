@@ -252,6 +252,27 @@ pub enum Command {
     SetRulers {
         rulers: tooncraft_doc::rulers::Rulers,
     },
+    /// The shot's working space (one undo step): `{"id": "display-p3"}` for a built-in profile or
+    /// `{"file": "monitor.icc"}` for an ICC file. `convert` converts every colour of the shot so
+    /// it looks the same; without it the colour numbers are kept and read in the new space.
+    SetWorkingSpace {
+        profile: tooncraft_doc::colour::ProfileChoice,
+        #[serde(default)]
+        convert: bool,
+    },
+    /// The soft-proof setup: the profile simulated, the rendering intent, black point
+    /// compensation, paper white and the gamut warning (a view setting, not an undo step).
+    SetProofSetup {
+        proof: tooncraft_doc::colour::ProfileChoice,
+        #[serde(default)]
+        intent: tooncraft_doc::colour::RenderIntent,
+        #[serde(default = "yes")]
+        black_point: bool,
+        #[serde(default)]
+        paper_white: bool,
+        #[serde(default)]
+        gamut_warning: bool,
+    },
     /// Paint text into the drawing (one undo step): `x`, `y` is the anchor at the top of the
     /// first line (its left edge, centre or right edge by the alignment).
     Text {
@@ -1431,6 +1452,10 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             e.project.rulers = rulers.sanitized();
             e.touch();
             Ok(())
+        }
+        Command::SetWorkingSpace { profile, convert } => crate::colour::set_working_space(e, profile, convert),
+        Command::SetProofSetup { proof, intent, black_point, paper_white, gamut_warning } => {
+            crate::colour::set_proof(e, proof, intent, black_point, paper_white, gamut_warning)
         }
         Command::Text { layer, frame, text, x, y, style } => {
             frame_ok(e, frame)?;

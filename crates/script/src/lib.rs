@@ -86,12 +86,16 @@ pub struct Report {
     /// Why the run failed; `None` when it finished and its work was kept.
     pub error: Option<ScriptError>,
     pub elapsed: Duration,
+    /// Where the script left the user, when it moved them (`go_to`, `select_layer`) and the run
+    /// finished; clamped to the shot as the run left it. A caller that shows the shot can move
+    /// the user there.
+    pub moved_to: Option<Context>,
 }
 
 /// The functions a script can call besides Rhai's own, for the editor's help and the docs.
 pub const API: &[(&str, &str)] = &[
     ("run(command)", "Apply one command, written as its JSON form: #{cmd: \"new_drawing\", layer: 0, frame: 3}"),
-    ("shot()", "The shot as a map: name, width, height, fps, length, layers"),
+    ("shot()", "The shot as an object (see OBJECTS): name, width, height, fps, length, layers, pegs, frame, layer, …"),
     ("layers()", "The layers, bottom first, as maps: index, name, visible, locked, opacity"),
     ("name()", "The shot's name"),
     ("width()", "Canvas width in pixels"),
@@ -114,6 +118,17 @@ struct State {
     commands: u64,
     limits: Limits,
     start: Instant,
+    /// The frame and layer the script works on; it may move them (`go_to`, `select_layer`).
+    here: Context,
+    moved: bool,
+}
+
+/// Where the user is when a script starts: the current frame and layer. [`run`] (the command
+/// line) starts at frame 0 on the bottom layer; a caller that shows the shot passes its own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Context {
+    pub frame: u32,
+    pub layer: usize,
 }
 
 impl State {
@@ -129,9 +144,28 @@ impl State {
 type Shared = Rc<RefCell<State>>;
 type Fail = Box<EvalAltResult>;
 
+/// Apply one command for the script, within its limits.
+fn apply(s: &Shared, cmd: Command) -> Result<(), Fail> {
+    let mut st = s.borrow_mut();
+    if st.start.elapsed() > st.limits.max_time {
+        return Err("stopped: the script ran out of time".into());
+    }
+    if st.commands >= st.limits.max_commands {
+        return Err(format!("stopped: more than {} commands", st.limits.max_commands).into());
+    }
+    st.engine.apply(cmd).map_err(|e| e.to_string())?;
+    st.commands += 1;
+    Ok(())
+}
+
 /// Run `source` on `engine`'s shot with `args`. The run is one undo step labelled `label`; a
 /// failed run leaves the shot and its history as they were.
 pub fn run(engine: &mut Engine, source: &str, label: &str, args: &[(String, String)], limits: &Limits) -> Report {
+    run_at(engine, source, label, args, limits, Context::default())
+}
+
+/// [`run`] starting at `here`, the user's current frame and layer.
+pub fn run_at(engine: &mut Engine, source: &str, label: &str, args: &[(String, String)], limits: &Limits, here: Context) -> Report {
     let start = Instant::now();
     if source.len() > limits.max_source_bytes {
         let error = ScriptError { message: format!("the script is over {} bytes", limits.max_source_bytes), line: None, column: None };
@@ -144,7 +178,7 @@ pub fn run(engine: &mut Engine, source: &str, label: &str, args: &[(String, Stri
     };
     let mut taken = std::mem::replace(engine, placeholder);
     let group = taken.begin_group();
-    let state: Shared = Rc::new(RefCell::new(State { engine: taken, output: Vec::new(), commands: 0, limits: limits.clone(), start }));
+    let state: Shared = Rc::new(RefCell::new(State { engine: taken, output: Vec::new(), commands: 0, limits: limits.clone(), start, here, moved: false }));
     let rhai = sandbox(&state, limits);
     let mut scope = Scope::new();
     let mut map = Map::new();
@@ -154,7 +188,7 @@ pub fn run(engine: &mut Engine, source: &str, label: &str, args: &[(String, Stri
     scope.push_constant("ARGS", map);
     let result = rhai.run_with_scope(&mut scope, source);
     drop(rhai);
-    let State { engine: mut taken, output, commands, .. } = match Rc::try_unwrap(state) {
+    let State { engine: mut taken, output, commands, here, moved, .. } = match Rc::try_unwrap(state) {
         Ok(cell) => cell.into_inner(),
         // the engine and its closures are dropped above, so nothing else holds the state
         Err(shared) => {
@@ -165,6 +199,8 @@ pub fn run(engine: &mut Engine, source: &str, label: &str, args: &[(String, Stri
                 commands: s.commands,
                 limits: s.limits.clone(),
                 start,
+                here: s.here,
+                moved: s.moved,
             }
         }
     };
@@ -179,7 +215,11 @@ pub fn run(engine: &mut Engine, source: &str, label: &str, args: &[(String, Stri
         }
     };
     *engine = taken;
-    Report { output, commands, error, elapsed: start.elapsed() }
+    // the run may have deleted the layer or shortened the shot after moving there
+    let p = &engine.project;
+    let here = Context { frame: here.frame.min(p.length().saturating_sub(1)), layer: here.layer.min(p.layers.len().saturating_sub(1)) };
+    let moved_to = (moved && error.is_none()).then_some(here);
+    Report { output, commands, error, elapsed: start.elapsed(), moved_to }
 }
 
 fn script_error(e: &EvalAltResult) -> ScriptError {
@@ -220,33 +260,12 @@ fn sandbox(state: &Shared, limits: &Limits) -> rhai::Engine {
 
     let s = state.clone();
     e.register_fn("run", move |m: Map| -> Result<(), Fail> {
-        let mut st = s.borrow_mut();
-        if st.start.elapsed() > st.limits.max_time {
-            return Err("stopped: the script ran out of time".into());
-        }
-        if st.commands >= st.limits.max_commands {
-            return Err(format!("stopped: more than {} commands", st.limits.max_commands).into());
-        }
         let json: serde_json::Value = rhai::serde::from_dynamic(&Dynamic::from_map(m))?;
         let cmd: Command = serde_json::from_value(json).map_err(|e| format!("not a command: {e}"))?;
-        st.engine.apply(cmd).map_err(|e| e.to_string())?;
-        st.commands += 1;
-        Ok(())
+        apply(&s, cmd)
     });
+    objects::register(&mut e, state);
     let read = |s: &Shared, f: &dyn Fn(&Project) -> Dynamic| f(&s.borrow().engine.project);
-    let s = state.clone();
-    e.register_fn("shot", move || -> Map {
-        let st = s.borrow();
-        let p = &st.engine.project;
-        let mut m = Map::new();
-        m.insert("name".into(), p.name.clone().into());
-        m.insert("width".into(), (p.width() as i64).into());
-        m.insert("height".into(), (p.height() as i64).into());
-        m.insert("fps".into(), (p.fps() as i64).into());
-        m.insert("length".into(), (p.length() as i64).into());
-        m.insert("layers".into(), (p.layers.len() as i64).into());
-        m
-    });
     let s = state.clone();
     e.register_fn("layers", move || -> rhai::Array {
         let st = s.borrow();
@@ -301,6 +320,10 @@ fn sandbox(state: &Shared, limits: &Limits) -> rhai::Engine {
     });
     e
 }
+
+mod objects;
+pub mod plugins;
+pub use objects::OBJECTS;
 
 #[cfg(test)]
 mod tests;
