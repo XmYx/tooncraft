@@ -62,7 +62,7 @@ fn consent(p: &Plugin) -> String {
 /// Enabled, for exactly the content the user enabled.
 fn enabled(app: &ToonApp, p: &Plugin) -> bool {
     let c = consent(p);
-    app.preferences.prefs.plugins_enabled.iter().any(|e| *e == c)
+    app.preferences.prefs.plugins_enabled.contains(&c)
 }
 
 /// Enabled once, but its files changed since: it is off until enabled again.
