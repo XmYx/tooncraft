@@ -169,7 +169,8 @@ pub struct VideoImport {
     pub every: u32,
     /// At most this many pictures (0 = as many as fit).
     pub max_frames: u32,
-    /// Put the layer at the bottom, locked and at half opacity, to draw over (rotoscoping).
+    /// Put the layer at the bottom, locked, at half opacity and as a guide (left out of exports),
+    /// to draw over (rotoscoping).
     pub reference: bool,
     /// Lengthen the shot so the whole video fits (otherwise it stops at the shot's end).
     pub grow: bool,
@@ -303,6 +304,7 @@ fn place_video(
     if o.reference {
         layer.locked = true;
         layer.opacity = 0.5;
+        layer.guide = true;
     }
     Ok(())
 }

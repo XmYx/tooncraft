@@ -167,9 +167,14 @@ pub(crate) fn merge(e: &mut Engine, kind: Merge) -> Result<()> {
             if layer == 0 {
                 return Err(refuse("there is no layer below"));
             }
+            // a guide is drawn over, never baked into a drawing
+            if let Some(g) = [layer - 1, layer].iter().filter_map(|i| p.layers.get(*i)).find(|l| l.guide) {
+                return Err(refuse(format!("“{}” is a guide layer; guides are not merged", g.name)));
+            }
             vec![layer - 1, layer]
         }
-        Merge::Visible | Merge::Flatten => p.layers.iter().enumerate().filter(|(_, l)| p.effective(l).0).map(|(i, _)| i).collect(),
+        // guide layers stay as they are: not merged, not flattened away
+        Merge::Visible | Merge::Flatten => p.layers.iter().enumerate().filter(|(_, l)| p.effective(l).0 && !l.guide).map(|(i, _)| i).collect(),
     };
     if set.len() < 2 {
         return Err(refuse("fewer than two visible layers"));
@@ -254,11 +259,17 @@ pub(crate) fn merge(e: &mut Engine, kind: Merge) -> Result<()> {
     merged.matte = None;
     merged.mouth_chart = BTreeMap::new();
     merged.visible = true;
+    merged.guide = false;
     if !matches!(kind, Merge::Down(_)) {
         merged.folder = None;
         merged.name = "Merged".into();
     }
-    let hidden: Vec<usize> = if kind == Merge::Flatten { (0..e.project.layers.len()).filter(|i| !set.contains(i)).collect() } else { Vec::new() };
+    let guides: Vec<bool> = e.project.layers.iter().map(|l| l.guide).collect();
+    let hidden: Vec<usize> = if kind == Merge::Flatten {
+        (0..e.project.layers.len()).filter(|i| !set.contains(i) && !guides.get(*i).copied().unwrap_or(false)).collect()
+    } else {
+        Vec::new()
+    };
     let layers = &mut e.project.layers;
     if let Some(slot) = layers.get_mut(target) {
         *slot = merged;
@@ -286,6 +297,7 @@ pub(crate) fn merge(e: &mut Engine, kind: Merge) -> Result<()> {
 
 /// Render every frame of `temp` into new drawings of `e`'s project and return the cells.
 fn render_cells(e: &mut Engine, temp: &Project, (w, h, frames): (u32, u32, u32), made: &mut Vec<DrawingId>) -> Result<Vec<Cell>> {
+    // guide layers are never part of a merge (see `merge`), so the default leaves them out anyway
     let opts = RenderOptions { paper: false, ..Default::default() };
     let mut cache: HashMap<Signature, Option<DrawingId>> = HashMap::new();
     let mut cells = Vec::with_capacity(frames as usize);

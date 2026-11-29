@@ -44,6 +44,7 @@ pub mod paging;
 pub mod playback;
 pub mod preset;
 pub mod preview;
+pub mod review;
 pub mod select;
 pub mod shapes;
 pub mod text;
@@ -119,6 +120,10 @@ pub enum EngineError {
     NoLineArt(u32),
     #[error("there is no library item {0}")]
     NoLibraryItem(usize),
+    #[error("there is no comment {0}")]
+    NoComment(u64),
+    #[error("a comment needs some text")]
+    EmptyComment,
     #[error("text: {0}")]
     Text(String),
     #[error("there is no grain image {0} in this shot")]
@@ -583,7 +588,7 @@ impl Engine {
 
     /// Straight RGBA colour of the composited frame (with paper) at a canvas pixel.
     pub fn pick_color(&self, frame: u32, x: u32, y: u32) -> [u8; 4] {
-        let img = tooncraft_doc::render_region(&self.project, frame, (x, y, 1, 1), RenderOptions::default());
+        let img = tooncraft_doc::render_region(&self.project, frame, (x, y, 1, 1), RenderOptions { guides: true, ..Default::default() });
         unpremultiply(img.pixel(0, 0))
     }
 
@@ -718,6 +723,8 @@ mod layerops_tests;
 mod library_tests;
 #[cfg(test)]
 mod menu_tests;
+#[cfg(test)]
+mod review_tests;
 #[cfg(test)]
 mod swatch_tests;
 #[cfg(test)]

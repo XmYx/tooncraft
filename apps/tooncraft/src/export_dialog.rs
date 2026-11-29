@@ -29,6 +29,7 @@ pub fn formats() -> Vec<(&'static str, String)> {
         ("prores4444", tl!("ProRes 4444 with Alpha (MOV)").to_string()),
         ("prores422", tl!("ProRes 422 HQ (MOV)").to_string()),
         ("layers", tl!("PNG Sequence per Layer").to_string()),
+        ("scene", tl!("Scene for Compositing (layers, camera, timing)").to_string()),
         ("psd-frames", tl!("Layered PSD, All Frames").to_string()),
         ("psb-frames", tl!("Layered PSB, All Frames").to_string()),
         ("levels", tl!("XDTS Exposure Sheet with Drawings").to_string()),
@@ -58,7 +59,7 @@ pub fn caps(kind: &str) -> Caps {
         "mp4" | "mp4-hevc" | "mp4-av1" | "mov" | "gif" | "apng" | "webp" | "webp-lossy" | "png" | "tga" | "tiff" | "jpeg" | "exr" | "exr-layers"
     );
     Caps {
-        range: ours || matches!(kind, "frames-pdf" | "prores4444" | "prores422" | "layers" | "psd-frames" | "psb-frames"),
+        range: ours || matches!(kind, "frames-pdf" | "prores4444" | "prores422" | "layers" | "scene" | "psd-frames" | "psb-frames"),
         scale: ours,
         gif_loop: kind == "gif",
         digits: matches!(kind, "png" | "tga" | "tiff" | "jpeg" | "exr" | "exr-layers"),
