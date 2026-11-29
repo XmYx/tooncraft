@@ -23,7 +23,8 @@ pub(crate) fn place_capture(e: &mut Engine, layer: usize, frame: u32, path: &str
         return Err(DocError::NoFrame(frame).into());
     }
     let (w, h) = (e.project.width(), e.project.height());
-    let img = crate::import::decode(path, w.max(h), false, &e.project.colour.working, e.project.is_deep()).map_err(|reason| EngineError::Import(format!("{path}: {reason}")))?;
+    let img = crate::import::decode(path, w.max(h), false, &e.project.colour.working, e.project.is_deep())
+        .map_err(|reason| EngineError::Import(format!("{path}: {reason}")))?;
     let mut s = Surface::new(w, h)?;
     s.load_image(&crate::import::place(&img, w, h, Placement::Fit))?;
     let (length, layers) = (e.project.length(), e.project.layers.clone());

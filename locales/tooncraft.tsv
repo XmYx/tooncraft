@@ -221,6 +221,8 @@ tooncraft	By timeline frame
 tooncraft	Calibrate: draw a few strokes in the box below as you normally do.	
 tooncraft	Calibration pad	
 tooncraft	Camera	
+tooncraft	Camera Capture	
+tooncraft	Camera Capture…	
 tooncraft	Camera Keys	
 tooncraft	Camera key at frame {frame} moved	
 tooncraft	Camera keys ease in and out of each other	
@@ -228,6 +230,7 @@ tooncraft	Camera look
 tooncraft	Camera move cancelled	
 tooncraft	Camera name	
 tooncraft	Camera {n}	
+tooncraft	Cameras are read on Linux in this version; use a watched folder.	
 tooncraft	Cancel	
 tooncraft	Cancel Distort	
 tooncraft	Cancel Mesh Warp	
@@ -241,6 +244,10 @@ tooncraft	Canvas menu
 tooncraft	Canvas weave	
 tooncraft	Canvas zoom	
 tooncraft	Canvas: {layer}, frame {frame}	
+tooncraft	Capture	
+tooncraft	Capture Frame	
+tooncraft	Captured frame {frame}	
+tooncraft	Captures are saved in {folder}	
 tooncraft	Category	
 tooncraft	Cell order	
 tooncraft	Cells along each side of the mesh	
@@ -359,6 +366,7 @@ tooncraft	Could not open the reference: {error}
 tooncraft	Could not open {file}: {error}	
 tooncraft	Could not play {name}: {error}	
 tooncraft	Could not run {name}: {error}	
+tooncraft	Could not save the capture: {error}	
 tooncraft	Could not save the effects: {error}	
 tooncraft	Could not save the macro: {error}	
 tooncraft	Could not save the palette: {error}	
@@ -486,8 +494,10 @@ tooncraft	Dust
 tooncraft	Dynamics	
 tooncraft	Dynamics for {target}	
 tooncraft	Each .rhai file in the scripts folder becomes a button here	
+tooncraft	Each capture holds	
 tooncraft	Each drawing on {n}s	
 tooncraft	Each folder with a plugin.json in the plugins folder shows up here	
+tooncraft	Each new picture a tethered camera saves there becomes a frame	
 tooncraft	Earlier	
 tooncraft	Ease curve	
 tooncraft	Ease for {n} chosen keys	
@@ -933,6 +943,7 @@ tooncraft	Lip Sync
 tooncraft	Lip sync	
 tooncraft	Liquify	
 tooncraft	Liquify mode	
+tooncraft	Live view	
 tooncraft	Load Preset…	
 tooncraft	Lock	
 tooncraft	Lock Layer	
@@ -941,7 +952,10 @@ tooncraft	Lock transparency
 tooncraft	Lock {layer}	
 tooncraft	Lock {name}	
 tooncraft	Log	
+tooncraft	Look Again	
 tooncraft	Look at	
+tooncraft	Look for cameras again (after plugging one in)	
+tooncraft	Looking for cameras…	
 tooncraft	Loop	
 tooncraft	Loop in	
 tooncraft	Loop out	
@@ -1073,6 +1087,7 @@ tooncraft	Next panel
 tooncraft	No Colour	
 tooncraft	No Mark	
 tooncraft	No asset library folder on this system.	
+tooncraft	No camera found.	
 tooncraft	No command matches	
 tooncraft	No comments in this shot.	
 tooncraft	No comments on this frame.	
@@ -1106,6 +1121,8 @@ tooncraft	No peg holes
 tooncraft	No pegs yet. Add one in the Pegs panel to see its keys here.	
 tooncraft	No pegs yet. Add one, then hang the current layer from it.	
 tooncraft	No pen readings yet (a mouse gives none).	
+tooncraft	No picture from the camera yet	
+tooncraft	No picture yet	
 tooncraft	No pixels of that colour on the layer	
 tooncraft	No pixels of this colour in the drawing	
 tooncraft	No poses yet: pose the pegs, then Save Pose	
@@ -1310,6 +1327,7 @@ tooncraft	Pixels
 tooncraft	Place Text	
 tooncraft	Place as New Layer	
 tooncraft	Place as new layer	
+tooncraft	Place each new picture from a watched folder	
 tooncraft	Place in Cell	
 tooncraft	Placement	
 tooncraft	Play	
@@ -1359,6 +1377,7 @@ tooncraft	Previous Marker
 tooncraft	Previous colour #{hex}	
 tooncraft	Previous drawing	
 tooncraft	Previous frame	
+tooncraft	Previous frame over the live view	
 tooncraft	Previous key drawing	
 tooncraft	Previous marker	
 tooncraft	Previous open comment	
@@ -1731,6 +1750,7 @@ tooncraft	Sound {file} added
 tooncraft	Sound {name}, starts at frame {frame}	
 tooncraft	Sounds	
 tooncraft	Sound…	
+tooncraft	Source: {source}	
 tooncraft	Sources	
 tooncraft	Spacing	
 tooncraft	Spacing chart: no next drawing	
@@ -1754,6 +1774,7 @@ tooncraft	Standard definition, 30 fps
 tooncraft	Start	
 tooncraft	Start (now)	
 tooncraft	Start Sound Here	
+tooncraft	Start a camera or a watched folder first	
 tooncraft	Start at	
 tooncraft	Start at frame	
 tooncraft	Starts at frame	
@@ -1815,6 +1836,7 @@ tooncraft	That brush file is too large
 tooncraft	That brush is not in the library	
 tooncraft	The arc of the hand looks good.	
 tooncraft	The basic palette cannot be changed; add the colour to a palette of the shot	
+tooncraft	The camera stopped; start it again to capture	
 tooncraft	The canvas is too large for quick mask	
 tooncraft	The canvas stays in its place	
 tooncraft	The colours of this shot's drawings are in this space.	
@@ -1982,6 +2004,7 @@ tooncraft	Use in the radial menu
 tooncraft	Use the Compositing Graph	
 tooncraft	Use the Selection as the Shape	
 tooncraft	Use thick paint	
+tooncraft	Use {camera}	
 tooncraft	Vector Lines	
 tooncraft	Vector lines	
 tooncraft	Vertical	
@@ -2002,6 +2025,7 @@ tooncraft	Vignette
 tooncraft	Violet	
 tooncraft	Vivid light	
 tooncraft	Volume	
+tooncraft	Watch a Folder…	
 tooncraft	Water	
 tooncraft	Watercolour	
 tooncraft	Watercolours	
@@ -2115,6 +2139,7 @@ tooncraft	{n} readings, hardest press {p} %
 tooncraft	{panel} is back in its place	
 tooncraft	{panel} panel menu	
 tooncraft	{seconds} s	
+tooncraft	{source} stopped; capture is off until a source starts again	
 tooncraft	{swatch}, {pct} % opaque	
 tooncraft	{tool} selected	
 tooncraft	{tool} settings reset	
