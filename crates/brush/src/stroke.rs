@@ -376,7 +376,9 @@ impl Stroke {
         };
         let bounds = (x0, y0, x1, y1);
         let skip_missing = ctx.eraser; // nothing to erase in a missing tile
-        stamp_tiles(surface, &mut self.coverage, bounds, Track::Always, skip_missing, ctx.deep, &|at, px, fine, cov, original| ctx.stamp(dab, bounds, at, px, fine, cov, original));
+        stamp_tiles(surface, &mut self.coverage, bounds, Track::Always, skip_missing, ctx.deep, &|at, px, fine, cov, original| {
+            ctx.stamp(dab, bounds, at, px, fine, cov, original)
+        });
     }
 
     /// One dab of a wet brush. The brush carries a load of paint. A painting brush starts with

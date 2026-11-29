@@ -67,7 +67,7 @@ impl Entry {
         self.parts
             .iter()
             .map(|p| match p {
-                Part::Tiles { tiles, .. } => tiles.iter().filter(|(_, t)| t.is_some()).count() as u64 * TILE_BYTES as u64,
+                Part::Tiles { tiles, .. } => tiles.iter().filter_map(|(_, t)| t.as_ref()).map(|t| t.memory_bytes() as u64).sum(),
                 Part::Drawing { surface: Some(s), .. } => s.memory_bytes(),
                 Part::Whole(p) => p.memory_bytes(),
                 // the links in palettes snapshots count too, so the budget sees them

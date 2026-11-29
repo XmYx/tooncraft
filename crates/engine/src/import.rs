@@ -7,6 +7,9 @@ use tooncraft_raster::{RgbaImage, Surface, premultiply};
 use crate::undo::{Entry, Part};
 use crate::{Engine, EngineError, Result};
 
+/// The most memory one 16-bit picture may take while it is read.
+pub const MAX_DEEP_IMPORT_BYTES: u64 = 2 << 30;
+
 /// Most images one import takes.
 pub const MAX_IMPORT: usize = 2000;
 /// Most layers one import by file names makes.
@@ -74,6 +77,10 @@ fn decode(path: &str, max_side: u32, premultiplied: bool, working: &ProfileChoic
     // only an RGB profile is converted from
     let source = img.icc.clone().and_then(|b| ProfileChoice::loaded(b).ok()).filter(|p| p.check_working().is_ok()).unwrap_or_default();
     if deep && img.sample_type() != craft_image_codecs::SampleType::U8 {
+        // the 16-bit copy (8 bytes a pixel) and the picture made from it (8 more), checked first
+        if w as u64 * h as u64 * 16 > MAX_DEEP_IMPORT_BYTES {
+            return Err(format!("a {w}×{h} picture is too large to read at 16 bits"));
+        }
         let mut rgba = img.to_rgba16();
         if rgba.len() != w as usize * h as usize * 4 {
             return Err("the image could not be read at 16 bits".into());

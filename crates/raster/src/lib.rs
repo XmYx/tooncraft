@@ -413,7 +413,12 @@ impl Surface {
 
     /// The whole surface as one premultiplied image.
     pub fn to_image(&self) -> RgbaImage {
-        let mut img = RgbaImage::transparent(self.width, self.height);
+        // a drawing with 16-bit residuals gives a 16-bit picture
+        let mut img = if self.deep || self.tiles.values().any(|t| t.fine.is_some()) {
+            RgbaImage::transparent_deep(self.width, self.height)
+        } else {
+            RgbaImage::transparent(self.width, self.height)
+        };
         self.composite_into(&mut img, 1.0, None);
         img
     }

@@ -321,7 +321,8 @@ pub fn to_bytes(p: &Project) -> Result<Vec<u8>> {
     let mut entries = Vec::with_capacity(p.drawing_count());
     for id in p.drawing_ids() {
         let Some(s) = p.drawing_owned(id)? else { continue };
-        let fine = tooncraft_raster::deep::fine_blob(&s);
+        // an 8-bit shot keeps no residuals, even from drawings paged out while it was 16-bit
+        let fine = if p.is_deep() { tooncraft_raster::deep::fine_blob(&s) } else { None };
         entries.push(DrawingEntry { id, tiles: s.tile_count() as u32, fine: fine.is_some() });
         if let Some(f) = fine {
             zip.add(&fine_entry_name(id), &f, craft_zip::Compression::Level(1)).map_err(z)?;
@@ -465,7 +466,7 @@ fn decode(bytes: &[u8], paging: Option<(&std::sync::Arc<tooncraft_doc::paging::P
         let blob = read(&mut zip, &entry_name(d.id), want)?;
         let mut s = decode_tiles(&blob, d.tiles, blank.clone()).map_err(|e| FormatError::Damaged(format!("drawing {}: {e}", d.id.0)))?;
         s.set_deep(pj.deep);
-        if d.fine {
+        if d.fine && pj.deep {
             let want = 8 + d.tiles as u64 * (4 + tooncraft_raster::deep::FINE_BYTES as u64);
             let fine = read(&mut zip, &fine_entry_name(d.id), want)?;
             tooncraft_raster::deep::apply_fine_blob(&mut s, &fine).map_err(|e| FormatError::Damaged(format!("drawing {}: {e}", d.id.0)))?;

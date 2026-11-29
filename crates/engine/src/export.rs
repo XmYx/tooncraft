@@ -90,6 +90,7 @@ impl ExportOptions {
 /// Write `<dir>/<prefix>_0001.png`, … one PNG per frame. Returns the files written.
 pub fn png_sequence(p: &Project, dir: &Path, prefix: &str, o: ExportOptions, mut progress: impl FnMut(u32)) -> Result<Vec<PathBuf>> {
     o.check(p)?;
+    check_deep_frame(p, o)?;
     std::fs::create_dir_all(dir).map_err(|e| ExportError::Io(dir.display().to_string(), e))?;
     let digits = o.digit_count();
     let mut out = Vec::new();
@@ -507,6 +508,20 @@ pub fn export_icc(p: &Project) -> Option<Vec<u8>> {
     w.icc_bytes().ok().map(|b| b.to_vec())
 }
 
+/// The most memory one 16-bit frame may take while it is exported: the picture (8-bit pixels
+/// and residuals, 8 bytes a pixel) and its straight 16-bit copy for the encoder (8 more).
+pub const MAX_DEEP_FRAME_BYTES: u64 = 2 << 30;
+
+/// Refuse a 16-bit export whose frames would pass [`MAX_DEEP_FRAME_BYTES`] before anything is
+/// allocated.
+fn check_deep_frame(p: &Project, o: ExportOptions) -> Result<()> {
+    let (w, h) = o.size(p);
+    if p.is_deep() && w as u64 * h as u64 * 16 > MAX_DEEP_FRAME_BYTES {
+        return Err(ExportError::Encode(format!("{w}×{h} is too large to export at 16 bits; export at a smaller size or switch the shot to 8 bits")));
+    }
+    Ok(())
+}
+
 /// A 16-bit picture for an encoder (RGBA, or RGB without `alpha`), tagged with the working space.
 fn deep_image(p: &Project, img: &tooncraft_raster::RgbaImage, alpha: bool) -> Result<craft_image_codecs::Image> {
     use craft_image_codecs::{ChannelLayout, Image};
@@ -649,6 +664,9 @@ fn frame_files_at(
     encode: impl Fn(&tooncraft_raster::RgbaImage, bool) -> Result<Vec<u8>>,
 ) -> Result<Vec<PathBuf>> {
     o.check(p)?;
+    if deep {
+        check_deep_frame(p, o)?;
+    }
     std::fs::create_dir_all(dir).map_err(|e| ExportError::Io(dir.display().to_string(), e))?;
     let digits = o.digit_count();
     let mut out = Vec::new();
@@ -689,8 +707,9 @@ pub fn jpeg_sequence(p: &Project, dir: &Path, prefix: &str, o: ExportOptions, qu
 
 /// Write `<dir>/<prefix>_0001.exr`, …: OpenEXR frames (one flat RGBA image each) for compositing.
 pub fn exr_sequence(p: &Project, dir: &Path, prefix: &str, o: ExportOptions, progress: impl FnMut(u32)) -> Result<Vec<PathBuf>> {
-    frame_files(p, dir, prefix, "exr", o, progress, |img, alpha| {
-        craft_image_codecs::encode(&straight_image(img, alpha)?, craft_image_codecs::Format::OpenExr, &Default::default()).map_err(codec_err)
+    frame_files_at(p, dir, prefix, "exr", o, true, progress, |img, alpha| {
+        let image = if img.is_deep() { deep_image(p, img, alpha)? } else { straight_image(img, alpha)? };
+        craft_image_codecs::encode(&image, craft_image_codecs::Format::OpenExr, &Default::default()).map_err(codec_err)
     })
 }
 
