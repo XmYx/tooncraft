@@ -59,7 +59,7 @@ fn cells_go_in_turn_at_random_or_by_frame() {
     let by_frame = |f| dabs(b(TipOrder::Frame), f, &across(10)).iter().map(|d| d.cell).collect::<Vec<_>>();
     assert!(by_frame(6).iter().all(|c| *c == 2) && by_frame(1).iter().all(|c| *c == 1));
     // the cells change what the stroke paints
-    let img = Images { tip: Some(strip(4)), grain: None };
+    let img = Images { tip: Some(strip(4)), ..Images::default() };
     let mut a = Surface::new(200, 80).unwrap();
     let mut c = Surface::new(200, 80).unwrap();
     paint_with(&mut a, b(TipOrder::Sequence), &across(40), img.clone());
@@ -93,7 +93,7 @@ fn a_ribbon_repeats_its_image_along_the_stroke_without_seams() {
     let tip = Arc::new(Tip::new("half", 16, 16, alpha).unwrap());
     let mut s = Surface::new(320, 80).unwrap();
     let pts: Vec<Sample> = (0..100).map(|i| Sample::at(20.0 + i as f32 * 2.5, 40.0, 1.0, i as f64 * 0.01)).collect();
-    paint_with(&mut s, Brush { tip_mode: TipMode::Ribbon, size: 20.0, ..plain() }, &pts, Images { tip: Some(tip), grain: None });
+    paint_with(&mut s, Brush { tip_mode: TipMode::Ribbon, size: 20.0, ..plain() }, &pts, Images { tip: Some(tip), ..Images::default() });
     let row: Vec<bool> = (40..240).map(|x| s.pixel(x, 40)[3] > 128).collect();
     let inked = row.iter().filter(|v| **v).count();
     assert!((70..130).contains(&inked), "about half the band is ink: {inked}");
