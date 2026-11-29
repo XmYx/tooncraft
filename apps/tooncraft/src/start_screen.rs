@@ -166,7 +166,8 @@ pub fn wanted_at_launch(cli: &crate::args::Cli, enabled: bool) -> bool {
 }
 
 fn launch_rule(cli: &crate::args::Cli, enabled: bool) -> bool {
-    cli.open.as_deref() == Some("start") || (enabled && !cli.demo && cli.file.is_none() && cli.screenshot.is_none() && cli.bench_playback.is_none())
+    cli.open.as_deref() == Some("start")
+        || (enabled && !cli.demo && cli.file.is_none() && cli.screenshot.is_none() && cli.bench_playback.is_none() && cli.bench_latency.is_none())
 }
 
 /// Open the start window with the new-shot form filled from the preferences.
