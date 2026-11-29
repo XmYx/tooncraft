@@ -21,7 +21,7 @@ fn sample(ui: &Ui, key: &str, brush: Brush) -> Option<egui::TextureHandle> {
     {
         return Some(t);
     }
-    let img = tooncraft_engine::preview::render(brush, Images { tip: None, grain: None }, SAMPLE.0, SAMPLE.1)?;
+    let img = tooncraft_engine::preview::render(brush, Images::default(), SAMPLE.0, SAMPLE.1)?;
     let t = ui.ctx().load_texture(
         format!("preset-{key}"),
         egui::ColorImage::from_rgba_premultiplied([SAMPLE.0 as usize, SAMPLE.1 as usize], &img.data),

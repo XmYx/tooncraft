@@ -259,7 +259,15 @@ pub(crate) fn use_preset(app: &mut ToonApp, path: &std::path::Path) {
 }
 
 pub(crate) fn apply_preset(app: &mut ToonApp, preset: tooncraft_engine::preset::Preset) {
-    let tooncraft_engine::preset::Preset { name, mut brush, tip, grain } = preset;
+    let tooncraft_engine::preset::Preset { name, mut brush, tip, grain, dual } = preset;
+    if let Some(t) = dual {
+        let id = next_tip_id(app);
+        if app.run(tooncraft_engine::Command::AddTip { id, name: t.name, width: t.width, height: t.height, alpha: t.alpha })
+            && let Some(d) = brush.dual.as_mut()
+        {
+            d.tip = Some(id);
+        }
+    }
     if let Some(t) = tip {
         let id = next_tip_id(app);
         if app.run(tooncraft_engine::Command::AddTip { id, name: t.name, width: t.width, height: t.height, alpha: t.alpha }) {
@@ -319,6 +327,7 @@ fn tips_and_presets(app: &mut ToonApp, ui: &mut egui::Ui, kind: BrushKind) {
             let brush = tooncraft_brush::Brush { color: app.color, ..app.brushes[BrushKind::ALL.iter().position(|k| *k == kind).unwrap_or(0)] };
             let tip = brush.tip.and_then(|i| app.engine.project.tips.get(&i)).map(|t| (**t).clone());
             let grain = brush.grain_image.and_then(|i| app.engine.project.tips.get(&i)).map(|t| (**t).clone());
+            let dual = brush.dual.and_then(|d| d.tip).and_then(|i| app.engine.project.tips.get(&i)).map(|t| (**t).clone());
             let dir = preset_dir();
             if let Some(d) = &dir {
                 let _ = std::fs::create_dir_all(d);
@@ -331,7 +340,7 @@ fn tips_and_presets(app: &mut ToonApp, ui: &mut egui::Ui, kind: BrushKind) {
             }
             if let Some(f) = dialog.save_file() {
                 let n = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-                match tooncraft_engine::preset::Preset::new(&n, &brush, tip.as_ref(), grain.as_ref()).save(&f) {
+                match tooncraft_engine::preset::Preset::new(&n, &brush, tip.as_ref(), grain.as_ref()).with_dual(dual.as_ref()).save(&f) {
                     Ok(()) => app.set_status(tlf!("Saved brush {name}", name = n)),
                     Err(e) => app.set_status(e),
                 }
