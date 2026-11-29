@@ -1,0 +1,1 @@
+- 2026-11-29: Asset Library: drawings, sounds, palettes, brushes and shot templates kept in one folder shared between shots and artists.
