@@ -1,0 +1,1 @@
+- 2026-11-29: The compositing graph gains transform (keyable), colour and brightness-matte nodes; light wrap, displace, matte tone and normal light read their background and map pictures from node inputs; any node's picture can be built on its own for a viewer.

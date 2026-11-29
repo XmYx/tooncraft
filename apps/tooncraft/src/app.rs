@@ -675,6 +675,9 @@ impl ToonApp {
             app.tool = Tool::Transform;
         }
         app.aids.vector_lines = cli.vector_lines;
+        if cli.dual_tip {
+            crate::brush_editor::launch_dual(&mut app, ctx);
+        }
         if cli.rulers {
             crate::rulers_ui::demo(&mut app);
         }
