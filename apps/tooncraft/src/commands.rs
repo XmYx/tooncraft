@@ -289,6 +289,18 @@ pub static ALL: &[Cmd] = &[
         |a| a.engine.project.onion.enabled,
     ),
     toggle(cmd("view.vector_lines", tlm!("Vector Lines"), None, G::View, NoKey, |a, _, _| a.aids.vector_lines = !a.aids.vector_lines), |a| a.aids.vector_lines),
+    toggle(
+        cmd("view.soft_proof", tlm!("Soft Proof"), None, G::View, NoKey, |a, _, _| {
+            a.colour_view.soft_proof = !a.colour_view.soft_proof;
+            let s = if a.colour_view.soft_proof {
+                tlf!("Soft proof on: {profile}", profile = crate::colour_manage::profile_name(&a.engine.project.colour.proof))
+            } else {
+                tl!("Soft proof off").to_string()
+            };
+            a.set_status(s);
+        }),
+        |a| a.colour_view.soft_proof,
+    ),
     toggle(cmd("view.mirror", tlm!("Mirror view"), Some(Icon::Mirror), G::View, Remap("M"), |a, _, _| a.view.flip = !a.view.flip), |a| a.view.flip),
     cmd("view.pin", tlm!("Pin frame to the light table"), Some(Icon::LightTable), G::View, Remap("Shift+L"), |a, _, _| {
         let (layer, frame) = layer_frame(a);
@@ -456,6 +468,15 @@ pub static ALL: &[Cmd] = &[
     ),
     cmd("view.reset_panels", tlm!("Reset Panels"), None, G::View, NoKey, |a, _, _| a.workspace = crate::dock::Workspace::default()),
     // ── help ──
+    // ── scripts (the Script panel) ──
+    cmd("script.run", tlm!("Run Script"), Some(Icon::Script), G::Edit, Remap("F5"), |a, _, _| {
+        a.workspace.raise(Pane::Script);
+        crate::script_panel::run_editor(a)
+    }),
+    cmd("script.new", tlm!("New Script"), None, G::File, NoKey, |a, _, _| crate::script_panel::new_or_open(a, crate::script_panel::Discard::New)),
+    cmd("script.open", tlm!("Open Script…"), None, G::File, NoKey, |a, _, _| crate::script_panel::new_or_open(a, crate::script_panel::Discard::Open)),
+    cmd("script.save", tlm!("Save Script"), None, G::File, NoKey, |a, _, _| crate::script_panel::save(a)),
+    cmd("script.save_as", tlm!("Save Script As…"), None, G::File, NoKey, |a, _, _| crate::script_panel::save_as(a)),
     cmd("help.shortcuts", tlm!("Keyboard Shortcuts"), None, G::Help, NoKey, |a, _, _| a.show_shortcuts = true),
     cmd("help.icons", tlm!("Icon Reference"), Some(Icon::Palettes), G::Help, NoKey, |a, _, _| a.show_icons = true),
     cmd("help.about", tlm!("About ToonCraft"), None, G::Help, NoKey, |a, _, _| a.show_about = true),
@@ -705,8 +726,8 @@ mod tests {
         ] {
             assert!(get(id).is_some_and(|c| matches!(c.key, Key::Remap(_))), "{id}");
         }
-        // 51, then the zoom and rotate-view tools, then the radial menu, then the clone stamp, then quick mask, then liquify, then the contour tool
-        assert_eq!(remappable().count(), 58);
+        // 51, then the zoom and rotate-view tools, then the radial menu, then the clone stamp, then quick mask, then liquify, then the contour tool, then Run Script
+        assert_eq!(remappable().count(), 59);
     }
 
     #[test]

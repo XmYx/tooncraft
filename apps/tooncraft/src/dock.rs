@@ -32,11 +32,12 @@ pub enum Pane {
     SecondView,
     Navigator,
     ToolProperties,
+    Script,
 }
 
 impl Pane {
     /// Every panel, in the Window menu's order.
-    pub const ALL: [Pane; 20] = [
+    pub const ALL: [Pane; 21] = [
         Pane::Canvas,
         Pane::Timeline,
         Pane::Colour,
@@ -57,6 +58,7 @@ impl Pane {
         Pane::SecondView,
         Pane::Navigator,
         Pane::ToolProperties,
+        Pane::Script,
     ];
 
     /// The panel's title (from the panel registry).
@@ -105,7 +107,19 @@ impl Default for Workspace {
             size: SplitSize::Ratio(0.5),
             first: Box::new(tabs(&[Pane::Colour, Pane::Brush, Pane::Library, Pane::Drawings, Pane::Palette, Pane::SecondView, Pane::ToolProperties], 0)),
             second: Box::new(tabs(
-                &[Pane::Layers, Pane::Navigator, Pane::Onion, Pane::Camera, Pane::Pegs, Pane::Effects, Pane::Sound, Pane::LipSync, Pane::Timing, Pane::History],
+                &[
+                    Pane::Layers,
+                    Pane::Navigator,
+                    Pane::Onion,
+                    Pane::Camera,
+                    Pane::Pegs,
+                    Pane::Effects,
+                    Pane::Sound,
+                    Pane::LipSync,
+                    Pane::Timing,
+                    Pane::History,
+                    Pane::Script,
+                ],
                 0,
             )),
         };
