@@ -192,3 +192,32 @@ fn hostile_poses_are_capped_and_repaired_on_load() {
     assert_eq!(q.poses[0].name, "Slump");
     assert_eq!((q.poses[0].keys[0].1.x, q.poses[0].keys[0].1.frame), (1.0e6, 0));
 }
+
+#[test]
+fn colour_settings_and_a_loaded_profile_round_trip() {
+    use tooncraft_doc::colour::{Builtin, ColourSettings, ProfileChoice, RenderIntent};
+    let mut p = sample();
+    // a profile loaded from a file (here: the bytes of a built-in one) travels with the shot
+    let loaded = ProfileChoice::loaded(Builtin::DisplayP3.profile().to_bytes().to_vec()).unwrap();
+    p.colour = ColourSettings { working: loaded.clone(), intent: RenderIntent::Perceptual, gamut_warning: true, ..Default::default() };
+    let back = from_bytes(&to_bytes(&p).unwrap()).unwrap();
+    assert_eq!(back.colour.working.icc.as_deref(), loaded.icc.as_deref());
+    assert_eq!(back.colour.working.name, loaded.name);
+    assert_eq!(back.colour.intent, RenderIntent::Perceptual);
+    assert!(back.colour.gamut_warning && back.colour.proof.as_builtin() == Some(Builtin::CoatedFogra39));
+    // a shot without colour settings writes none and reads the defaults
+    let plain = from_bytes(&to_bytes(&sample()).unwrap()).unwrap();
+    assert!(plain.colour.is_default());
+}
+
+#[test]
+fn a_damaged_profile_in_a_shot_falls_back_to_srgb_and_keeps_the_shot() {
+    use tooncraft_doc::colour::ProfileChoice;
+    let mut p = sample();
+    p.colour.working = ProfileChoice { id: String::new(), name: "broken".into(), icc: Some(std::sync::Arc::new(vec![7; 300])), file: None };
+    p.colour.proof = ProfileChoice { id: "no-such-profile".into(), ..ProfileChoice::default() };
+    let back = from_bytes(&to_bytes(&p).unwrap()).unwrap();
+    assert!(back.colour.working.is_srgb());
+    assert_eq!(back.colour.proof, tooncraft_doc::colour::ColourSettings::default().proof);
+    assert_eq!(back.layers.len(), p.layers.len());
+}
