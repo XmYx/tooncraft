@@ -136,6 +136,8 @@ pub enum DocError {
     KeyInTheWay(u32),
     #[error("a key cannot move before the first frame")]
     KeyBeforeStart,
+    #[error("no keys were given to move")]
+    NoKeysChosen,
 }
 
 pub type Result<T> = std::result::Result<T, DocError>;
@@ -1127,6 +1129,17 @@ impl Project {
     }
 
     /// Bytes of pixel data held by the library (shared tiles counted in full).
+    /// This shot without its guide layers ([`Layer::guide`]), for every export that lists layers
+    /// (layered files, per-layer files, exposure sheets). Borrowed when there are none.
+    pub fn without_guides(&self) -> std::borrow::Cow<'_, Project> {
+        if !self.layers.iter().any(|l| l.guide) {
+            return std::borrow::Cow::Borrowed(self);
+        }
+        let mut p = self.clone();
+        p.layers.retain(|l| !l.guide);
+        std::borrow::Cow::Owned(p)
+    }
+
     pub fn memory_bytes(&self) -> u64 {
         self.drawings.values().map(paging::Slot::memory_bytes).sum()
     }

@@ -160,3 +160,15 @@ fn guide_layer_is_one_undo_step_and_reads_from_json() {
     assert!(!e.project.layers[0].guide);
     assert!(e.apply(Command::SetLayerGuide { layer: 9, guide: true }).is_err());
 }
+
+#[test]
+fn merges_leave_guide_layers_as_they_are() {
+    let mut e = Engine::new(tooncraft_doc::Project::new("t", 16, 16, 24, 2).unwrap());
+    e.apply(Command::AddLayer { name: "Ink".into(), index: Some(1) }).unwrap();
+    e.apply(Command::AddLayer { name: "Paint".into(), index: Some(2) }).unwrap();
+    e.apply(Command::SetLayerGuide { layer: 0, guide: true }).unwrap();
+    assert!(e.apply(Command::MergeDown { layer: 1 }).is_err(), "not into a guide");
+    e.apply(Command::Flatten).unwrap();
+    let names: Vec<(&str, bool)> = e.project.layers.iter().map(|l| (l.name.as_str(), l.guide)).collect();
+    assert_eq!(names, [("Layer 1", true), ("Merged", false)], "the guide stays, apart");
+}

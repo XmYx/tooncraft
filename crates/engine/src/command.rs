@@ -2300,7 +2300,7 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             let (w, h) = (e.project.width(), e.project.height());
             let label = if by_frames == 0 && value.is_some() { "Change key values" } else { "Move keys" };
             cameras(e, label, |p| {
-                p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?.move_keys(&frames, by_frames, value, by_value, last, w, h)?;
+                p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?.move_keys(&frames, by_frames, value, by_value, last, (w, h))?;
                 Ok(true)
             })
         }

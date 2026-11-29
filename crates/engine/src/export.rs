@@ -126,6 +126,8 @@ pub fn gif(p: &Project, path: &Path, o: ExportOptions, mut progress: impl FnMut(
 
 /// Write one frame as OpenRaster: one image layer per ToonCraft layer, plus the merged image.
 pub fn ora_frame(p: &Project, frame: u32, path: &Path) -> Result<()> {
+    // guide layers are drawn over, never exported
+    let p = &*p.without_guides();
     if frame >= p.length() {
         return Err(ExportError::Range(frame, frame + 1));
     }
@@ -649,6 +651,8 @@ pub const MAX_LAYERED_EXR_SAMPLES: usize = 1 << 28;
 /// its own (`<name>.R`, `<name>.G`, …). Samples are linear and premultiplied, as compositing
 /// applications expect.
 pub fn exr_layered_sequence(p: &Project, dir: &Path, prefix: &str, o: ExportOptions, mut progress: impl FnMut(u32)) -> Result<Vec<PathBuf>> {
+    // guide layers are drawn over, never exported
+    let p = &*p.without_guides();
     o.check(p)?;
     let names = exr_layer_names(p);
     let (w, h) = o.size(p);
