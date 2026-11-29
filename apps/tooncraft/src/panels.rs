@@ -371,6 +371,7 @@ pub fn layers(app: &mut ToonApp, ui: &mut egui::Ui) {
     crate::layers_list::rows(app, ui);
     ui.separator();
     layer_properties(app, ui);
+    crate::model_ui::section(app, ui);
     ui.separator();
     let unused = app.engine.project.unused_drawings().len();
     ui.label(tlf!("{drawings} drawings ({unused} not exposed)", drawings = app.engine.project.drawing_count(), unused = unused));

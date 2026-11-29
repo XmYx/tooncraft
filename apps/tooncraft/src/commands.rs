@@ -502,6 +502,8 @@ pub static ALL: &[Cmd] = &[
     toggle(when(cmd("layer.clip", tlm!("Clip to Layer Below"), None, G::Layer, NoKey, mc::run_layer_flag), mc::not_bottom), mc::is_clipped),
     cmd("layer.rename", tlm!("Rename Layer…"), Some(Icon::Rename), G::Layer, NoKey, mc::run_layer),
     cmd("layer.add_above", tlm!("Add Layer Above"), Some(Icon::Add), G::Layer, NoKey, mc::run_layer),
+    cmd("layer.add_figure", tlm!("Add Posable Figure"), None, G::Layer, NoKey, crate::model_ui::run),
+    cmd("layer.add_model", tlm!("Add 3D Model…"), None, G::Layer, NoKey, crate::model_ui::run),
     cmd("layer.duplicate", tlm!("Duplicate Layer"), Some(Icon::Duplicate), G::Layer, NoKey, mc::run_layer),
     when(cmd("layer.delete", tlm!("Delete Layer"), Some(Icon::Delete), G::Layer, NoKey, mc::run_layer), mc::not_last),
     when(cmd("layer.merge_down", tlm!("Merge Down"), Some(Icon::MergeDown), G::Layer, NoKey, mc::run_layer), mc::not_bottom),

@@ -682,6 +682,9 @@ impl ToonApp {
             app.run(Command::SetCameraFocus { frame: 0, depth: 0.0, blur: 10.0, camera: 0 });
             app.workspace.raise(Pane::Camera);
         }
+        if cli.figure {
+            crate::model_ui::demo(&mut app);
+        }
         app.aids.vector_lines = cli.vector_lines;
         if cli.rulers {
             crate::rulers_ui::demo(&mut app);

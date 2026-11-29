@@ -29,6 +29,7 @@ Options:
   --shift-trace              as --light-table, with the pin shifted and turned (shift and trace)
   --rulers                   start with a straight ruler and two-point perspective rulers on
   --vector-lines             show View ▸ Vector Lines (the centre lines of vector drawings)
+  --figure                   add a posed figure layer (a 3D reference)
   --camera-3d                spread the layers in depth, turn the camera in 3D, focus near
   --thumbnails               start with drawing thumbnails in the timeline
   --light                    light theme
@@ -69,6 +70,8 @@ pub struct Cli {
     pub vector_lines: bool,
     /// Spread the layers in depth and key a turned camera (screenshots of the 3D camera).
     pub camera_3d: bool,
+    /// Add a posed figure layer at start (screenshots of 3D references).
+    pub figure: bool,
     /// Effect ids added to the current layer at launch (screenshots).
     pub fx: Vec<String>,
     /// A right-click menu to open at start (for screenshots of the menus).
@@ -139,6 +142,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Launch, String> {
             "--rulers" => cli.rulers = true,
             "--vector-lines" => cli.vector_lines = true,
             "--camera-3d" => cli.camera_3d = true,
+            "--figure" => cli.figure = true,
             "--thumbnails" => cli.thumbnails = true,
             "--select" => {
                 let v = it.next().ok_or("--select needs A..B")?;

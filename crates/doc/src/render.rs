@@ -264,9 +264,9 @@ fn draw_layer(
     map: &impl Fn(usize, u32) -> Option<Option<Warp>>,
 ) {
     let Some(layer) = p.layers.get(li) else { return };
+    // a 3D reference layer draws its model first; drawings on the layer go over it
     if let Some(model) = &layer.model {
         draw_model(p, model, frame, dst, origin, o, mode, opacity);
-        return;
     }
     let drawing = layer.drawing_at(frame).and_then(|d| p.drawing(d));
     let Some(t) = map(li, frame) else { return };
