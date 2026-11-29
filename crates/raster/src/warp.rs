@@ -117,6 +117,9 @@ impl Surface {
         let (ox, oy) = (origin.0 as f64, origin.1 as f64);
         let (sw, sh) = (self.width(), self.height());
         let near = t.near.max(1e-9);
+        // a 16-bit picture takes the surface's 16-bit samples, as the affine path does
+        let deep = dst.fine.is_some() && tint.is_none();
+        let o16 = (opacity.clamp(0.0, 1.0) * 65535.0).round() as u16;
         // each painted tile's output box (in dst pixels), or None for one pass over the output
         let mut boxes: Option<Vec<(u32, u32, u32, u32, [f32; 4])>> = Some(Vec::new());
         let mut total = 0u64;
@@ -179,6 +182,15 @@ impl Surface {
                     let (sx, sy) = (((inv[0] * px + inv[1] * py + inv[2]) / s) as f32, ((inv[3] * px + inv[4] * py + inv[5]) / s) as f32);
                     // each output pixel belongs to the one tile (or the surface) its point is in
                     if !(sx >= x0 && sx < x1 && sy >= y0 && sy < y1) {
+                        continue;
+                    }
+                    if deep {
+                        let s = self.sample16(sx, sy);
+                        if s[3] != 0 {
+                            let i = y as usize * dst.width as usize + x as usize;
+                            let d = crate::deep::get(&dst.data, dst.fine.as_deref(), i);
+                            crate::deep::put(&mut dst.data, dst.fine.as_deref_mut(), i, crate::deep::over16(d, crate::deep::scale16(s, o16)));
+                        }
                         continue;
                     }
                     let s = self.sample(sx, sy);
@@ -352,6 +364,22 @@ mod tests {
         let visits = s.composite_projective_counted(&mut img, (0, 0), &p, 1.0, None);
         assert_eq!(visits, 320 * 200);
         assert_eq!(img.pixel(0, 0), [0, 0, 255, 255], "the surface's first pixel is drawn");
+    }
+
+    #[test]
+    fn a_deep_picture_takes_the_projective_map_like_the_affine_one() {
+        // a 16-bit output: the turned camera's path writes the fine bits as the flat one does
+        let s = dot();
+        let t = Affine::translate(30.0, 10.0);
+        let mut a = RgbaImage::transparent(200, 100);
+        a.make_deep();
+        let mut b = a.clone();
+        s.composite_affine(&mut a, (0, 0), &t, 0.6, None);
+        let mut p = Projective::from_affine(&t);
+        p.m = p.m.map(|v| v * 2.0);
+        s.composite_projective(&mut b, (0, 0), &p, 0.6, None);
+        assert!(b.is_deep());
+        assert_eq!(a, b);
     }
 
     #[test]
