@@ -187,6 +187,8 @@ struct ProjectJson {
     controllers: Vec<tooncraft_doc::controller::Controller>,
     #[serde(default, skip_serializing_if = "tooncraft_doc::comp::CompGraph::is_empty")]
     comp: tooncraft_doc::comp::CompGraph,
+    #[serde(default, skip_serializing_if = "tooncraft_doc::review::Review::is_empty")]
+    review: tooncraft_doc::review::Review,
     /// Working space and proof setup; loaded profiles' bytes are `profiles/working.icc` and
     /// `profiles/proof.icc`.
     #[serde(default, skip_serializing_if = "tooncraft_doc::colour::ColourSettings::is_default")]
@@ -268,6 +270,7 @@ pub fn to_bytes(p: &Project) -> Result<Vec<u8>> {
             poses: p.poses.clone(),
             controllers: p.controllers.clone(),
             comp: p.comp.clone(),
+            review: p.review.clone(),
             colour: p.colour.clone(),
             camera: p.camera.clone(),
             cameras: p.cameras.clone(),
@@ -431,6 +434,7 @@ fn decode(bytes: &[u8], paging: Option<(&std::sync::Arc<tooncraft_doc::paging::P
     p.palettes = tooncraft_doc::palette::sanitize_all(pj.palettes);
     p.rulers = pj.rulers.sanitized();
     p.comp = pj.comp.sanitized();
+    p.review = pj.review.sanitized(p.length());
     let mut colour = pj.colour;
     for (name, choice) in [(WORKING_ICC, &mut colour.working), (PROOF_ICC, &mut colour.proof)] {
         // a loaded profile has no built-in id; a missing or damaged one is replaced in

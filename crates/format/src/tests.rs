@@ -26,6 +26,18 @@ fn sample() -> Project {
     p.camera_cuts.push(tooncraft_doc::CameraCut { frame: 3, camera: 1 });
     let key = tooncraft_doc::PegKey { x: 12.0, angle: 30.0, ..tooncraft_doc::PegKey::rest(0) };
     p.poses.push(tooncraft_doc::pose::Pose { name: "Wave".into(), keys: vec![(tooncraft_doc::PegId(4), key)], deformers: Vec::new() });
+    let at = chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+    p.review.comments.push(tooncraft_doc::review::Comment {
+        id: 0,
+        frame: 2,
+        author: "Director".into(),
+        at,
+        text: "Hold the blink\ntwo frames longer".into(),
+        resolved: false,
+        replies: vec![tooncraft_doc::review::Reply { author: "Ann".into(), at, text: "Done".into() }],
+    });
+    p.review.notes.push(tooncraft_doc::review::Note { frame: 2, colour: [230, 40, 40, 255], width: 3.0, points: vec![(10.0, 10.0), (40.0, 30.0)] });
+    p.review.next_id = 1;
     p
 }
 
@@ -194,6 +206,19 @@ fn hostile_poses_are_capped_and_repaired_on_load() {
     assert_eq!(q.poses.len(), tooncraft_doc::pose::MAX_POSES);
     assert_eq!(q.poses[0].name, "Slump");
     assert_eq!((q.poses[0].keys[0].1.x, q.poses[0].keys[0].1.frame), (1.0e6, 0));
+}
+
+#[test]
+fn hostile_review_is_capped_and_repaired_on_load() {
+    let mut p = sample();
+    let c = p.review.comments[0].clone();
+    p.review.comments = vec![c; tooncraft_doc::review::MAX_COMMENTS + 2];
+    p.review.notes[0].frame = 900;
+    let q = from_bytes(&to_bytes(&p).unwrap()).unwrap();
+    assert_eq!(q.review.comments.len(), tooncraft_doc::review::MAX_COMMENTS);
+    let ids: std::collections::BTreeSet<u64> = q.review.comments.iter().map(|c| c.id).collect();
+    assert_eq!(ids.len(), q.review.comments.len(), "every comment keeps its own id");
+    assert!(q.review.notes.is_empty(), "a note past the shot's end is dropped");
 }
 
 #[test]

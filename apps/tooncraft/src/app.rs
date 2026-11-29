@@ -372,6 +372,8 @@ pub struct ToonApp {
     pub shape_drag: Option<((f32, f32), (f32, f32))>,
     /// Shape modes, lasso fill, gradient, symmetry, hold to straighten, grid snapping.
     pub aids: crate::draw_aids::DrawAids,
+    /// The review pen and the Review panel's state.
+    pub review: crate::review_ui::ReviewUi,
     /// Colour management on the canvas: the display profile, soft proofing.
     pub colour_view: crate::colour_manage::ColourView,
     /// Paint-bucket clicks fill the point in every drawing of the layer.
@@ -545,6 +547,7 @@ impl ToonApp {
             shape: tooncraft_engine::shapes::ShapeKind::Line,
             shape_drag: None,
             aids: crate::draw_aids::DrawAids::default(),
+            review: crate::review_ui::ReviewUi::default(),
             colour_view: Default::default(),
             fill_every_frame: false,
             thumbnails: false,
@@ -627,6 +630,28 @@ impl ToonApp {
             && let Some(name) = &cli.panel
         {
             app.workspace.raise(Pane::from_name(name));
+        }
+        if cli.review {
+            let f = app.frame;
+            let (w, h) = (app.engine.project.width() as f32, app.engine.project.height() as f32);
+            let ring: Vec<(f32, f32)> = (0..=40)
+                .map(|i| {
+                    let a = i as f32 / 40.0 * std::f32::consts::TAU;
+                    (w * 0.5 + a.cos() * w * 0.12, h * 0.45 + a.sin() * h * 0.16)
+                })
+                .collect();
+            app.run(Command::AddReviewNote { frame: f, points: ring, colour: [235, 40, 60, 255], width: 4.0 });
+            app.run(Command::AddReviewNote { frame: f, points: vec![(w * 0.62, h * 0.3), (w * 0.75, h * 0.2)], colour: [235, 40, 60, 255], width: 4.0 });
+            app.run(Command::AddComment {
+                frame: f,
+                author: tl!("Director").to_owned(),
+                text: tl!("Hold the blink two frames longer, and open the eyes wider here.").to_owned(),
+            });
+            if let Some(id) = app.engine.project.review.comments.last().map(|c| c.id) {
+                app.run(Command::ReplyToComment { id, author: tl!("Animator").to_owned(), text: tl!("Done in the next take.").to_owned() });
+            }
+            app.run(Command::AddComment { frame: f, author: tl!("Lead").to_owned(), text: tl!("The arc of the hand looks good.").to_owned() });
+            app.workspace.raise(Pane::Review);
         }
         if cli.poses {
             let layer = app.layer;
@@ -719,6 +744,15 @@ impl ToonApp {
                 app.frame = half;
             }
             app.workspace.raise(Pane::Camera);
+        }
+        if cli.camera_curves {
+            let (w, h) = (app.engine.project.width() as f32, app.engine.project.height() as f32);
+            let last = app.engine.project.length().saturating_sub(1);
+            for (frame, x, zoom) in [(0, 0.4, 1.0), (last / 3, 0.55, 1.6), (last, 0.45, 1.2)] {
+                app.run(Command::SetCameraKey { frame, x: w * x, y: h * 0.5, zoom, angle: 0.0, camera: 0 });
+            }
+            app.curve_ui.source = crate::curves::Source::Camera;
+            app.workspace.raise(Pane::Curves);
         }
         if cli.light_table {
             let layer = app.layer;
