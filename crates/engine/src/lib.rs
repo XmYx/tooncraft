@@ -45,6 +45,7 @@ pub mod playback;
 pub mod preset;
 pub mod preview;
 pub mod review;
+pub mod rig_exchange;
 pub mod select;
 pub mod shapes;
 pub mod text;
