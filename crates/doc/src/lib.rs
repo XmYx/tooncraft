@@ -136,6 +136,8 @@ pub enum DocError {
     KeyInTheWay(u32),
     #[error("a key cannot move before the first frame")]
     KeyBeforeStart,
+    #[error("too many {0} (at most 10000)")]
+    TooMany(&'static str),
 }
 
 pub type Result<T> = std::result::Result<T, DocError>;
@@ -684,6 +686,7 @@ impl Project {
         for layer in &mut p.layers {
             layer.onion = layer.onion.map(OnionSkin::sanitized);
         }
+        let mut model_triangles = 0usize;
         for layer in &mut p.layers {
             layer.cells.resize(p.length as usize, Cell::Blank);
             exposure::repair(&mut layer.cells, |id| p.drawings.contains_key(&id));
@@ -692,6 +695,14 @@ impl Project {
             }
             layer.depth = if layer.depth.is_finite() { layer.depth.clamp(camera::MIN_DEPTH, camera::MAX_DEPTH) } else { 0.0 };
             layer.model = layer.model.take().map(|m| m.sanitized(p.width, p.height));
+            // the models in a shot share one triangle budget: a mesh past it is dropped
+            if let Some(model3d::ModelSource::Mesh(m)) = layer.model.as_ref().map(|m| &m.source) {
+                if model_triangles + m.triangles.len() > model3d::MAX_SHOT_MODEL_TRIANGLES {
+                    layer.model = None;
+                } else {
+                    model_triangles += m.triangles.len();
+                }
+            }
             layer.opacity = layer.opacity.clamp(0.0, 1.0);
             layer.name = layer.name.chars().take(200).collect();
             layer.effects = tooncraft_fx::sanitize_stack(std::mem::take(&mut layer.effects));

@@ -84,45 +84,77 @@ impl Surface {
     /// and only points in front of `t`'s near plane are drawn. A map that is singular or not
     /// finite draws nothing.
     pub fn composite_projective(&self, dst: &mut RgbaImage, origin: (u32, u32), t: &Projective, opacity: f32, tint: Option<[u8; 3]>) {
+        self.composite_projective_counted(dst, origin, t, opacity, tint);
+    }
+
+    /// [`Surface::composite_projective`], returning how many output pixels it looked at. The work
+    /// is bounded by the output's area: when every painted tile lies in front of the near plane
+    /// with all its corners landing, only each tile's own box is scanned; otherwise (a tile that
+    /// crosses the near plane or reaches off to infinity), or when the boxes together are larger
+    /// than the output, the output is scanned once and each pixel samples the surface wherever
+    /// its ray lands.
+    fn composite_projective_counted(&self, dst: &mut RgbaImage, origin: (u32, u32), t: &Projective, opacity: f32, tint: Option<[u8; 3]>) -> u64 {
         let o = (opacity.clamp(0.0, 1.0) * 255.0).round() as u32;
         if o == 0 || dst.width == 0 || dst.height == 0 || !t.is_finite() {
-            return;
+            return 0;
         }
-        let Some(inv) = t.inverse() else { return };
-        if (dst.width as u64) * (dst.height as u64) > MAX_WARP_PIXELS {
-            return;
+        let Some(inv) = t.inverse() else { return 0 };
+        let area = (dst.width as u64) * (dst.height as u64);
+        if area > MAX_WARP_PIXELS {
+            return 0;
         }
         let (ox, oy) = (origin.0 as f64, origin.1 as f64);
         let (sw, sh) = (self.width(), self.height());
         let near = t.near.max(1e-9);
+        // each painted tile's output box (in dst pixels), or None for one pass over the output
+        let mut boxes: Option<Vec<(u32, u32, u32, u32, [f32; 4])>> = Some(Vec::new());
+        let mut total = 0u64;
         for (index, _) in self.tiles() {
             let (tx, ty) = self.tile_coords(index);
             let (x0, y0) = ((tx * TILE) as f32, (ty * TILE) as f32);
             let (x1, y1) = (((tx + 1) * TILE).min(sw) as f32, ((ty + 1) * TILE).min(sh) as f32);
             let corners = [(x0 - 1.0, y0 - 1.0), (x1 + 1.0, y0 - 1.0), (x1 + 1.0, y1 + 1.0), (x0 - 1.0, y1 + 1.0)];
-            // a tile wholly behind the near plane shows nothing; one that crosses it may reach
-            // anywhere on the output
-            let fronts = corners.iter().filter(|(x, y)| t.depth(*x, *y) >= near).count();
-            if fronts == 0 {
+            if corners.iter().all(|(x, y)| t.depth(*x, *y) < near) {
+                // wholly behind the near plane: nothing of it shows
                 continue;
             }
+            let landed: Option<Vec<(f32, f32)>> = corners.iter().map(|(x, y)| if t.depth(*x, *y) >= near { t.apply(*x, *y) } else { None }).collect();
+            let Some(landed) = landed else {
+                // crossing the near plane, or reaching off to infinity
+                boxes = None;
+                break;
+            };
             let (mut bx0, mut by0, mut bx1, mut by1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-            if fronts == 4 {
-                for (x, y) in corners {
-                    let Some((x, y)) = t.apply(x, y) else { continue };
-                    bx0 = bx0.min(x);
-                    by0 = by0.min(y);
-                    bx1 = bx1.max(x);
-                    by1 = by1.max(y);
-                }
-            }
-            if fronts < 4 || bx0 > bx1 {
-                (bx0, by0, bx1, by1) = (ox as f32, oy as f32, (ox + dst.width as f64) as f32, (oy + dst.height as f64) as f32);
+            for (x, y) in landed {
+                bx0 = bx0.min(x);
+                by0 = by0.min(y);
+                bx1 = bx1.max(x);
+                by1 = by1.max(y);
             }
             let cx0 = (bx0 - ox as f32).floor().max(0.0) as u32;
             let cy0 = (by0 - oy as f32).floor().max(0.0) as u32;
             let cx1 = ((bx1 - ox as f32).ceil().max(0.0) as u32).min(dst.width);
             let cy1 = ((by1 - oy as f32).ceil().max(0.0) as u32).min(dst.height);
+            if cx0 >= cx1 || cy0 >= cy1 {
+                continue;
+            }
+            total += (cx1 - cx0) as u64 * (cy1 - cy0) as u64;
+            if total > area {
+                boxes = None;
+                break;
+            }
+            if let Some(b) = boxes.as_mut() {
+                b.push((cx0, cy0, cx1, cy1, [x0, y0, x1, y1]));
+            }
+        }
+        let whole = [(0, 0, dst.width, dst.height, [0.0, 0.0, sw as f32, sh as f32])];
+        let jobs: &[(u32, u32, u32, u32, [f32; 4])] = match &boxes {
+            Some(b) => b,
+            None => &whole,
+        };
+        let mut visits = 0u64;
+        for &(cx0, cy0, cx1, cy1, [x0, y0, x1, y1]) in jobs {
+            visits += (cx1 - cx0) as u64 * (cy1 - cy0) as u64;
             for y in cy0..cy1 {
                 let py = y as f64 + 0.5 + oy;
                 for x in cx0..cx1 {
@@ -134,6 +166,7 @@ impl Surface {
                         continue;
                     }
                     let (sx, sy) = (((inv[0] * px + inv[1] * py + inv[2]) / s) as f32, ((inv[3] * px + inv[4] * py + inv[5]) / s) as f32);
+                    // each output pixel belongs to the one tile (or the surface) its point is in
                     if !(sx >= x0 && sx < x1 && sy >= y0 && sy < y1) {
                         continue;
                     }
@@ -153,6 +186,7 @@ impl Surface {
                 }
             }
         }
+        visits
     }
 
     /// Bilinear sample at a position in pixels (centres at +0.5); transparent outside.
@@ -262,6 +296,33 @@ mod tests {
         assert_eq!(img.pixel(10, 10), [255, 0, 0, 255]);
         // x = 50 (w = 0.5) lands at 100; nothing of the plane beyond it is drawn
         assert_eq!(img.pixel(150, 10), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn a_plane_crossing_the_near_plane_costs_one_pass_over_the_output() {
+        // a big painted surface (every tile has paint) seen almost edge-on, crossing the near
+        // plane: the work stays one look at each output pixel, however many tiles cross
+        let mut s = Surface::new(2048, 2048).unwrap();
+        for ty in 0..2048 / TILE {
+            for tx in 0..2048 / TILE {
+                let i = s.tile_index(tx, ty).unwrap();
+                s.tile_mut(i).unwrap().bytes_mut()[0..4].copy_from_slice(&[0, 0, 255, 255]);
+            }
+        }
+        let p = Projective { m: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, -0.001, 0.0, 1.0], near: 0.01 };
+        let mut img = RgbaImage::transparent(320, 200);
+        let visits = s.composite_projective_counted(&mut img, (0, 0), &p, 1.0, None);
+        assert!(visits <= 320 * 200, "{visits}");
+        // in front everywhere, but the tile boxes together are larger than the output: one pass too
+        let p = Projective { m: [4.0, 0.0, 0.0, 0.0, 4.0, 0.0, 0.0, 0.0, 1.0], near: 0.01 };
+        let mut img = RgbaImage::transparent(320, 200);
+        assert!(s.composite_projective_counted(&mut img, (0, 0), &p, 1.0, None) <= 320 * 200);
+        // a corner off at infinity is not skipped: the pass covers the whole output
+        let p = Projective { m: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, -0.000_488_2, 0.0, 1.0], near: 1e-9 };
+        let mut img = RgbaImage::transparent(320, 200);
+        let visits = s.composite_projective_counted(&mut img, (0, 0), &p, 1.0, None);
+        assert_eq!(visits, 320 * 200);
+        assert_eq!(img.pixel(0, 0), [0, 0, 255, 255], "the surface's first pixel is drawn");
     }
 
     #[test]

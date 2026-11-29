@@ -465,7 +465,7 @@ tooncraft	Fade to transparent
 tooncraft	Favourites	
 tooncraft	Feather	
 tooncraft	Field Guide	
-tooncraft	Field of view across the frame; {fov}° films the flat camera's view	
+tooncraft	Field of view across the frame; 53.1° films the flat camera's view	
 tooncraft	File	
 tooncraft	File {name}	
 tooncraft	Fill	
@@ -1307,6 +1307,7 @@ tooncraft	Reset Panel
 tooncraft	Reset Panels	
 tooncraft	Reset Rotation	
 tooncraft	Reset Shift	
+tooncraft	Reset Space View	
 tooncraft	Reset Tool Settings	
 tooncraft	Reset View	
 tooncraft	Reset Workspace	
@@ -1397,6 +1398,7 @@ tooncraft	Select tool, select all
 tooncraft	Selected frames	
 tooncraft	Selected {n} pixels	
 tooncraft	Selection	
+tooncraft	Set Camera Turn Key	
 tooncraft	Set In	
 tooncraft	Set Key	
 tooncraft	Set Loop In Here	

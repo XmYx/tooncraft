@@ -151,3 +151,42 @@ fn the_camera_panel_focuses_on_the_current_layer() {
     press(&mut h, Key::Enter);
     assert!(h.state().engine.project.camera.focus.is_empty());
 }
+
+#[test]
+fn the_3d_camera_commands_run_from_the_command_registry() {
+    let mut h = harness(vec2(1500.0, 1000.0));
+    let ctx = h.ctx.clone();
+    // Set Camera Turn Key keys the turn as it is (straight) at this frame
+    crate::commands::run(h.state_mut(), &ctx, "camera.set_turn_key");
+    assert_eq!(h.state().engine.project.camera.turns.len(), 1);
+    // Film from Here and Reset Space View
+    h.state_mut().view2.orbit = Orbit { pan: 10.0, tilt: -5.0, distance: 2.0 };
+    let undo = h.state().engine.undo_len();
+    crate::commands::run(h.state_mut(), &ctx, "view.space_film");
+    assert_eq!(h.state().engine.undo_len(), undo + 1);
+    assert!((h.state().engine.project.camera.turn_at(0).pan - 10.0).abs() < 1e-3);
+    crate::commands::run(h.state_mut(), &ctx, "view.space_reset");
+    assert_eq!(h.state().view2.orbit, Orbit::default());
+}
+
+#[test]
+fn dragging_a_turn_field_is_one_undo_step() {
+    let mut h = harness(vec2(1500.0, 1100.0));
+    h.state_mut().workspace.raise(Pane::Camera);
+    h.run();
+    h.run();
+    let undo = h.state().engine.undo_len();
+    let at = h.get_by_label("Pan").rect().center();
+    h.drag_at(at);
+    h.run();
+    for i in 1..=8 {
+        h.hover_at(at + vec2(6.0 * i as f32, 0.0));
+        h.run();
+    }
+    assert_eq!(h.state().engine.undo_len(), undo, "nothing is committed while the drag goes on");
+    h.drop_at(at + vec2(48.0, 0.0));
+    h.run();
+    h.run();
+    assert_eq!(h.state().engine.undo_len(), undo + 1, "one step for the whole drag");
+    assert!(h.state().engine.project.camera.turn_at(0).pan > 1.0);
+}

@@ -1695,7 +1695,9 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             frame_ok(e, frame)?;
             cameras(e, "Camera turn", |p| {
                 let c = p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?;
-                c.set_turn(tooncraft_doc::TurnKey { frame, pan, tilt, fov }.sanitized());
+                if !c.set_turn(tooncraft_doc::TurnKey { frame, pan, tilt, fov }.sanitized()) {
+                    return Err(DocError::TooMany("camera turn keys"));
+                }
                 c.enabled = true;
                 Ok(true)
             })
@@ -1704,7 +1706,9 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             frame_ok(e, frame)?;
             cameras(e, "Camera focus", |p| {
                 let c = p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?;
-                c.set_focus(tooncraft_doc::FocusKey { frame, depth, blur }.sanitized());
+                if !c.set_focus(tooncraft_doc::FocusKey { frame, depth, blur }.sanitized()) {
+                    return Err(DocError::TooMany("camera focus keys"));
+                }
                 c.enabled = true;
                 Ok(true)
             })
@@ -2079,16 +2083,7 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
                 ModelSource::Mesh(m) => m.triangles.len(),
                 ModelSource::Figure => 0,
             };
-            let have: usize = e
-                .project
-                .layers
-                .iter()
-                .filter_map(|l| match l.model.as_ref().map(|m| &m.source) {
-                    Some(ModelSource::Mesh(m)) => Some(m.triangles.len()),
-                    _ => None,
-                })
-                .sum();
-            if have + adds > MAX_SHOT_MODEL_TRIANGLES {
+            if crate::layerops::model_triangles(&e.project) + adds > MAX_SHOT_MODEL_TRIANGLES {
                 return Err(EngineError::ModelsTooLarge);
             }
             let (w, h) = (e.project.width(), e.project.height());

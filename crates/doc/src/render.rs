@@ -272,7 +272,7 @@ fn draw_layer(
     let Some(t) = map(li, frame) else { return };
     let fx = o.effects && tooncraft_fx::is_active(&layer.effects);
     // depth of field: a gaussian of about half the circle of confusion
-    let soft = o.defocus.map(|d| d.radius(layer.depth) / 2.0).filter(|s| *s >= 0.3).unwrap_or(0.0);
+    let soft = o.defocus.map(|d| d.radius(layer.depth) / 2.0).filter(|s| *s >= SOFT_START).unwrap_or(0.0);
     let mask = layer.mask.filter(|m| m.enabled).and_then(|m| p.drawing(m.drawing).map(|s| (m, s)));
     let time = if fx { tooncraft_fx::time_effects(&layer.effects, frame) } else { Vec::new() };
     // a lens flare lights the picture even where its layer has no drawing; time effects draw
@@ -308,7 +308,7 @@ fn draw_layer(
             tooncraft_fx::apply_stack_with(&mut part, (origin.0 + cx, origin.1 + cy), &layer.effects, frame, inputs);
         }
         if soft > 0.0 {
-            tooncraft_fx::apply(&mut part, &tooncraft_fx::EffectKind::Blur { radius: soft }, frame, None);
+            defocus(&mut part, soft, frame);
         }
         if let Some((m, ms)) = mask {
             let mut shape = RgbaImage::transparent(w, h);
@@ -344,12 +344,33 @@ fn draw_model(
     let view = o.view.unwrap_or_else(|| crate::Camera::default().view3d(frame, w, h));
     let mut img = crate::model3d::render_model(model, frame, &view, (w, h));
     // the model's own place sets its depth of field (a model layer's depth is unused)
-    let soft = o.defocus.map(|d| d.radius(model.key_at(frame).depth) / 2.0).filter(|s| *s >= 0.3).unwrap_or(0.0);
+    let soft = o.defocus.map(|d| d.radius(model.key_at(frame).depth) / 2.0).filter(|s| *s >= SOFT_START).unwrap_or(0.0);
     if soft > 0.0 {
-        tooncraft_fx::apply(&mut img, &tooncraft_fx::EffectKind::Blur { radius: soft }, frame, None);
+        defocus(&mut img, soft, frame);
     }
     let part = if origin == (0, 0) && (dst.width, dst.height) == (w, h) { img } else { img.crop(origin.0, origin.1, dst.width, dst.height) };
     dst.composite_at(&part, 0, 0, mode, opacity);
+}
+
+/// Below this gaussian size (pixels) depth of field leaves a layer sharp.
+const SOFT_START: f32 = 0.05;
+/// The smallest gaussian the blur effect draws; between [`SOFT_START`] and this the blurred
+/// picture fades in, so easing the focus never pops.
+const SOFT_FULL: f32 = 0.6;
+
+/// Soften `img` by depth of field: a gaussian of `soft` pixels, faded in from sharp below
+/// [`SOFT_FULL`].
+fn defocus(img: &mut RgbaImage, soft: f32, frame: u32) {
+    let mut blurred = img.clone();
+    tooncraft_fx::apply(&mut blurred, &tooncraft_fx::EffectKind::Blur { radius: soft.max(SOFT_FULL) }, frame, None);
+    if soft >= SOFT_FULL {
+        *img = blurred;
+        return;
+    }
+    let k = ((soft - SOFT_START) / (SOFT_FULL - SOFT_START)).clamp(0.0, 1.0);
+    for (a, b) in img.data.iter_mut().zip(&blurred.data) {
+        *a = (*a as f32 + (*b as f32 - *a as f32) * k).round().clamp(0.0, 255.0) as u8;
+    }
 }
 
 /// Layer `li`'s picture at `frame` with its time effects (`time`, in stack order): time remap
@@ -868,6 +889,43 @@ mod tests {
         // and the space picture has it too
         let space = render_space(&p, 0, &crate::Camera::default().view3d(0, p.width(), p.height()), (p.width(), p.height()));
         assert!(ink(&space) > 200);
+    }
+
+    #[test]
+    fn sharp_depth_of_field_films_exactly_the_same_pixels() {
+        let (mut p, _) = dot_project();
+        p.layers[0].depth = 1.5;
+        p.camera.enabled = true;
+        p.camera.set(crate::CameraKey { frame: 0, x: 60.0, y: 30.0, zoom: 1.3, angle: 5.0 });
+        let plain = render_camera(&p, 0, RenderOptions::default());
+        // a focus key with no blur
+        p.camera.set_focus(crate::FocusKey { frame: 0, depth: 0.0, blur: 0.0 });
+        assert_eq!(render_camera(&p, 0, RenderOptions::default()), plain);
+        // blur, with the layer exactly at the focus
+        p.camera.set_focus(crate::FocusKey { frame: 0, depth: 1.5, blur: 20.0 });
+        assert_eq!(render_camera(&p, 0, RenderOptions::default()), plain);
+        // a little out of focus fades in: between sharp and the full blur, never a jump
+        let soft = |depth: f32| {
+            let mut q = p.clone();
+            q.camera.set_focus(crate::FocusKey { frame: 0, depth, blur: 20.0 });
+            render_camera(&q, 0, RenderOptions::default())
+        };
+        let diff = |a: &RgbaImage, b: &RgbaImage| a.data.iter().zip(&b.data).map(|(x, y)| (*x as i32 - *y as i32).unsigned_abs()).sum::<u32>();
+        let (a, b, c) = (soft(1.5), soft(1.49), soft(1.47));
+        assert!(diff(&a, &b) < diff(&a, &c), "the softening grows smoothly");
+    }
+
+    #[test]
+    fn a_focus_behind_the_camera_and_hostile_depths_stay_bounded() {
+        let mut c = crate::Camera::default();
+        // trucked right up to the plane, focused on a layer behind the camera
+        c.set(crate::CameraKey { frame: 0, x: 50.0, y: 25.0, zoom: 50.0, angle: 0.0 });
+        c.set_focus(crate::FocusKey { frame: 0, depth: crate::camera::MIN_DEPTH, blur: 30.0 });
+        let d = c.defocus(0, 100, 50).unwrap();
+        for depth in [crate::camera::MIN_DEPTH, -0.5, 0.0, 1.0, crate::camera::MAX_DEPTH, f32::NAN, f32::INFINITY, -1e30] {
+            let r = d.radius(depth);
+            assert!(r.is_finite() && (0.0..=crate::camera::MAX_FOCUS_BLUR).contains(&r), "{depth}: {r}");
+        }
     }
 
     #[test]
