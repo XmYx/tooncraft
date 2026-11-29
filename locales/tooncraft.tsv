@@ -1298,6 +1298,7 @@ tooncraft	Reset Panel
 tooncraft	Reset Panels	
 tooncraft	Reset Rotation	
 tooncraft	Reset Shift	
+tooncraft	Reset Space View	
 tooncraft	Reset Tool Settings	
 tooncraft	Reset View	
 tooncraft	Reset Workspace	
@@ -1388,6 +1389,7 @@ tooncraft	Select tool, select all
 tooncraft	Selected frames	
 tooncraft	Selected {n} pixels	
 tooncraft	Selection	
+tooncraft	Set Camera Turn Key	
 tooncraft	Set In	
 tooncraft	Set Key	
 tooncraft	Set Loop In Here	

@@ -1607,7 +1607,9 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             frame_ok(e, frame)?;
             cameras(e, "Camera turn", |p| {
                 let c = p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?;
-                c.set_turn(tooncraft_doc::TurnKey { frame, pan, tilt, fov }.sanitized());
+                if !c.set_turn(tooncraft_doc::TurnKey { frame, pan, tilt, fov }.sanitized()) {
+                    return Err(DocError::TooMany("camera turn keys"));
+                }
                 c.enabled = true;
                 Ok(true)
             })

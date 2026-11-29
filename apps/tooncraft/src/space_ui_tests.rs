@@ -121,3 +121,20 @@ fn the_space_look_orbits_shows_the_scene_and_films_from_here() {
     crate::views::film_from_here(h.state_mut());
     assert_eq!(h.state().engine.undo_len(), undo);
 }
+
+#[test]
+fn the_3d_camera_commands_run_from_the_command_registry() {
+    let mut h = harness(vec2(1500.0, 1000.0));
+    let ctx = h.ctx.clone();
+    // Set Camera Turn Key keys the turn as it is (straight) at this frame
+    crate::commands::run(h.state_mut(), &ctx, "camera.set_turn_key");
+    assert_eq!(h.state().engine.project.camera.turns.len(), 1);
+    // Film from Here and Reset Space View
+    h.state_mut().view2.orbit = Orbit { pan: 10.0, tilt: -5.0, distance: 2.0 };
+    let undo = h.state().engine.undo_len();
+    crate::commands::run(h.state_mut(), &ctx, "view.space_film");
+    assert_eq!(h.state().engine.undo_len(), undo + 1);
+    assert!((h.state().engine.project.camera.turn_at(0).pan - 10.0).abs() < 1e-3);
+    crate::commands::run(h.state_mut(), &ctx, "view.space_reset");
+    assert_eq!(h.state().view2.orbit, Orbit::default());
+}

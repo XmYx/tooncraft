@@ -596,6 +596,21 @@ pub fn space_view(app: &ToonApp, out: (u32, u32)) -> tooncraft_doc::View3d {
     app.view2.orbit.view((p.width(), p.height()), out, space_look_depth(app))
 }
 
+/// Commands for the free 3D camera: key the edited camera's turn as it is at this frame
+/// (`camera.set_turn_key`), reset the Space look's viewpoint (`view.space_reset`), and Film from
+/// Here (`view.space_film`).
+pub fn run_space(app: &mut ToonApp, _: &egui::Context, id: &'static str) {
+    match id {
+        "camera.set_turn_key" => {
+            let (frame, camera) = (app.frame, crate::camera_path::edited_index(app));
+            let k = crate::camera_path::edited(app).turn_at(frame);
+            app.run(Command::SetCameraTurn { frame, pan: k.pan, tilt: k.tilt, fov: k.fov, camera });
+        }
+        "view.space_reset" => app.view2.orbit = Orbit::default(),
+        _ => film_from_here(app),
+    }
+}
+
 /// Put the edited camera where the Space look stands, as one undo step at the current frame.
 pub fn film_from_here(app: &mut ToonApp) {
     let p = &app.engine.project;

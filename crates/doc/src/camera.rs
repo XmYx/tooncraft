@@ -443,16 +443,19 @@ impl Camera {
         TurnKey { frame, pan: l(a.pan, b.pan), tilt: l(a.tilt, b.tilt), fov }
     }
 
-    /// Add or replace the turn key at its frame.
-    pub fn set_turn(&mut self, key: TurnKey) {
+    /// Add or replace the turn key at its frame; `false` (and no change) when a new key would
+    /// pass [`MAX_TURN_KEYS`].
+    pub fn set_turn(&mut self, key: TurnKey) -> bool {
         match self.turns.binary_search_by_key(&key.frame, |k| k.frame) {
             Ok(i) => self.turns[i] = key,
             Err(i) => {
-                if self.turns.len() < MAX_TURN_KEYS {
-                    self.turns.insert(i, key);
+                if self.turns.len() >= MAX_TURN_KEYS {
+                    return false;
                 }
+                self.turns.insert(i, key);
             }
         }
+        true
     }
 
     pub fn remove_turn(&mut self, frame: u32) -> bool {
