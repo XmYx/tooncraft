@@ -520,6 +520,46 @@ fn camera_keys_undo_and_exports_use_them() {
 }
 
 #[test]
+fn camera_turns_film_layers_as_cards_and_undo() {
+    let mut e = engine();
+    e.apply(Command::Stroke { layer: 0, frame: 0, brush: Brush { size: 30.0, ..ink() }, samples: circle(160.0, 120.0, 20.0) }).unwrap();
+    let flat = tooncraft_doc::render_camera(&e.project, 0, RenderOptions::default());
+    // a straight turn key switches the camera on and films the same picture
+    e.apply(Command::SetCameraTurn { frame: 0, pan: 0.0, tilt: 0.0, fov: tooncraft_doc::camera::DEFAULT_FOV, camera: 0 }).unwrap();
+    assert!(e.project.camera.enabled && e.project.camera.active());
+    assert_eq!(tooncraft_doc::render_camera(&e.project, 0, RenderOptions::default()), flat);
+    // panning right moves the ring left
+    e.apply(Command::SetCameraTurn { frame: 0, pan: 12.0, tilt: 0.0, fov: tooncraft_doc::camera::DEFAULT_FOV, camera: 0 }).unwrap();
+    let turned = tooncraft_doc::render_camera(&e.project, 0, RenderOptions::default());
+    let ink_x = |img: &tooncraft_raster::RgbaImage| {
+        let (mut sum, mut n) = (0u64, 0u64);
+        for y in 0..img.height {
+            for x in 0..img.width {
+                if img.pixel(x, y)[0] < 100 {
+                    sum += x as u64;
+                    n += 1;
+                }
+            }
+        }
+        sum as f64 / n.max(1) as f64
+    };
+    assert!(ink_x(&turned) < ink_x(&flat) - 20.0, "{} {}", ink_x(&turned), ink_x(&flat));
+    // hostile values are kept in range; the command line form reads with defaults
+    e.apply(Command::SetCameraTurn { frame: 0, pan: f32::NAN, tilt: 500.0, fov: 0.0, camera: 0 }).unwrap();
+    let k = e.project.camera.turns[0];
+    assert_eq!((k.pan, k.tilt, k.fov), (0.0, tooncraft_doc::camera::MAX_TILT, tooncraft_doc::camera::MIN_FOV));
+    let c: Command = serde_json::from_str(r#"{"cmd":"set_camera_turn","frame":0,"pan":4}"#).unwrap();
+    assert_eq!(c, Command::SetCameraTurn { frame: 0, pan: 4.0, tilt: 0.0, fov: tooncraft_doc::camera::DEFAULT_FOV, camera: 0 });
+    assert!(e.apply(Command::SetCameraTurn { frame: 0, pan: 0.0, tilt: 0.0, fov: 50.0, camera: 9 }).is_err());
+    e.apply(Command::RemoveCameraTurn { frame: 0, camera: 0 }).unwrap();
+    assert!(e.project.camera.turns.is_empty());
+    for _ in 0..4 {
+        e.undo().unwrap();
+    }
+    assert!(e.project.camera.turns.is_empty() && !e.project.camera.enabled);
+}
+
+#[test]
 fn shapes_and_fill_all_frames() {
     let mut e = engine();
     for f in [0u32, 2, 4] {

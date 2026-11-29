@@ -4,7 +4,13 @@
 //! Layers can sit at a depth in front of or behind the drawing plane (multiplane): when the camera
 //! pans, far layers slide less and near layers more, and when it trucks in (zoom), near layers grow
 //! faster than far ones. Shakes add a smooth, repeatable jitter over a range of frames.
+//!
+//! The camera also turns in 3D: turn keys pan it left and right, tilt it up and down and set its
+//! lens (field of view). A turned camera sees each layer as a card standing at its depth, so the
+//! card's map to the output is projective ([`View3d::plane`]); without turns the map stays the
+//! flat multiplane camera's affine one, pixel for pixel.
 
+use tooncraft_raster::projective::{Projective, Warp};
 use tooncraft_raster::select::Affine;
 
 use serde::{Deserialize, Serialize};
@@ -106,6 +112,59 @@ fn smooth_noise(seed: u32, t: f32) -> f32 {
     a + (b - a) * u
 }
 
+/// The lens of the flat multiplane camera (degrees across the width): `2·atan(1/2)`, the view
+/// in which the drawing plane fills the frame from one depth unit away.
+pub const DEFAULT_FOV: f32 = 53.130_1;
+/// Narrowest and widest lens (degrees).
+pub const MIN_FOV: f32 = 5.0;
+pub const MAX_FOV: f32 = 150.0;
+/// Steepest tilt (degrees up or down).
+pub const MAX_TILT: f32 = 89.0;
+/// Most turn keys on one camera.
+pub const MAX_TURN_KEYS: usize = 10_000;
+/// Nearest distance in front of the camera that is still filmed (depth units).
+pub const NEAR: f64 = 0.01;
+
+/// How the camera is turned in 3D at a frame: `pan` turns it right (degrees, negative: left),
+/// `tilt` up (negative: down), and `fov` is its lens in degrees across the width
+/// ([`DEFAULT_FOV`] is the flat camera's).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TurnKey {
+    pub frame: u32,
+    #[serde(default)]
+    pub pan: f32,
+    #[serde(default)]
+    pub tilt: f32,
+    #[serde(default = "default_fov")]
+    pub fov: f32,
+}
+
+fn default_fov() -> f32 {
+    DEFAULT_FOV
+}
+
+impl TurnKey {
+    /// The camera looking straight at the drawing plane through the flat camera's lens.
+    pub fn straight(frame: u32) -> Self {
+        Self { frame, pan: 0.0, tilt: 0.0, fov: DEFAULT_FOV }
+    }
+
+    pub fn sanitized(self) -> Self {
+        let f = |v: f32, lo: f32, hi: f32, d: f32| if v.is_finite() { v.clamp(lo, hi) } else { d };
+        Self {
+            frame: self.frame,
+            pan: f(self.pan, -3600.0, 3600.0, 0.0),
+            tilt: f(self.tilt, -MAX_TILT, MAX_TILT, 0.0),
+            fov: f(self.fov, MIN_FOV, MAX_FOV, DEFAULT_FOV),
+        }
+    }
+
+    /// Whether this is the flat camera (no pan or tilt, the flat lens).
+    pub fn is_straight(&self) -> bool {
+        self.pan.abs() < 1e-4 && self.tilt.abs() < 1e-4 && (self.fov - DEFAULT_FOV).abs() < 1e-3
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Camera {
@@ -115,6 +174,155 @@ pub struct Camera {
     pub keys: Vec<CameraKey>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub shakes: Vec<Shake>,
+    /// The camera's 3D turns (pan, tilt, lens), sorted by frame, at most one per frame; eased
+    /// between keys like [`Camera::keys`].
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub turns: Vec<TurnKey>,
+}
+
+/// The camera as a point and a direction in the layered scene. World space: `x`, `y` in canvas
+/// pixels (y down) and `z` in pixels away from the camera's rest position into the scene, with
+/// the drawing plane at `z = 0` and a layer at depth `d` at `z = d·unit`. A layer card is scaled
+/// by `1 + d` about the canvas centre so it fills the frame at rest (as the flat camera shows it).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct View3d {
+    /// Camera position in world space.
+    pub eye: [f64; 3],
+    /// Camera axes in world space (columns of the camera-to-world rotation): right, down, forward.
+    pub axes: [[f64; 3]; 3],
+    /// Focal length in output pixels.
+    pub focal: f64,
+    /// Output centre in pixels.
+    pub centre: (f64, f64),
+    /// World pixels per depth unit (the canvas width).
+    pub unit: f64,
+    /// Canvas centre (the multiplane's scaling pivot).
+    pub pivot: (f64, f64),
+}
+
+/// Farthest an orbit view stands from what it looks at (depth units).
+pub const MAX_ORBIT_DISTANCE: f32 = 40.0;
+pub const MIN_ORBIT_DISTANCE: f32 = 0.2;
+
+impl View3d {
+    /// A view of a `canvas`-sized shot from anywhere, for an `out`-sized picture: turned by `pan`
+    /// and `tilt` (as [`TurnKey`] turns a camera), standing `distance` depth units back from the
+    /// point it looks at, `look_at` (canvas pixels on the drawing plane, then a depth), through a
+    /// `fov`-degree lens across the picture's width.
+    pub fn orbit(canvas: (u32, u32), out: (u32, u32), look_at: (f32, f32, f32), pan: f32, tilt: f32, distance: f32, fov: f32) -> View3d {
+        let unit = canvas.0.max(1) as f64;
+        let k = TurnKey { frame: 0, pan, tilt, fov }.sanitized();
+        let axes = turn_axes(k.pan, k.tilt, 0.0);
+        let d = if distance.is_finite() { distance.clamp(MIN_ORBIT_DISTANCE, MAX_ORBIT_DISTANCE) } else { 2.0 } as f64 * unit;
+        let fin = |v: f32| if v.is_finite() { v.clamp(-1.0e6, 1.0e6) as f64 } else { 0.0 };
+        let target = [fin(look_at.0), fin(look_at.1), fin(look_at.2) * unit];
+        let half = (k.fov as f64 / 2.0).to_radians();
+        View3d {
+            eye: [target[0] - axes[2][0] * d, target[1] - axes[2][1] * d, target[2] - axes[2][2] * d],
+            axes,
+            focal: (out.0.max(1) as f64 / 2.0) / half.tan(),
+            centre: (out.0 as f64 / 2.0, out.1 as f64 / 2.0),
+            unit,
+            pivot: (canvas.0 as f64 / 2.0, canvas.1 as f64 / 2.0),
+        }
+    }
+
+    /// The point `along` depth units out from the eye on the ray through output pixel `(x, y)`.
+    pub fn ray_point(&self, x: f32, y: f32, along: f64) -> [f64; 3] {
+        let (dx, dy) = ((x as f64 - self.centre.0) / self.focal, (y as f64 - self.centre.1) / self.focal);
+        let a = &self.axes;
+        let k = along * self.unit;
+        [0, 1, 2].map(|i| self.eye[i] + (a[0][i] * dx + a[1][i] * dy + a[2][i]) * k)
+    }
+
+    /// The camera centre and zoom ([`CameraKey`]'s `x`, `y`, `zoom`) that put a camera at this
+    /// view's eye; `None` when the eye is not in front of the drawing plane within the zoom
+    /// range (a camera stays on its own side of the plane).
+    pub fn camera_position(&self) -> Option<(f32, f32, f32)> {
+        // eye z = (t − 1)·unit and zoom = 1 / (1 − t), so zoom = −unit / eye z
+        let z = self.eye[2];
+        if !(z < 0.0) {
+            return None;
+        }
+        let zoom = -self.unit / z;
+        let ok = |v: f64| v.is_finite() && v.abs() < 1.0e6;
+        (zoom >= 0.05 && zoom <= 50.0 && ok(self.eye[0]) && ok(self.eye[1])).then_some((self.eye[0] as f32, self.eye[1] as f32, zoom as f32))
+    }
+
+    /// The world position of canvas pixel `(x, y)` of a layer at `depth`.
+    pub fn card_point(&self, x: f32, y: f32, depth: f32) -> [f64; 3] {
+        let s = 1.0 + depth as f64;
+        [self.pivot.0 + s * (x as f64 - self.pivot.0), self.pivot.1 + s * (y as f64 - self.pivot.1), depth as f64 * self.unit]
+    }
+
+    /// Camera-space coordinates of a world point (`z` in depth units in front of the camera).
+    pub fn to_camera(&self, p: [f64; 3]) -> [f64; 3] {
+        let d = [p[0] - self.eye[0], p[1] - self.eye[1], p[2] - self.eye[2]];
+        let dot = |a: [f64; 3]| a[0] * d[0] + a[1] * d[1] + a[2] * d[2];
+        [dot(self.axes[0]), dot(self.axes[1]), dot(self.axes[2]) / self.unit]
+    }
+
+    /// Where a world point lands on the output, and its distance in front (depth units);
+    /// `None` when it is nearer than [`NEAR`] or behind the camera.
+    pub fn project(&self, p: [f64; 3]) -> Option<(f32, f32, f64)> {
+        let q = self.to_camera(p);
+        if !(q[2] >= NEAR) {
+            return None;
+        }
+        let k = self.focal / (q[2] * self.unit);
+        let (x, y) = (self.centre.0 + q[0] * k, self.centre.1 + q[1] * k);
+        (x.is_finite() && y.is_finite() && x.abs() < 1e7 && y.abs() < 1e7).then_some((x as f32, y as f32, q[2]))
+    }
+
+    /// The map from canvas pixels of a layer card at `depth` to output pixels: projective, with
+    /// `w` the distance in front of the camera in depth units and [`NEAR`] as its near plane.
+    pub fn plane(&self, depth: f32) -> Projective {
+        let d = if depth.is_finite() { depth.clamp(MIN_DEPTH, MAX_DEPTH) } else { 0.0 } as f64;
+        let s = 1.0 + d;
+        // (x, y, 1) → world − eye
+        let a = [[s, 0.0, self.pivot.0 * (1.0 - s) - self.eye[0]], [0.0, s, self.pivot.1 * (1.0 - s) - self.eye[1]], [0.0, 0.0, d * self.unit - self.eye[2]]];
+        // camera space: rows are the camera axes; then the lens, dividing by the unit so w is in
+        // depth units
+        let mut q = [[0.0; 3]; 3];
+        for r in 0..3 {
+            for c in 0..3 {
+                q[r][c] = (0..3).map(|k| self.axes[r][k] * a[k][c]).sum::<f64>();
+            }
+        }
+        let u = self.unit;
+        let (f, (cx, cy)) = (self.focal, self.centre);
+        let mut m = [0.0; 9];
+        for c in 0..3 {
+            m[c] = (f * q[0][c] + cx * q[2][c]) / u;
+            m[3 + c] = (f * q[1][c] + cy * q[2][c]) / u;
+            m[6 + c] = q[2][c] / u;
+        }
+        Projective { m, near: NEAR }
+    }
+}
+
+/// Camera axes for a pan, tilt and roll (degrees): pan turns about the world's vertical, then tilt
+/// about the camera's right, then roll about its forward axis (clockwise on screen).
+pub fn turn_axes(pan: f32, tilt: f32, roll: f32) -> [[f64; 3]; 3] {
+    let (sp, cp) = (pan as f64).to_radians().sin_cos();
+    let (st, ct) = (tilt as f64).to_radians().sin_cos();
+    let (sr, cr) = (roll as f64).to_radians().sin_cos();
+    // R = Ry(pan)·Rx(tilt)·Rz(roll) with x right, y down, z forward; tilt up looks towards −y
+    let ry = [[cp, 0.0, sp], [0.0, 1.0, 0.0], [-sp, 0.0, cp]];
+    let rx = [[1.0, 0.0, 0.0], [0.0, ct, -st], [0.0, st, ct]];
+    let rz = [[cr, -sr, 0.0], [sr, cr, 0.0], [0.0, 0.0, 1.0]];
+    let mul = |a: [[f64; 3]; 3], b: [[f64; 3]; 3]| {
+        let mut o = [[0.0; 3]; 3];
+        for r in 0..3 {
+            for c in 0..3 {
+                o[r][c] = (0..3).map(|k| a[r][k] * b[k][c]).sum();
+            }
+        }
+        o
+    };
+    let r = mul(mul(ry, rx), rz);
+    // the axes are R's columns
+    [[r[0][0], r[1][0], r[2][0]], [r[0][1], r[1][1], r[2][1]], [r[0][2], r[1][2], r[2][2]]]
 }
 
 fn ease(t: f32) -> f32 {
@@ -193,12 +401,16 @@ impl Camera {
         self.keys.truncate(10_000);
         self.shakes.truncate(MAX_SHAKES);
         self.shakes = self.shakes.into_iter().map(Shake::sanitized).collect();
+        self.turns = self.turns.into_iter().map(TurnKey::sanitized).collect();
+        self.turns.sort_by_key(|k| k.frame);
+        self.turns.dedup_by_key(|k| k.frame);
+        self.turns.truncate(MAX_TURN_KEYS);
         self
     }
 
     /// Whether exports and the camera view frame the canvas through this camera.
     pub fn active(&self) -> bool {
-        self.enabled && (!self.keys.is_empty() || !self.shakes.is_empty())
+        self.enabled && (!self.keys.is_empty() || !self.shakes.is_empty() || !self.turns.is_empty())
     }
 
     /// The camera at `frame` with its shakes added (what is filmed).
@@ -211,6 +423,101 @@ impl Camera {
             k.angle += da;
         }
         k
+    }
+
+    /// The camera's turn at `frame`: straight without turn keys, the key's value outside the
+    /// keyed range, eased between keys (the lens in log space, like zoom).
+    pub fn turn_at(&self, frame: u32) -> TurnKey {
+        let Some(first) = self.turns.first() else { return TurnKey::straight(frame) };
+        if frame <= first.frame {
+            return TurnKey { frame, ..*first };
+        }
+        let i = self.turns.partition_point(|k| k.frame <= frame);
+        let (Some(a), Some(b)) = (self.turns.get(i.wrapping_sub(1)), self.turns.get(i)) else {
+            let last = self.turns.last().copied().unwrap_or(TurnKey::straight(frame));
+            return TurnKey { frame, ..last };
+        };
+        let t = ease((frame - a.frame) as f32 / (b.frame - a.frame).max(1) as f32);
+        let l = |x: f32, y: f32| x + (y - x) * t;
+        let fov = (a.fov.max(1e-3).ln() + (b.fov.max(1e-3).ln() - a.fov.max(1e-3).ln()) * t).exp();
+        TurnKey { frame, pan: l(a.pan, b.pan), tilt: l(a.tilt, b.tilt), fov }
+    }
+
+    /// Add or replace the turn key at its frame.
+    pub fn set_turn(&mut self, key: TurnKey) {
+        match self.turns.binary_search_by_key(&key.frame, |k| k.frame) {
+            Ok(i) => self.turns[i] = key,
+            Err(i) => {
+                if self.turns.len() < MAX_TURN_KEYS {
+                    self.turns.insert(i, key);
+                }
+            }
+        }
+    }
+
+    pub fn remove_turn(&mut self, frame: u32) -> bool {
+        match self.turns.binary_search_by_key(&frame, |k| k.frame) {
+            Ok(i) => {
+                self.turns.remove(i);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// The camera at `frame` as a point and direction in the layered scene (shakes included).
+    pub fn view3d(&self, frame: u32, w: u32, h: u32) -> View3d {
+        let k = self.shot(frame, w, h);
+        let turn = self.turn_at(frame);
+        let unit = w.max(1) as f64;
+        // the camera has trucked t of the way to the drawing plane (zoom = 1 / (1 − t))
+        let t = 1.0 - 1.0 / (k.zoom.max(1e-3) as f64);
+        let half = (turn.fov.clamp(MIN_FOV, MAX_FOV) as f64 / 2.0).to_radians();
+        View3d {
+            eye: [k.x as f64, k.y as f64, (t - 1.0) * unit],
+            axes: turn_axes(turn.pan, turn.tilt, k.angle),
+            focal: (w as f64 / 2.0) / half.tan(),
+            centre: (w as f64 / 2.0, h as f64 / 2.0),
+            unit,
+            pivot: (w as f64 / 2.0, h as f64 / 2.0),
+        }
+    }
+
+    /// The map from canvas pixels of a layer at `depth` to output pixels at `frame`: the flat
+    /// camera's affine [`Camera::layer_map`] while the camera is not turned, otherwise the
+    /// projective map of the layer's card ([`View3d::plane`]). `None`: the layer is behind the
+    /// flat camera.
+    pub fn layer_warp(&self, frame: u32, w: u32, h: u32, depth: f32) -> Option<Warp> {
+        if self.turn_at(frame).is_straight() {
+            return self.layer_map(frame, w, h, depth).map(Warp::Affine);
+        }
+        Some(Warp::Projective(self.view3d(frame, w, h).plane(depth)))
+    }
+
+    /// The camera's frame where it meets the drawing plane at `frame`, in canvas pixels (top
+    /// left, top right, bottom right, bottom left of the output); `None` when a corner's ray
+    /// misses the plane (a camera turned away from it).
+    pub fn frame_outline(&self, frame: u32, w: u32, h: u32) -> Option<[(f32, f32); 4]> {
+        if self.turn_at(frame).is_straight() {
+            let map = self.output_to_canvas(frame, w, h);
+            let (w, h) = (w as f32, h as f32);
+            return Some([(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)].map(|(x, y)| map(x, y)));
+        }
+        let inv = self.view3d(frame, w, h).plane(0.0).inverse()?;
+        let (w, h) = (w as f64, h as f64);
+        let mut out = [(0.0, 0.0); 4];
+        for (o, (x, y)) in out.iter_mut().zip([(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)]) {
+            let s = inv[6] * x + inv[7] * y + inv[8];
+            if !(s > 0.0) {
+                return None;
+            }
+            let (cx, cy) = ((inv[0] * x + inv[1] * y + inv[2]) / s, (inv[3] * x + inv[4] * y + inv[5]) / s);
+            if !(cx.abs() < 1e7 && cy.abs() < 1e7) {
+                return None;
+            }
+            *o = (cx as f32, cy as f32);
+        }
+        Some(out)
     }
 
     /// The map from canvas pixels of a layer at `depth` to output pixels at `frame` (`None`: the
@@ -372,7 +679,8 @@ mod tests {
         let map = Camera::default().output_to_canvas(0, 100, 50);
         assert_eq!(map(50.0, 25.0), (50.0, 25.0));
         let s =
-            Camera { enabled: true, keys: vec![CameraKey { frame: 1, x: f32::NAN, y: 0.0, zoom: 0.0, angle: 0.0 }; 3], shakes: Vec::new() }.sanitized(100, 50);
+            Camera { enabled: true, keys: vec![CameraKey { frame: 1, x: f32::NAN, y: 0.0, zoom: 0.0, angle: 0.0 }; 3], shakes: Vec::new(), turns: Vec::new() }
+                .sanitized(100, 50);
         assert_eq!(s.keys.len(), 1);
         assert_eq!((s.keys[0].x, s.keys[0].zoom), (50.0, 0.05));
     }
@@ -440,5 +748,144 @@ mod tests {
         assert!(moved);
         let s = Shake { from: 9, to: 2, amplitude: f32::NAN, rotation: 1e9, frequency: 0.0, fade: 0, seed: 0 }.sanitized();
         assert_eq!((s.from, s.to, s.amplitude, s.rotation, s.frequency), (2, 9, 0.0, 90.0, 0.02));
+    }
+
+    #[test]
+    fn a_straight_view3d_matches_the_flat_camera() {
+        let mut c = Camera::default();
+        c.set(CameraKey { frame: 0, x: 30.0, y: 20.0, zoom: 1.7, angle: 25.0 });
+        c.set_turn(TurnKey::straight(0));
+        let v = c.view3d(0, 100, 50);
+        for depth in [-0.4, 0.0, 0.5, 3.0] {
+            let flat = c.layer_map(0, 100, 50, depth).unwrap();
+            let p = v.plane(depth);
+            for (x, y) in [(0.0, 0.0), (50.0, 25.0), (13.0, 41.0), (99.0, 3.0)] {
+                let a = flat.apply(x, y);
+                let b = p.apply(x, y).unwrap();
+                assert!((a.0 - b.0).abs() < 1e-2 && (a.1 - b.1).abs() < 1e-2, "depth {depth}: {a:?} vs {b:?}");
+                // the projected world point lands in the same place
+                let q = v.project(v.card_point(x, y, depth)).unwrap();
+                assert!((q.0 - b.0).abs() < 1e-2 && (q.1 - b.1).abs() < 1e-2);
+            }
+        }
+        assert!(matches!(c.layer_warp(0, 100, 50, 1.0), Some(Warp::Affine(_))), "straight turns keep the exact affine path");
+    }
+
+    #[test]
+    fn panning_turns_the_scene_and_far_cards_converge() {
+        let mut c = Camera::default();
+        c.set_turn(TurnKey { frame: 0, pan: 20.0, tilt: 0.0, fov: DEFAULT_FOV });
+        let Some(Warp::Projective(p)) = c.layer_warp(0, 100, 50, 0.0) else { panic!("a turned camera maps projectively") };
+        // panning right moves the canvas centre left on the output
+        let (x, y) = p.apply(50.0, 25.0).unwrap();
+        assert!(x < 50.0 && (y - 25.0).abs() < 1e-3, "{x},{y}");
+        // the card's right edge is further away than its left: its edges shrink to the right
+        let left = p.apply(0.0, 50.0).unwrap().1 - p.apply(0.0, 0.0).unwrap().1;
+        let right = p.apply(100.0, 50.0).unwrap().1 - p.apply(100.0, 0.0).unwrap().1;
+        assert!(right < left, "{left} {right}");
+        // tilting up moves the centre down
+        let mut t = Camera::default();
+        t.set_turn(TurnKey { frame: 0, pan: 0.0, tilt: 15.0, fov: DEFAULT_FOV });
+        let (_, y) = t.layer_warp(0, 100, 50, 0.0).unwrap().apply(50.0, 25.0).unwrap();
+        assert!(y > 25.0);
+        // a wider lens shows the plane smaller
+        let mut wide = Camera::default();
+        wide.set_turn(TurnKey { frame: 0, pan: 0.0, tilt: 0.0, fov: 90.0 });
+        let (x, _) = wide.layer_warp(0, 100, 50, 0.0).unwrap().apply(100.0, 25.0).unwrap();
+        assert!(x < 100.0 && x > 50.0);
+    }
+
+    #[test]
+    fn the_frame_outline_is_where_the_output_corners_meet_the_plane() {
+        let mut c = Camera::default();
+        c.set(CameraKey { frame: 0, x: 40.0, y: 30.0, zoom: 2.0, angle: 10.0 });
+        let flat = c.frame_outline(0, 100, 50).unwrap();
+        c.set_turn(TurnKey { frame: 0, pan: 15.0, tilt: -10.0, fov: 60.0 });
+        let turned = c.frame_outline(0, 100, 50).unwrap();
+        assert_ne!(flat, turned);
+        // each corner of the turned outline films onto its output corner
+        let p = c.view3d(0, 100, 50).plane(0.0);
+        for ((x, y), want) in turned.iter().zip([(0.0, 0.0), (100.0, 0.0), (100.0, 50.0), (0.0, 50.0)]) {
+            let (ox, oy) = p.apply(*x, *y).unwrap();
+            assert!((ox - want.0).abs() < 1e-2 && (oy - want.1).abs() < 1e-2);
+        }
+        // a camera tilted up past the plane's edge sees no outline
+        c.set_turn(TurnKey { frame: 0, pan: 0.0, tilt: 70.0, fov: 90.0 });
+        assert!(c.frame_outline(0, 100, 50).is_none());
+    }
+
+    #[test]
+    fn an_orbit_view_films_like_a_camera_put_at_its_eye() {
+        // an orbit view standing in front of the plane, turned a little
+        let o = View3d::orbit((100, 50), (100, 50), (50.0, 25.0, 0.0), 10.0, -5.0, 1.5, DEFAULT_FOV);
+        let (x, y, zoom) = o.camera_position().unwrap();
+        let mut c = Camera::default();
+        c.set(CameraKey { frame: 0, x, y, zoom, angle: 0.0 });
+        c.set_turn(TurnKey { frame: 0, pan: 10.0, tilt: -5.0, fov: DEFAULT_FOV });
+        let v = c.view3d(0, 100, 50);
+        for (px, py) in [(0.0, 0.0), (50.0, 25.0), (90.0, 40.0)] {
+            let a = o.plane(0.5).apply(px, py).unwrap();
+            let b = v.plane(0.5).apply(px, py).unwrap();
+            assert!((a.0 - b.0).abs() < 1e-2 && (a.1 - b.1).abs() < 1e-2, "{a:?} {b:?}");
+        }
+        // the ray through the centre passes the point looked at
+        let p = o.ray_point(50.0, 25.0, 1.5);
+        assert!((p[0] - 50.0).abs() < 1e-6 && (p[1] - 25.0).abs() < 1e-6 && p[2].abs() < 1e-6);
+        // from behind the plane there is no camera position
+        let behind = View3d::orbit((100, 50), (100, 50), (50.0, 25.0, 0.0), 180.0, 0.0, 2.0, DEFAULT_FOV);
+        assert!(behind.camera_position().is_none());
+        let hostile = View3d::orbit((100, 50), (0, 0), (f32::NAN, f32::INFINITY, 1e30), f32::NAN, 1e9, -4.0, f32::NAN);
+        assert!(hostile.eye.iter().all(|v| v.is_finite()) && hostile.focal.is_finite());
+    }
+
+    #[test]
+    fn a_card_beside_a_turned_camera_is_clipped_not_flipped() {
+        let mut c = Camera::default();
+        // turned almost sideways: much of the drawing plane is behind the camera
+        c.set_turn(TurnKey { frame: 0, pan: 80.0, tilt: 0.0, fov: 40.0 });
+        let p = c.view3d(0, 100, 50).plane(0.0);
+        assert!(p.apply(0.0, 25.0).is_none(), "the left edge is behind the camera");
+        assert!(p.apply(100.0, 25.0).is_some());
+    }
+
+    #[test]
+    fn turns_ease_sanitise_and_switch_the_camera_on() {
+        let mut c = Camera { enabled: true, ..Camera::default() };
+        assert!(!c.active());
+        c.set_turn(TurnKey { frame: 10, pan: 0.0, tilt: 0.0, fov: 40.0 });
+        c.set_turn(TurnKey { frame: 20, pan: 30.0, tilt: -10.0, fov: 80.0 });
+        assert!(c.active());
+        assert_eq!(c.turn_at(0).fov, 40.0);
+        let mid = c.turn_at(15);
+        assert!((mid.pan - 15.0).abs() < 1e-3 && (mid.tilt + 5.0).abs() < 1e-3);
+        assert!((mid.fov - (40.0f32 * 80.0).sqrt()).abs() < 1e-2, "the lens eases in log space");
+        assert!(c.turn_at(11).pan < 3.0, "eased");
+        assert_eq!(c.turn_at(99).pan, 30.0);
+        assert!(c.remove_turn(10) && !c.remove_turn(10));
+        let s = Camera { turns: vec![TurnKey { frame: 3, pan: f32::NAN, tilt: 1e9, fov: -5.0 }; 4], ..Camera::default() }.sanitized(100, 50);
+        assert_eq!(s.turns, [TurnKey { frame: 3, pan: 0.0, tilt: MAX_TILT, fov: MIN_FOV }]);
+        // turn keys are saved only when there are some, and old files read without them
+        let json = serde_json::to_string(&Camera::default()).unwrap();
+        assert!(!json.contains("turns"));
+        let back: Camera = serde_json::from_str(r#"{"enabled":true,"turns":[{"frame":2,"pan":5}]}"#).unwrap();
+        assert_eq!(back.turns, [TurnKey { frame: 2, pan: 5.0, tilt: 0.0, fov: DEFAULT_FOV }]);
+    }
+
+    #[test]
+    fn hostile_views_never_produce_non_finite_points() {
+        let mut c = Camera::default();
+        c.set(CameraKey { frame: 0, x: 1e30, y: f32::NAN, zoom: f32::INFINITY, angle: 1e20 }.sanitized(100, 50));
+        c.set_turn(TurnKey { frame: 0, pan: 1e9, tilt: f32::NAN, fov: 0.0 }.sanitized());
+        let v = c.view3d(0, 100, 50);
+        for depth in [MIN_DEPTH, 0.0, MAX_DEPTH, f32::NAN, f32::INFINITY] {
+            let p = v.plane(depth);
+            assert!(p.is_finite());
+            for (x, y) in [(0.0, 0.0), (1e9, -1e9), (f32::NAN, 0.0)] {
+                if let Some((a, b)) = p.apply(x, y) {
+                    assert!(a.is_finite() && b.is_finite());
+                }
+            }
+        }
+        assert!(v.project([f64::NAN, 0.0, 0.0]).is_none());
     }
 }

@@ -1019,18 +1019,14 @@ pub fn show_as(app: &mut ToonApp, ui: &mut egui::Ui, id: egui::Id, main: bool, o
             (Some(p), Some(d)) if d.camera == index => p,
             _ => own,
         };
-        if !app.show_camera || (cam.keys.is_empty() && cam.shakes.is_empty()) {
+        if !app.show_camera || (cam.keys.is_empty() && cam.shakes.is_empty() && cam.turns.is_empty()) {
             continue;
         }
         let (w, h) = (app.engine.project.width(), app.engine.project.height());
-        let map = cam.output_to_canvas(app.frame, w, h);
-        let pts: Vec<Pos2> = [(0.0, 0.0), (w as f32, 0.0), (w as f32, h as f32), (0.0, h as f32)]
-            .iter()
-            .map(|(x, y)| {
-                let (cx, cy) = map(*x, *y);
-                c.screen(cx, cy)
-            })
-            .collect();
+        // a turned camera's frame on the drawing plane is a quadrilateral; one turned away from
+        // the plane has none to draw
+        let Some(outline) = cam.frame_outline(app.frame, w, h) else { continue };
+        let pts: Vec<Pos2> = outline.iter().map(|(x, y)| c.screen(*x, *y)).collect();
         let col = if !cam.enabled || index != filming { pal.weak } else { pal.accent };
         painter.add(Shape::closed_line(pts.clone(), Stroke::new(if index == filming { 2.0 } else { 1.0 }, col)));
         if let Some(p0) = pts.first() {

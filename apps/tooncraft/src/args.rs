@@ -13,7 +13,7 @@ Options:
                              curves, palette, view2, navigator, tool-properties)
   --open <NAME>              open a window: preferences, export, shortcuts, find, new-shot, canvas-size,
                              start, scene, colour-picker, reference, icons, radial, import-video, pen, print-frames
-  --second-view <LOOK>       show the second view in a look: shot, drawing, camera, side
+  --second-view <LOOK>       show the second view in a look: shot, drawing, camera, side, space
   --layout <NAME>            start in a layout: drawing, timing, ink-paint, sheet
   --vertical                 show the exposure sheet down the page
   --tool <NAME>              start with a tool (pencil, ink, fill, gradient, select, shape …)
@@ -29,6 +29,7 @@ Options:
   --shift-trace              as --light-table, with the pin shifted and turned (shift and trace)
   --rulers                   start with a straight ruler and two-point perspective rulers on
   --vector-lines             show View ▸ Vector Lines (the centre lines of vector drawings)
+  --camera-3d                spread the layers in depth and turn the camera in 3D
   --thumbnails               start with drawing thumbnails in the timeline
   --light                    light theme
   --fx <IDS>                 add effects to the current layer (comma-separated ids such as lens_flare,
@@ -66,6 +67,8 @@ pub struct Cli {
     pub tool: Option<String>,
     pub rulers: bool,
     pub vector_lines: bool,
+    /// Spread the layers in depth and key a turned camera (screenshots of the 3D camera).
+    pub camera_3d: bool,
     /// Effect ids added to the current layer at launch (screenshots).
     pub fx: Vec<String>,
     /// A right-click menu to open at start (for screenshots of the menus).
@@ -135,6 +138,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Launch, String> {
             "--shift-trace" => (cli.light_table, cli.shift_trace) = (true, true),
             "--rulers" => cli.rulers = true,
             "--vector-lines" => cli.vector_lines = true,
+            "--camera-3d" => cli.camera_3d = true,
             "--thumbnails" => cli.thumbnails = true,
             "--select" => {
                 let v = it.next().ok_or("--select needs A..B")?;
@@ -160,7 +164,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Launch, String> {
             "--second-view" => {
                 let v = it.next().ok_or("--second-view needs a look")?;
                 if crate::views::Look::from_id(&v).is_none() {
-                    return Err(format!("--second-view: unknown look {v} (shot, drawing, camera or side)"));
+                    return Err(format!("--second-view: unknown look {v} (shot, drawing, camera, side or space)"));
                 }
                 cli.second_view = Some(v);
             }

@@ -750,6 +750,7 @@ pub fn camera(app: &mut ToonApp, ui: &mut egui::Ui) {
             app.run(Command::RemoveCameraKey { frame, camera: index });
         }
     });
+    turn(app, ui, index);
     crate::pegs::shakes(app, ui);
     ui.separator();
     let keys: Vec<u32> = crate::camera_path::edited(app).keys.iter().map(|k| k.frame).collect();
@@ -758,6 +759,54 @@ pub fn camera(app: &mut ToonApp, ui: &mut egui::Ui) {
             if ui.selectable_label(f == frame, tlf!("Key at frame {n}", n = f + 1)).clicked() {
                 app.frame = f;
             }
+        }
+    });
+}
+
+/// The camera's 3D turn at the current frame: pan, tilt and lens, typed, keyed apart from the
+/// centre and zoom keys (a turned camera films each layer as a card at its depth).
+fn turn(app: &mut ToonApp, ui: &mut egui::Ui, index: usize) {
+    use tooncraft_doc::camera::{DEFAULT_FOV, MAX_FOV, MAX_TILT, MIN_FOV};
+    let frame = app.frame;
+    let cam = crate::camera_path::edited(app);
+    let here = cam.turns.iter().any(|k| k.frame == frame);
+    let mut k = cam.turn_at(frame);
+    ui.add_space(4.0);
+    let tip = tl!("Turn the camera in 3D: the layers stand as cards at their depth, so a pan or tilt shows them from an angle");
+    ui.label(egui::RichText::new(tl!("3D turn")).strong()).on_hover_text(tip);
+    let mut changed = false;
+    egui::Grid::new("camera-turn-grid").num_columns(2).spacing(vec2(8.0, 5.0)).show(ui, |ui| {
+        let l = ui.label(tl!("Pan"));
+        changed |= ui
+            .add(egui::DragValue::new(&mut k.pan).speed(0.25).range(-3600.0..=3600.0).suffix("°").max_decimals(1))
+            .labelled_by(l.id)
+            .on_hover_text(tl!("Turn the camera right (negative: left)"))
+            .changed();
+        ui.end_row();
+        let l = ui.label(tl!("Tilt"));
+        changed |= ui
+            .add(egui::DragValue::new(&mut k.tilt).speed(0.25).range(-MAX_TILT..=MAX_TILT).suffix("°").max_decimals(1))
+            .labelled_by(l.id)
+            .on_hover_text(tl!("Turn the camera up (negative: down)"))
+            .changed();
+        ui.end_row();
+        let l = ui.label(tl!("Lens"));
+        changed |= ui
+            .add(egui::DragValue::new(&mut k.fov).speed(0.25).range(MIN_FOV..=MAX_FOV).suffix("°").max_decimals(1))
+            .labelled_by(l.id)
+            .on_hover_text(tlf!("Field of view across the frame; {fov}° films the flat camera's view", fov = format!("{DEFAULT_FOV:.1}")))
+            .changed();
+        ui.end_row();
+    });
+    if changed {
+        app.run(Command::SetCameraTurn { frame, pan: k.pan, tilt: k.tilt, fov: k.fov, camera: index });
+    }
+    ui.horizontal(|ui| {
+        if ui.button(tl!("Set Turn Key")).on_hover_text(tl!("Key the camera's pan, tilt and lens at this frame")).clicked() {
+            app.run(Command::SetCameraTurn { frame, pan: k.pan, tilt: k.tilt, fov: k.fov, camera: index });
+        }
+        if ui.add_enabled(here, egui::Button::new(tl!("Remove Turn Key"))).clicked() {
+            app.run(Command::RemoveCameraTurn { frame, camera: index });
         }
     });
 }
