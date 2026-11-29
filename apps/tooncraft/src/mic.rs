@@ -95,10 +95,7 @@ impl Mic {
         #[cfg(not(test))]
         {
             use cpal::traits::{DeviceTrait, HostTrait};
-            self.devices = cpal::default_host()
-                .input_devices()
-                .map(|ds| ds.filter_map(|d| d.name().ok()).take(64).collect())
-                .unwrap_or_default();
+            self.devices = cpal::default_host().input_devices().map(|ds| ds.filter_map(|d| d.name().ok()).take(64).collect()).unwrap_or_default();
         }
     }
 
