@@ -67,6 +67,7 @@ or non-numbers fall back to the default).
 | `jitter` | `hue` 0 … 0.5, `saturation` 0 … 1, `value` 0 … 1, `per_stroke` bool | Random colour change: the most each may move either way (hue in turns), per dab or once per stroke; absent means none |
 | `count` | 1 … 32 | Dabs laid at each spacing step (a spray, with scatter); absent means 1 |
 | `dual` | see below | A second tip masking the first; absent means none |
+| `impasto` | `depth` 0 … 1, `light` -180 … 180, `shine` 0 … 1 | Thick paint, see below; absent means flat paint |
 
 `tip`, `grain_image` and `dual.tip` (ids into a shot's tip table) are never written: the images travel in the
 archive, and the id is assigned when the brush is put to use.
@@ -84,6 +85,20 @@ stroke's first position and the dab's number, so a replay gives the same pixels.
 `dual.png` when the file has one, otherwise round with `hardness` (0 … 1). Where the copies cover, `mode`
 masks the main tip's coverage: `multiply` (paint only where both cover), `darken` (the lesser of the two)
 or `subtract` (the second tip cuts holes). The grain then applies as usual.
+
+### `impasto`
+
+```json
+"impasto": { "depth": 0.6, "light": -135.0, "shine": 0.4 }
+```
+
+Thick paint. Every dab adds its coverage (after the grain and a dual tip) to the stroke's paint
+thickness, about two coats per brush width of travel where the tip is full, so paint stands higher
+where it is laid over and over. When the stroke ends the thickness becomes a height `1 − e^(−coats)`,
+and the slope of that height lights the paint from the direction `light` (in degrees: 0 from the right,
+-90 from the top; values wrap): slopes that face the light are brightened (more with `shine`), the
+others darkened, by up to `depth`. The alpha does not change. Erasers and the smudge lay no paint, so
+they ignore it; strokes larger than 4096 tiles keep flat paint.
 
 ### `dynamics`
 

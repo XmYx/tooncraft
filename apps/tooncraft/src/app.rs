@@ -339,6 +339,8 @@ pub struct ToonApp {
     /// Copied pixels: straight RGBA, size, and where they came from.
     pub pixel_clipboard: Option<(Vec<u8>, u32, u32, (f32, f32))>,
     pub sound: crate::sound::Sound,
+    /// Voice takes from the microphone.
+    pub mic: crate::mic::Mic,
     pub keys: crate::keys::Keys,
     /// Show the camera frame on the canvas.
     pub show_camera: bool,
@@ -518,6 +520,7 @@ impl ToonApp {
             cell_clipboard: None,
             last_stroke_end: None,
             sound: crate::sound::Sound::default(),
+            mic: crate::mic::Mic::default(),
             keys: crate::keys::Keys::new(!cfg!(test) && cli.screenshot.is_none()),
             show_camera: true,
             camera_drag: None,
@@ -708,6 +711,9 @@ impl ToonApp {
         }
         if cli.dual_tip {
             crate::brush_editor::launch_dual(&mut app, ctx);
+        }
+        if cli.impasto {
+            crate::brush_editor::launch_impasto(&mut app, ctx);
         }
         if cli.rulers {
             crate::rulers_ui::demo(&mut app);
@@ -1360,6 +1366,11 @@ impl ToonApp {
                     .map(|f| tlf!("Exported {count} files to {folder}", count = f.len(), folder = d.display()))
                     .map_err(|e| e.to_string())
             }),
+            "scene" => rfd::FileDialog::new().set_title(tl!("Folder for the scene")).pick_folder().map(|d| {
+                tooncraft_interop::scene::export(&self.engine.project, &d, o.start, o.end, |_| {})
+                    .map(|f| tlf!("Exported the scene, {count} files, to {folder}", count = f.len(), folder = d.display()))
+                    .map_err(|e| e.to_string())
+            }),
             "levels" => rfd::FileDialog::new().set_title(tl!("Folder for the exposure sheet and drawings")).pick_folder().map(|d| {
                 tooncraft_interop::levels::export(&self.engine.project, &d)
                     .map(|f| tlf!("Exported {count} files to {folder}", count = f.len(), folder = d.display()))
@@ -1454,6 +1465,7 @@ impl ToonApp {
         crate::camera_path::settle(self);
         self.autosave_tick();
         // Sound: decode when the soundtrack changed, follow playback, scrub on frame changes.
+        crate::mic::tick(self, ctx);
         self.sound.sync(&self.engine.project);
         let (offset, fps) = (self.sound_offset(), self.engine.project.fps());
         if self.playback.playing {
@@ -1656,6 +1668,9 @@ impl ToonApp {
                     }
                     if ui.button(tl!("PNG Sequence per Layer…")).clicked() {
                         crate::export_dialog::open(self, "layers");
+                    }
+                    if ui.button(tl!("Scene for Compositing…")).clicked() {
+                        crate::export_dialog::open(self, "scene");
                     }
                     if ui.button(tl!("Layered PSD, Current Frame…")).clicked() {
                         crate::export_dialog::open(self, "psd");

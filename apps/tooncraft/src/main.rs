@@ -101,6 +101,9 @@ mod menus;
 mod menus_ui_tests;
 #[cfg(test)]
 mod mesh_warp_ui_tests;
+mod mic;
+#[cfg(test)]
+mod mic_ui_tests;
 mod motion_record;
 #[cfg(test)]
 mod motion_record_ui_tests;
