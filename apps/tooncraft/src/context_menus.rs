@@ -270,7 +270,23 @@ pub fn layer(app: &mut ToonApp, ui: &mut Ui, li: usize) {
             "layer.label_none",
         ],
     );
-    context(ui, app, &[SEP, "layer.add_above", "layer.duplicate", "layer.delete", SEP, "layer.merge_down", "layer.add_peg", SEP]);
+    context(
+        ui,
+        app,
+        &[
+            SEP,
+            "layer.add_above",
+            "layer.duplicate",
+            "layer.delete",
+            SEP,
+            "layer.merge_down",
+            "layer.add_peg",
+            SEP,
+            "rig.save_template",
+            "rig.insert_template",
+            SEP,
+        ],
+    );
     sub(ui, app, tl!("Opacity"), &["layer.opacity_100", "layer.opacity_75", "layer.opacity_50", "layer.opacity_25", "layer.opacity_10"]);
     let blends: Vec<&str> = crate::menu_commands::BLENDS.iter().map(|(id, _)| *id).collect();
     sub(ui, app, tl!("Blend"), &blends);

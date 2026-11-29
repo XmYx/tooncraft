@@ -156,3 +156,54 @@ fn a_cut_out_swap_shows_the_drawing_from_here_until_the_next_one() {
     e.undo().unwrap();
     assert_eq!(e.project.drawing_at(1, 3), Some(open));
 }
+
+#[test]
+fn a_vector_puppet_keeps_its_lines_on_its_pixels_when_centred_and_edited() {
+    let dir = folder("vector");
+    let file = dir.0.join("v.toonrig").to_string_lossy().into_owned();
+    let mut a = Engine::new(Project::new("V", 120, 80, 24, 4).unwrap());
+    a.apply(Command::AddPeg { name: "Body".into(), parent: None }).unwrap();
+    let body = a.project.pegs[0].id;
+    a.apply(Command::SetLayerPeg { layer: 0, peg: Some(body) }).unwrap();
+    a.apply(Command::SetLayerVector { layer: 0, vector: true }).unwrap();
+    let pts =
+        vec![tooncraft_vector::VPoint::new(10.0, 40.0, 4.0), tooncraft_vector::VPoint::new(60.0, 40.0, 4.0), tooncraft_vector::VPoint::new(110.0, 40.0, 4.0)];
+    a.apply(Command::VectorStroke { layer: 0, frame: 0, color: [0, 0, 0, 255], points: pts, tolerance: 0.0, style: Default::default() }).unwrap();
+    a.apply(Command::SaveRigTemplate { peg: body, path: file.clone() }).unwrap();
+    // a canvas 80 px wider and 40 px taller: everything moves (40, 20)
+    let mut b = Engine::new(Project::new("B", 200, 120, 24, 4).unwrap());
+    b.apply(Command::InsertRigTemplate { path: file }).unwrap();
+    let li = b.project.layers.len() - 1;
+    let d = b.project.drawing_at(li, 0).unwrap();
+    let line = b.project.vectors.get(&d).unwrap().strokes[0].points.clone();
+    let (first, last) = (line[0], line[line.len() - 1]);
+    assert!((first.x - 50.0).abs() < 0.5 && (first.y - 60.0).abs() < 0.5, "the line moved with the pixels: {first:?}");
+    assert!((last.x - 150.0).abs() < 0.5 && (last.y - 60.0).abs() < 0.5, "{last:?}");
+    assert_eq!(b.project.drawing(d).unwrap().pixel(100, 60)[3], 255);
+    // an edit repaints from the lines: the drawing stays where it is
+    b.apply(Command::EditVector { layer: li, frame: 0, edit: crate::vector::VectorEdit::MovePoint { stroke: 0, point: 0, x: line[0].x, y: line[0].y } })
+        .unwrap();
+    assert_eq!(b.project.drawing(d).unwrap().pixel(100, 60)[3], 255, "no jump on the next edit");
+    assert_eq!(b.project.drawing(d).unwrap().pixel(60, 40)[3], 0, "nothing left at the old place");
+}
+
+#[test]
+fn poses_and_controllers_left_out_are_counted_and_a_no_op_swap_makes_no_step() {
+    let dir = folder("dropped");
+    let file = dir.0.join("arm.toonrig").to_string_lossy().into_owned();
+    let mut a = puppet();
+    let body = a.project.pegs[1].id;
+    a.apply(Command::SaveRigTemplate { peg: body, path: file.clone() }).unwrap();
+    let mut b = Engine::new(Project::new("Scene", 120, 80, 24, 10).unwrap());
+    for i in 0..tooncraft_doc::pose::MAX_POSES {
+        b.project.poses.push(tooncraft_doc::pose::Pose { name: format!("P{i}"), keys: Vec::new(), deformers: Vec::new() });
+    }
+    b.apply(Command::InsertRigTemplate { path: file }).unwrap();
+    assert_eq!(b.rig_dropped(), 1, "the full pose library left the rig's pose out, and says so");
+    // keying the drawing that is already keyed there changes nothing and adds no step
+    let li = b.project.layers.len() - 1;
+    let Cell::Key(d) = b.project.layers[li].cells[0] else { panic!("a drawing on frame 1") };
+    let depth = b.undo_len();
+    b.apply(Command::SwapFromHere { layer: li, frame: 0, drawing: d }).unwrap();
+    assert_eq!(b.undo_len(), depth);
+}

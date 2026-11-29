@@ -40,8 +40,11 @@ fn scan(dir: &Path) -> Vec<PathBuf> {
     let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut files: Vec<PathBuf> = rd
         .take(MAX_SCAN)
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.is_file() && p.extension().is_some_and(|x| x == tooncraft_engine::rig::EXTENSION))
+        .filter_map(|e| e.ok())
+        // a link could point anywhere: only plain files in the folder are listed
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == tooncraft_engine::rig::EXTENSION))
         .collect();
     files.sort();
     files.truncate(MAX_FILES);
@@ -54,7 +57,7 @@ fn free_path(dir: &Path, name: &str) -> PathBuf {
     let ext = tooncraft_engine::rig::EXTENSION;
     (1..1000)
         .map(|n| if n == 1 { dir.join(format!("{stem}.{ext}")) } else { dir.join(format!("{stem} {n}.{ext}")) })
-        .find(|p| !p.exists())
+        .find(|p| std::fs::symlink_metadata(p).is_err())
         .unwrap_or_else(|| dir.join(format!("{stem} {}.{ext}", std::process::id())))
 }
 
@@ -112,6 +115,62 @@ pub fn swaps(app: &mut ToonApp, ui: &mut egui::Ui) {
     }
 }
 
+/// Whether Save Rig Template can run: a peg is selected.
+pub fn can_save(app: &ToonApp) -> Result<(), String> {
+    match app.peg_ui.selected.filter(|p| app.engine.project.peg(*p).is_some()) {
+        Some(_) => Ok(()),
+        None => Err(tl!("Select a peg first (Pegs panel)").to_string()),
+    }
+}
+
+/// Save the selected peg's rig into the rig library folder (a free name after the peg).
+pub fn save_selected(app: &mut ToonApp) {
+    let Some(peg) = app.peg_ui.selected else {
+        app.set_status(tl!("Select a peg first (Pegs panel)"));
+        return;
+    };
+    let Some(dir) = folder(app) else {
+        app.set_status(tl!("There is no settings folder on this system to keep rigs in"));
+        return;
+    };
+    let name = app.engine.project.peg(peg).map(|p| p.name.clone()).unwrap_or_default();
+    if let Err(err) = std::fs::create_dir_all(&dir) {
+        app.set_status(tlf!("Could not make the rig folder: {err}", err = err.to_string()));
+        return;
+    }
+    let path = free_path(&dir, &name);
+    if app.run(Command::SaveRigTemplate { peg, path: path.to_string_lossy().into_owned() }) {
+        app.set_status(tlf!("Rig “{name}” saved to the rig library", name = name));
+        app.rigs.scanned = false;
+    }
+}
+
+/// Insert a rig template file picked in a file dialog (opening in the rig library folder).
+pub fn insert_from_file(app: &mut ToonApp) {
+    let mut dialog = rfd::FileDialog::new().add_filter(tl!("ToonCraft rig"), &[tooncraft_engine::rig::EXTENSION]);
+    if let Some(dir) = folder(app).filter(|d| d.is_dir()) {
+        dialog = dialog.set_directory(dir);
+    }
+    if let Some(path) = dialog.pick_file() {
+        insert(app, &path);
+    }
+}
+
+/// Insert the rig at `path` and select its top peg; the status bar says what was left out.
+fn insert(app: &mut ToonApp, path: &Path) {
+    let before = (app.engine.project.pegs.len(), app.engine.project.poses.len(), app.engine.project.controllers.len());
+    if app.run(Command::InsertRigTemplate { path: path.to_string_lossy().into_owned() }) {
+        let p = &app.engine.project;
+        app.peg_ui.selected = p.pegs.iter().skip(before.0).find(|q| q.parent.is_none()).map(|q| q.id);
+        let dropped = app.engine.rig_dropped();
+        if dropped > 0 {
+            app.set_status(tlf!("Rig inserted; {n} poses or controllers were left out (the shot is full or they name pegs outside the rig)", n = dropped));
+        } else {
+            app.set_status(tl!("Rig inserted"));
+        }
+    }
+}
+
 /// The rig library: save the selected peg's rig as a template, put a saved one into this shot.
 pub fn library(app: &mut ToonApp, ui: &mut egui::Ui) {
     ui.separator();
@@ -128,19 +187,8 @@ pub fn library(app: &mut ToonApp, ui: &mut egui::Ui) {
     let save = ui
         .add_enabled(selected.is_some(), egui::Button::new(tl!("Save Rig Template")))
         .on_hover_text(tl!("Keep the selected peg's rig (pegs, layers, drawings, deformers, poses, controllers) for every shot"));
-    if save.clicked()
-        && let Some(peg) = selected
-    {
-        let name = app.engine.project.peg(peg).map(|p| p.name.clone()).unwrap_or_default();
-        if let Err(err) = std::fs::create_dir_all(&dir) {
-            app.set_status(tlf!("Could not make the rig folder: {err}", err = err.to_string()));
-        } else {
-            let path = free_path(&dir, &name);
-            if app.run(Command::SaveRigTemplate { peg, path: path.to_string_lossy().into_owned() }) {
-                app.set_status(tlf!("Rig “{name}” saved to the rig library", name = name));
-                app.rigs.scanned = false;
-            }
-        }
+    if save.clicked() {
+        save_selected(app);
     }
     if app.rigs.files.is_empty() {
         ui.weak(tl!("No rig templates yet: select a peg, then Save Rig Template"));
@@ -164,12 +212,7 @@ pub fn library(app: &mut ToonApp, ui: &mut egui::Ui) {
         if ui.add_enabled(picked.is_some(), egui::Button::new(tl!("Insert Rig"))).on_hover_text(tl!("Put the picked rig into this shot")).clicked()
             && let Some(path) = picked.clone()
         {
-            let before = app.engine.project.pegs.len();
-            if app.run(Command::InsertRigTemplate { path: path.to_string_lossy().into_owned() }) {
-                // select the rig's top peg: the first new peg that hangs from nothing
-                app.peg_ui.selected = app.engine.project.pegs.iter().skip(before).find(|p| p.parent.is_none()).map(|p| p.id);
-                app.set_status(tl!("Rig inserted"));
-            }
+            insert(app, &path);
         }
         if ui.button(tl!("Refresh")).on_hover_text(tl!("Look in the rig folder again")).clicked() {
             app.rigs.scanned = false;

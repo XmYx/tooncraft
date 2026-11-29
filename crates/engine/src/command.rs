@@ -2386,6 +2386,12 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             e.push(Entry { label: "Name drawing".into(), parts: vec![before] });
             Ok(())
         }
+        Command::SwapFromHere { layer, frame, drawing }
+            if e.project.layers.get(layer).and_then(|l| l.cells.get(frame as usize)) == Some(&Cell::Key(drawing)) =>
+        {
+            // already keyed here: nothing to do, and no empty undo step
+            Ok(())
+        }
         Command::SwapFromHere { layer, frame, drawing } => edit_layers(e, "Swap drawing", |e| {
             e.check_unlocked(layer)?;
             frame_ok(e, frame)?;

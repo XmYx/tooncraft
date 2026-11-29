@@ -27,6 +27,7 @@ tooncraft	75 %
 tooncraft	8 frames	
 tooncraft	A button for it in the tool palette shown	
 tooncraft	A copy of the clip starting at the current frame	
+tooncraft	A cut-out swap: the layer's next drawing shows from this frame on	
 tooncraft	A deformer could not bend this drawing (its points are too far out): it is shown straight	
 tooncraft	A layer below for colour that follows this layer's drawings and timing	
 tooncraft	A new camera, starting as a copy of the one being edited	
@@ -767,6 +768,7 @@ tooncraft	Insert Frame in All Layers
 tooncraft	Insert Item	
 tooncraft	Insert Item Linked	
 tooncraft	Insert Rig	
+tooncraft	Insert Rig Template…	
 tooncraft	Insert frame	
 tooncraft	Intensity	
 tooncraft	Into	
@@ -805,12 +807,16 @@ tooncraft	Keep this layer's drawings, but stop following the line layer's timing
 tooncraft	Kept inside the shot; save it to My Drawings to have it as a file	
 tooncraft	Key	
 tooncraft	Key Here	
+tooncraft	Key Next Drawing From Here	
+tooncraft	Key Previous Drawing From Here	
 tooncraft	Key at frame {n}	
 tooncraft	Key clip {n} volume here	
 tooncraft	Key colour	
 tooncraft	Key drawings only	
 tooncraft	Key opacity here	
+tooncraft	Key the next drawing of the layer from here	
 tooncraft	Key the pose's pegs on the current frame	
+tooncraft	Key the previous drawing of the layer from here	
 tooncraft	Key {name} here	
 tooncraft	Keyboard Shortcuts	
 tooncraft	Keyboard pen: move, put down / lift	
@@ -1467,6 +1473,7 @@ tooncraft	Review Pen
 tooncraft	Ribbon	
 tooncraft	Rig Library	
 tooncraft	Rig inserted	
+tooncraft	Rig inserted; {n} poses or controllers were left out (the shot is full or they name pegs outside the rig)	
 tooncraft	Rig template {name}	
 tooncraft	Rig “{name}” saved to the rig library	
 tooncraft	Rigging	
@@ -1557,6 +1564,7 @@ tooncraft	Select All
 tooncraft	Select Layer Above	
 tooncraft	Select Layer Below	
 tooncraft	Select Pixels of This Colour	
+tooncraft	Select a peg first (Pegs panel)	
 tooncraft	Select a range of frames in the exposure sheet first	
 tooncraft	Select at most {n} drawings to transform at once	
 tooncraft	Select everything that is not selected (Ctrl+Shift+I)	
@@ -1784,6 +1792,7 @@ tooncraft	The last save of this shot was interrupted and there is no backup.
 tooncraft	The last save was interrupted and the backup does not open: {error}	
 tooncraft	The layer already hangs from a peg	
 tooncraft	The layer already has a mask	
+tooncraft	The layer has no drawing to swap in	
 tooncraft	The layer has no mask	
 tooncraft	The layer has no other drawing	
 tooncraft	The layer is locked	
@@ -1867,6 +1876,7 @@ tooncraft	Tool: {tool}
 tooncraft	Tools and plugins	
 tooncraft	ToonCraft found a recovery copy from {when} that is newer than the shot. Open it?	
 tooncraft	ToonCraft macro	
+tooncraft	ToonCraft rig	
 tooncraft	ToonCraft script	
 tooncraft	ToonCraft shot	
 tooncraft	Top	

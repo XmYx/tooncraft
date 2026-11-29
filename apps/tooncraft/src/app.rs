@@ -1119,6 +1119,31 @@ impl ToonApp {
         }
     }
 
+    /// A cut-out swap from the keyboard: key the layer's next (or previous) drawing on this
+    /// frame, held until the layer's next drawing (`swap_from_here`).
+    pub fn swap_from_here(&mut self, forward: bool) {
+        let (layer, frame) = (self.layer, self.frame);
+        let all = crate::context_menus::layer_drawings(self, layer);
+        if all.is_empty() {
+            self.set_status(tl!("The layer has no drawing to swap in"));
+            return;
+        }
+        let current = self.engine.project.layers.get(layer).and_then(|l| l.drawing_at(frame));
+        let j = match current.and_then(|c| all.iter().position(|d| *d == c)) {
+            Some(i) if forward => (i + 1) % all.len(),
+            Some(i) => (i + all.len() - 1) % all.len(),
+            None => 0,
+        };
+        let Some(&drawing) = all.get(j) else { return };
+        if Some(drawing) == current {
+            self.set_status(tl!("The layer has no other drawing"));
+            return;
+        }
+        if self.run(Command::SwapFromHere { layer, frame, drawing }) {
+            self.set_status(tlf!("Drawing {id} from frame {frame}", id = drawing.0, frame = frame + 1));
+        }
+    }
+
     /// Add the current frame to the flip set, or take it out.
     pub fn toggle_flip(&mut self) {
         let f = self.frame;
