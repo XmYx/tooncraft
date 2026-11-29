@@ -43,6 +43,8 @@ mod contour_tool;
 mod contour_ui_tests;
 #[cfg(test)]
 mod controllers_ui_tests;
+#[cfg(test)]
+mod rig_library_ui_tests;
 mod curves;
 #[cfg(test)]
 mod curves_ui_tests;
@@ -127,6 +129,7 @@ mod reference_viewer;
 #[cfg(test)]
 mod reference_viewer_ui_tests;
 mod rig_tool;
+mod rig_library;
 #[cfg(test)]
 mod rig_ui_tests;
 mod rulers_ui;

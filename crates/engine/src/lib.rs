@@ -23,6 +23,8 @@ mod command;
 #[cfg(test)]
 mod controller_tests;
 #[cfg(test)]
+mod rig_tests;
+#[cfg(test)]
 mod curves_tests;
 #[cfg(test)]
 mod deform_tests;
@@ -47,6 +49,7 @@ pub mod paging;
 pub mod playback;
 pub mod preset;
 pub mod preview;
+pub mod rig;
 pub mod select;
 pub mod shapes;
 pub mod text;

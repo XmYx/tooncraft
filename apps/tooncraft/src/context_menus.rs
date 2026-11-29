@@ -116,7 +116,7 @@ pub fn layer_drawings(app: &ToonApp, layer: usize) -> Vec<DrawingId> {
 }
 
 /// The drawings a layer shows, in the order they first appear (at most [`MAX_SWAP`]).
-fn exposed_drawings(app: &ToonApp, layer: usize) -> Vec<DrawingId> {
+pub(crate) fn exposed_drawings(app: &ToonApp, layer: usize) -> Vec<DrawingId> {
     let mut out: Vec<DrawingId> = Vec::new();
     if let Some(l) = app.engine.project.layers.get(layer) {
         for c in &l.cells {
@@ -133,7 +133,7 @@ fn exposed_drawings(app: &ToonApp, layer: usize) -> Vec<DrawingId> {
     out
 }
 
-fn drawing_label(app: &ToonApp, d: DrawingId) -> String {
+pub(crate) fn drawing_label(app: &ToonApp, d: DrawingId) -> String {
     match app.engine.project.drawing_names.get(&d) {
         Some(name) => tlf!("Drawing {id}, {name}", id = d.0, name = name),
         None => tlf!("Drawing {id}", id = d.0),

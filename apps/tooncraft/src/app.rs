@@ -338,6 +338,8 @@ pub struct ToonApp {
     /// The camera the Camera panel and the camera path edit (0: the main camera).
     pub camera_edit: usize,
     pub peg_ui: crate::pegs::PegUi,
+    /// The rig library folder and its templates (Pegs panel).
+    pub rigs: crate::rig_library::RigLibrary,
     pub transform_ui: crate::peg_transform::TransformUi,
     /// Record motion: armed, and the take in progress.
     pub recorder: crate::motion_record::Recorder,
@@ -503,6 +505,7 @@ impl ToonApp {
             camera_drag: None,
             camera_edit: 0,
             peg_ui: Default::default(),
+            rigs: Default::default(),
             transform_ui: Default::default(),
             recorder: Default::default(),
             curve_ui: Default::default(),
