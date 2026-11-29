@@ -229,6 +229,10 @@ A crash mid-stroke loses that stroke (at most one autosave interval of 45 s othe
   viewport is a wgpu renderer for editing meshes, not a CPU path for exports, so nothing was lifted
   from it. Meshes are kept in `project.json` (100 000 triangles a model, 250 000 a shot); a binary
   mesh entry in the shot file would lift that.
+  Open edges, from review: model pictures are not cached (each render draws the whole canvas, also
+  for a region); triangles reaching behind the near plane are dropped, not clipped; past 4096² pixels
+  a model is left out of the picture; figure joints turn ±720° with no per-joint ranges; a model file
+  is read on the UI thread; ORA, PSD and OTIO exports carry a model layer's drawings but not its model.
 - The pen reader (`photocraft-tablet`) belongs in craft-libs as `craft-tablet` (item I1).
 - Choosing Xwayland on a Wayland session with a pen attached (`apps/tooncraft/src/display_session.rs`:
   the pen found in `/proc/bus/input/devices`, winit's X11 backend through eframe's event-loop hook)
