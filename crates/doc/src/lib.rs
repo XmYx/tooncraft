@@ -16,6 +16,7 @@ pub mod comp;
 mod exposure;
 pub mod guides;
 pub mod ik;
+pub mod keyed;
 pub mod library;
 pub mod markers;
 mod onion;
@@ -24,12 +25,13 @@ pub mod palette;
 pub mod peg;
 pub mod pose;
 pub mod render;
+pub mod review;
 pub mod rulers;
 pub mod sound;
 pub mod symmetry;
 pub mod timing;
 
-pub use camera::{Camera, CameraCut, CameraKey, Defocus, FocusKey, Shake, ShotCamera, TurnKey, View3d};
+pub use camera::{Camera, CameraCut, CameraKey, CameraValue, Defocus, FocusKey, Shake, ShotCamera, TurnKey, View3d};
 pub use exposure::{Cell, ExposureError, reverse_cells};
 pub use markers::{MAX_MARKER_TEXT, MAX_MARKERS, MAX_NAME, parse_timecode, timecode};
 pub use onion::{
@@ -138,6 +140,8 @@ pub enum DocError {
     KeyBeforeStart,
     #[error("too many {0} (at most 10000)")]
     TooMany(&'static str),
+    #[error("no keys were given to move")]
+    NoKeysChosen,
 }
 
 pub type Result<T> = std::result::Result<T, DocError>;
@@ -211,6 +215,10 @@ pub struct Layer {
     /// look at reference layers (whatever layer they paint or select on).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reference: bool,
+    /// A guide layer: shown on screen to draw over (a rotoscoping video, a layout), but left out
+    /// of every export and render ([`RenderOptions::guides`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub guide: bool,
     /// One cell per frame of the shot.
     pub cells: Vec<Cell>,
 }
@@ -296,6 +304,29 @@ impl Layer {
             (Some(a), _) => a.opacity,
             _ => self.opacity,
         }
+    }
+
+    /// Move the opacity keys at `frames` by `by_frames` and add `by_value` to them (clamped to
+    /// 0…1), as one change (see [`keyed::move_keys`]).
+    pub fn move_opacity_keys(&mut self, frames: &[u32], by_frames: i64, by_value: f32, last: u32) -> Result<Vec<u32>> {
+        let by_value = if by_value.is_finite() { by_value } else { 0.0 };
+        keyed::move_keys(
+            &mut self.opacity_keys,
+            |k| k.frame,
+            frames,
+            by_frames,
+            last,
+            MAX_OPACITY_KEYS,
+            |k, to| OpacityKey { frame: to, opacity: (k.opacity + by_value).clamp(0.0, 1.0) },
+        )
+    }
+
+    /// Remove the opacity keys at `frames`; returns how many went.
+    pub fn remove_opacity_keys(&mut self, frames: &[u32]) -> usize {
+        let set: std::collections::BTreeSet<u32> = frames.iter().copied().take(MAX_OPACITY_KEYS).collect();
+        let before = self.opacity_keys.len();
+        self.opacity_keys.retain(|k| !set.contains(&k.frame));
+        before - self.opacity_keys.len()
     }
 
     /// Set (or replace) an opacity key. False when the layer has too many keys.
@@ -516,6 +547,8 @@ pub struct Project {
     pub comp: comp::CompGraph,
     /// Named poses of pegs, to put back on any frame.
     pub poses: Vec<pose::Pose>,
+    /// Comments on frames and notes drawn over them; never rendered (see [`review`]).
+    pub review: review::Review,
     next_drawing: u64,
     next_layer: u64,
 }
@@ -548,6 +581,7 @@ impl PartialEq for Project {
             && self.colour == o.colour
             && self.comp == o.comp
             && self.poses == o.poses
+            && self.review == o.review
     }
 }
 
@@ -592,6 +626,7 @@ impl Project {
             colour: colour::ColourSettings::default(),
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
+            review: review::Review::default(),
             light_table: LightTable::default(),
             sounds: Vec::new(),
             audio_tracks: Vec::new(),
@@ -631,6 +666,7 @@ impl Project {
             colour: colour::ColourSettings::default(),
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
+            review: review::Review::default(),
             light_table: LightTable::default(),
             sounds: Vec::new(),
             audio_tracks: Vec::new(),
@@ -845,6 +881,7 @@ impl Project {
                 mask: None,
                 adjustment: false,
                 reference: false,
+                guide: false,
                 cells: vec![Cell::Blank; self.length as usize],
             },
         );
@@ -1106,6 +1143,17 @@ impl Project {
     }
 
     /// Bytes of pixel data held by the library (shared tiles counted in full).
+    /// This shot without its guide layers ([`Layer::guide`]), for every export that lists layers
+    /// (layered files, per-layer files, exposure sheets). Borrowed when there are none.
+    pub fn without_guides(&self) -> std::borrow::Cow<'_, Project> {
+        if !self.layers.iter().any(|l| l.guide) {
+            return std::borrow::Cow::Borrowed(self);
+        }
+        let mut p = self.clone();
+        p.layers.retain(|l| !l.guide);
+        std::borrow::Cow::Owned(p)
+    }
+
     pub fn memory_bytes(&self) -> u64 {
         self.drawings.values().map(paging::Slot::memory_bytes).sum()
     }

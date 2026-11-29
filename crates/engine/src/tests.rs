@@ -1165,6 +1165,9 @@ fn import_video_as_a_reference_layer() {
     let l = &e.project.layers[0];
     assert_eq!(l.name, "square");
     assert!(l.locked && (l.opacity - 0.5).abs() < 1e-6, "a locked, faded reference at the bottom");
+    assert!(l.guide, "a guide: drawn over on screen, left out of exports");
+    let export = tooncraft_doc::render_camera(&e.project, 2, tooncraft_doc::RenderOptions { paper: false, ..Default::default() });
+    assert!(export.opaque_bounds().is_none(), "the video is not in the export");
     assert_eq!(sheet(&l.cells), "#-#-#-#-#-#-");
     // each picture is the right one: the square moves 40 px a picture
     for i in 0..6u32 {
@@ -1436,4 +1439,43 @@ fn a_texture_overlay_shows_on_a_filled_layer_in_the_picture() {
     // one undo step takes it off again
     e.undo().unwrap();
     assert_eq!(tooncraft_doc::render_frame(&e.project, 0, tooncraft_doc::RenderOptions::default()), flat);
+}
+
+/// A two-layer shot whose bottom layer ("Footage") is a guide.
+fn shot_with_a_guide() -> Project {
+    let mut p = Project::new("Guides", 32, 24, 12, 3).unwrap();
+    p.layers[0].name = "Footage".into();
+    let d = p.add_drawing(None).unwrap();
+    p.drawing_mut(d).unwrap().tile_mut(0).unwrap().bytes_mut()[0..4].copy_from_slice(&[255, 0, 0, 255]);
+    p.layers[0].set_key(0, d);
+    p.layers[0].guide = true;
+    p.add_layer("Ink", 1).unwrap();
+    let e = p.add_drawing(None).unwrap();
+    p.drawing_mut(e).unwrap().tile_mut(0).unwrap().bytes_mut()[8..12].copy_from_slice(&[0, 0, 255, 255]);
+    p.layers[1].set_key(0, e);
+    p
+}
+
+#[test]
+fn guide_layers_are_not_in_layered_exports() {
+    let p = shot_with_a_guide();
+    let (dir, _gone) = scratch_dir("guides");
+    // OpenRaster: the file's layers, read back
+    let path = dir.join("frame.ora");
+    ora_frame(&p, 0, &path).unwrap();
+    let layers = tooncraft_interop::ora::import(&std::fs::read(&path).unwrap()).unwrap();
+    let names: Vec<&str> = layers.iter().map(|l| l.name.as_str()).collect();
+    assert!(names.contains(&"Ink") && !names.contains(&"Footage"), "{names:?}");
+    assert!(layers.iter().all(|l| l.image.data[0..4] == [0, 0, 0, 0]), "no guide pixels in any layer");
+    // Photoshop: one frame and the frame groups
+    for bytes in [tooncraft_interop::psd::export_frame(&p, 0).unwrap(), tooncraft_interop::psd::export_frames(&p, 0, 2, false).unwrap()] {
+        let layers = tooncraft_interop::psd::import(&bytes, 4096).unwrap();
+        let names: Vec<&str> = layers.iter().map(|l| l.name.as_str()).collect();
+        assert!(names.iter().any(|n| n.contains("Ink")) && !names.iter().any(|n| n.contains("Footage")), "{names:?}");
+    }
+    // exposure sheets and per-layer files
+    assert!(!tooncraft_interop::xdts::export(&p).contains("Footage"));
+    assert!(!tooncraft_interop::otio::to_json(&p).contains("Footage"));
+    let files = tooncraft_interop::layer_sequences::export(&p, &dir, 0, 1, |_| {}).unwrap();
+    assert!(files.iter().all(|f| !f.to_string_lossy().contains("Footage")) && !files.is_empty(), "{files:?}");
 }

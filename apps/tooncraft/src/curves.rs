@@ -1,5 +1,5 @@
-//! The Curves panel: one peg value (move, rotation, scale, skew) plotted against frames, with its
-//! keys. Keys are picked and dragged in time and value (one undo step per drag, Escape cancels),
+//! The Curves panel: one keyed value plotted against frames, with its keys: a peg's move,
+//! rotation, scale or skew, a camera's centre, zoom or rotation, or the current layer's opacity. Keys are picked and dragged in time and value (one undo step per drag, Escape cancels),
 //! several keys get the same ease at once, and the ease handles of the chosen keys are dragged in
 //! a small timing box. Everything works from the keyboard as well:
 //!
@@ -11,7 +11,7 @@
 use std::collections::BTreeSet;
 
 use egui::{Color32, Modifiers, Pos2, Rect, Sense, Stroke, Ui, pos2, vec2};
-use tooncraft_doc::{Channel, Ease, Peg, PegId};
+use tooncraft_doc::{CameraValue, Channel, Ease, Peg, PegId, Project};
 use tooncraft_engine::Command;
 
 use crate::app::ToonApp;
@@ -69,25 +69,57 @@ impl View {
     }
 }
 
-/// Sampled curves, kept until the keys, the value or the view change.
+/// What the Curves panel plots.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Source {
+    /// The peg the Pegs panel has selected.
+    #[default]
+    Peg,
+    /// The camera the Camera panel edits.
+    Camera,
+    /// The current layer's opacity.
+    Opacity,
+}
+
+/// The thing whose keys are shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Target {
+    Peg(PegId),
+    Camera(usize),
+    Opacity(usize),
+}
+
+/// One plotted value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Plot {
+    Peg(Channel),
+    Camera(CameraValue),
+    Opacity,
+}
+
+/// Sampled curves, kept until the project, the target, the view or the width change.
 #[derive(Default)]
 struct Cache {
-    keys: Vec<tooncraft_doc::PegKey>,
+    stamp: Option<(u64, Target)>,
     view: Option<View>,
     width: usize,
-    curves: Vec<(Channel, Vec<(f32, f32)>)>,
+    curves: Vec<(Plot, Vec<(f32, f32)>)>,
 }
 
 /// Panel state that is not part of the project.
 pub struct CurveUi {
+    pub source: Source,
+    /// The peg value shown.
     pub channel: Channel,
+    /// The camera value shown.
+    pub camera_value: CameraValue,
     /// Draw the peg's other values faintly, each scaled to the graph.
     pub overlay: bool,
-    /// The chosen keys' frames, on the peg the Pegs panel has selected.
+    /// The chosen keys' frames, on what is shown.
     pub chosen: BTreeSet<u32>,
     /// The key the keyboard is on.
     pub current: Option<u32>,
-    peg: Option<PegId>,
+    target: Option<Target>,
     drag: Option<Drag>,
     handle_drag: Option<HandleDrag>,
     /// Handle values while their number fields are being dragged.
@@ -100,11 +132,13 @@ pub struct CurveUi {
 impl Default for CurveUi {
     fn default() -> Self {
         Self {
+            source: Source::Peg,
             channel: Channel::X,
+            camera_value: CameraValue::X,
             overlay: true,
             chosen: BTreeSet::new(),
             current: None,
-            peg: None,
+            target: None,
             drag: None,
             handle_drag: None,
             typed: None,
@@ -144,17 +178,125 @@ pub fn channel_label(c: Channel) -> String {
     .to_string()
 }
 
+fn camera_label(v: CameraValue) -> String {
+    match v {
+        CameraValue::X => tl!("Centre X"),
+        CameraValue::Y => tl!("Centre Y"),
+        CameraValue::Zoom => tl!("Zoom"),
+        CameraValue::Angle => tl!("Rotation"),
+    }
+    .to_string()
+}
+
+fn plot_label(p: Plot) -> String {
+    match p {
+        Plot::Peg(c) => channel_label(c),
+        Plot::Camera(v) => camera_label(v),
+        Plot::Opacity => tl!("Opacity").to_string(),
+    }
+}
+
+/// The keyboard step of a value.
+fn step(p: Plot) -> f32 {
+    match p {
+        Plot::Peg(c) => c.step(),
+        Plot::Camera(v) => v.step(),
+        Plot::Opacity => 0.01,
+    }
+}
+
 /// The smallest value span the graph shows, so a flat curve is not blown up.
-fn min_span(c: Channel) -> f32 {
-    match c {
-        Channel::ScaleX | Channel::ScaleY => 0.2,
+fn min_span(p: Plot) -> f32 {
+    match p {
+        Plot::Peg(Channel::ScaleX | Channel::ScaleY) | Plot::Camera(CameraValue::Zoom) | Plot::Opacity => 0.2,
         _ => 20.0,
     }
 }
 
-fn fit(peg: &Peg, channel: Channel, frame: u32, last: u32) -> View {
-    let (first_key, last_key) = match (peg.keys.first(), peg.keys.last()) {
-        (Some(a), Some(b)) => (a.frame, b.frame),
+/// The value shown before anything is keyed.
+fn rest(p: &Project, plot: Plot) -> f32 {
+    match plot {
+        Plot::Peg(c) => c.get(&tooncraft_doc::PegKey::rest(0)),
+        Plot::Camera(v) => v.get(&p.camera.at(0, p.width(), p.height())),
+        Plot::Opacity => 1.0,
+    }
+}
+
+/// What the panel shows now.
+fn target(app: &ToonApp) -> Option<Target> {
+    let p = &app.engine.project;
+    match app.curve_ui.source {
+        Source::Peg => app.peg_ui.selected.filter(|id| p.peg(*id).is_some()).map(Target::Peg),
+        Source::Camera => Some(Target::Camera(crate::camera_path::edited_index(app))),
+        Source::Opacity => (app.layer < p.layers.len()).then_some(Target::Opacity(app.layer)),
+    }
+}
+
+fn plot(app: &ToonApp) -> Plot {
+    match app.curve_ui.source {
+        Source::Peg => Plot::Peg(app.curve_ui.channel),
+        Source::Camera => Plot::Camera(app.curve_ui.camera_value),
+        Source::Opacity => Plot::Opacity,
+    }
+}
+
+/// Every value of the target (the shown one and the others drawn faintly).
+fn plots(t: Target) -> Vec<Plot> {
+    match t {
+        Target::Peg(_) => Channel::ALL.iter().map(|c| Plot::Peg(*c)).collect(),
+        Target::Camera(_) => CameraValue::ALL.iter().map(|v| Plot::Camera(*v)).collect(),
+        Target::Opacity(_) => vec![Plot::Opacity],
+    }
+}
+
+/// The target's keys as (frame, value of `plot`).
+fn keys(p: &Project, t: Target, plot: Plot) -> Vec<(u32, f32)> {
+    match (t, plot) {
+        (Target::Peg(id), Plot::Peg(c)) => p.peg(id).map(|g| g.keys.iter().map(|k| (k.frame, c.get(k))).collect()).unwrap_or_default(),
+        (Target::Camera(i), Plot::Camera(v)) => p.camera_by_index(i).map(|cam| cam.keys.iter().map(|k| (k.frame, v.get(k))).collect()).unwrap_or_default(),
+        (Target::Opacity(l), Plot::Opacity) => p.layers.get(l).map(|l| l.opacity_keys.iter().map(|k| (k.frame, k.opacity)).collect()).unwrap_or_default(),
+        _ => Vec::new(),
+    }
+}
+
+/// `count` evenly spaced (time, value) points of `plot` from frame `from` to `to` (at most
+/// `MAX_SAMPLES`). Cameras and opacity are keyed on whole frames: one point per frame in view.
+fn sample(p: &Project, t: Target, plot: Plot, from: f32, to: f32, count: usize) -> Vec<(f32, f32)> {
+    let count = count.clamp(2, tooncraft_doc::peg::MAX_SAMPLES);
+    if let (Target::Peg(id), Plot::Peg(c)) = (t, plot) {
+        return p.peg(id).map(|g| g.sample(c, from, to, count)).unwrap_or_default();
+    }
+    let (w, h) = (p.width(), p.height());
+    let cam = match t {
+        Target::Camera(i) => p.camera_by_index(i),
+        _ => None,
+    };
+    let layer = match t {
+        Target::Opacity(l) => p.layers.get(l),
+        _ => None,
+    };
+    // one point per whole frame in view (fewer when zoomed far out), joined by straight lines
+    let (a, b) = (if from.is_finite() { from.max(0.0).floor() } else { 0.0 }, if to.is_finite() { to.max(0.0).ceil() } else { 0.0 });
+    let frames = (b - a).max(1.0);
+    let every = (frames / count as f32).ceil().max(1.0) as u32;
+    let (a, b) = (a as u32, b as u32);
+    (a..=b)
+        .step_by(every as usize)
+        .take(count)
+        .filter_map(|frame| {
+            let v = match plot {
+                Plot::Camera(v) => v.get(&cam?.at(frame, w, h)),
+                Plot::Opacity => layer?.opacity_at(frame),
+                Plot::Peg(_) => return None,
+            };
+            Some((frame as f32, v))
+        })
+        .collect()
+}
+
+fn fit(keys: &[(u32, f32)], curve: &[(f32, f32)], plot: Plot, rest_value: f32, frame: u32, last: u32) -> View {
+    let (first_key, last_key) = match (keys.first(), keys.last()) {
+        (Some(a), Some(b)) => (a.0, b.0),
         _ => (frame, frame),
     };
     let lo = first_key.min(frame) as f32;
@@ -163,56 +305,73 @@ fn fit(peg: &Peg, channel: Channel, frame: u32, last: u32) -> View {
     let (f0, f1) = ((lo - pad).max(0.0), (hi + pad).min(last.max(1) as f32).max(lo + 1.0));
     let mut v0 = f32::INFINITY;
     let mut v1 = f32::NEG_INFINITY;
-    for (_, v) in peg.sample(channel, f0, f1, 256) {
-        v0 = v0.min(v);
-        v1 = v1.max(v);
-    }
-    for k in &peg.keys {
-        let v = channel.get(k);
+    for v in curve.iter().map(|c| c.1).chain(keys.iter().map(|k| k.1)) {
         v0 = v0.min(v);
         v1 = v1.max(v);
     }
     if !v0.is_finite() || !v1.is_finite() {
-        let rest = channel.get(&tooncraft_doc::PegKey::rest(0));
-        (v0, v1) = (rest, rest);
+        (v0, v1) = (rest_value, rest_value);
     }
-    let span = (v1 - v0).max(min_span(channel));
+    let span = (v1 - v0).max(min_span(plot));
     let mid = (v0 + v1) * 0.5;
     View { f0, f1, v0: mid - span * 0.6, v1: mid + span * 0.6 }
 }
 
-fn nearest(peg: &Peg, channel: Channel, view: &View, r: Rect, p: Pos2) -> Option<u32> {
-    peg.keys
-        .iter()
-        .map(|k| (k.frame, view.to_screen(r, k.frame as f32, channel.get(k)).distance(p)))
-        .filter(|(_, d)| *d <= PICK)
-        .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(f, _)| f)
+/// The view for `keys` of `plot`: the keyed range around the current frame, the values with a
+/// margin.
+fn fit_view(p: &Project, t: Target, plot: Plot, keys: &[(u32, f32)], frame: u32) -> View {
+    let last = p.length().saturating_sub(1);
+    let rough = fit(keys, &[], plot, rest(p, plot), frame, last);
+    let curve = sample(p, t, plot, rough.f0, rough.f1, 256);
+    fit(keys, &curve, plot, rest(p, plot), frame, last)
+}
+
+fn nearest(keys: &[(u32, f32)], view: &View, r: Rect, p: Pos2) -> Option<u32> {
+    keys.iter().map(|(f, v)| (*f, view.to_screen(r, *f as f32, *v).distance(p))).filter(|(_, d)| *d <= PICK).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(f, _)| f)
 }
 
 /// Round a value change to a tenth of the value's keyboard step.
-fn round_value(c: Channel, v: f32) -> f32 {
-    let q = c.step() * 0.1;
+fn round_value(plot: Plot, v: f32) -> f32 {
+    let q = step(plot) * 0.1;
     (v / q).round() * q
 }
 
 /// The frame and value change a pointer drag stands for.
-fn drag_delta(d: &Drag, r: Rect, c: Channel) -> (i64, f32) {
+fn drag_delta(d: &Drag, r: Rect, plot: Plot) -> (i64, f32) {
     let df = ((d.now.x - d.start.x) / d.view.px_per_frame(r).max(1e-3)).round();
     let dv = -(d.now.y - d.start.y) / d.view.px_per_value(r).max(1e-6);
     let df = if df.is_finite() { df.clamp(-(tooncraft_doc::MAX_FRAMES as f32), tooncraft_doc::MAX_FRAMES as f32) as i64 } else { 0 };
-    (df, if dv.is_finite() { round_value(c, dv) } else { 0.0 })
+    (df, if dv.is_finite() { round_value(plot, dv) } else { 0.0 })
+}
+
+/// The command that moves the keys at `frames` of the target.
+fn move_command(t: Target, plot: Plot, frames: Vec<u32>, by_frames: i64, by_value: f32) -> Command {
+    let changes = by_value != 0.0;
+    match (t, plot) {
+        (Target::Peg(peg), Plot::Peg(c)) => Command::MovePegKeys { peg, frames, by_frames, channel: changes.then_some(c), by_value },
+        (Target::Camera(camera), Plot::Camera(v)) => Command::MoveCameraKeys { camera, frames, by_frames, value: changes.then_some(v), by_value },
+        (Target::Opacity(layer), _) => Command::MoveOpacityKeys { layer, frames, by_frames, by_value },
+        (Target::Peg(peg), _) => Command::MovePegKeys { peg, frames, by_frames, channel: None, by_value: 0.0 },
+        (Target::Camera(camera), _) => Command::MoveCameraKeys { camera, frames, by_frames, value: None, by_value: 0.0 },
+    }
+}
+
+fn remove_command(t: Target, frames: Vec<u32>) -> Command {
+    match t {
+        Target::Peg(peg) => Command::RemovePegKeys { peg, frames },
+        Target::Camera(camera) => Command::RemoveCameraKeys { camera, frames },
+        Target::Opacity(layer) => Command::RemoveOpacityKeys { layer, frames },
+    }
 }
 
 /// Move the chosen keys; on success the chosen set follows them.
-fn move_chosen(app: &mut ToonApp, peg: PegId, by_frames: i64, by_value: f32) {
+fn move_chosen(app: &mut ToonApp, t: Target, by_frames: i64, by_value: f32) {
     let c = &app.curve_ui;
     if c.chosen.is_empty() || (by_frames == 0 && by_value == 0.0) {
         return;
     }
-    let channel = (by_value != 0.0).then_some(c.channel);
     let frames: Vec<u32> = c.chosen.iter().copied().collect();
-    if app.run(Command::MovePegKeys { peg, frames, by_frames, channel, by_value }) {
+    if app.run(move_command(t, plot(app), frames, by_frames, by_value)) {
         let shift = |f: u32| u32::try_from(f as i64 + by_frames).unwrap_or(f);
         app.curve_ui.chosen = app.curve_ui.chosen.iter().map(|f| shift(*f)).collect();
         app.curve_ui.current = app.curve_ui.current.map(shift);
@@ -227,8 +386,9 @@ pub fn panel(app: &mut ToonApp, ui: &mut Ui) {
     if app.peg_ui.selected.is_none() {
         app.peg_ui.selected = app.engine.project.pegs.first().map(|p| p.id);
     }
-    if app.curve_ui.peg != app.peg_ui.selected {
-        app.curve_ui.peg = app.peg_ui.selected;
+    let t = target(app);
+    if app.curve_ui.target != t {
+        app.curve_ui.target = t;
         app.curve_ui.chosen.clear();
         app.curve_ui.current = None;
         app.curve_ui.drag = None;
@@ -236,82 +396,133 @@ pub fn panel(app: &mut ToonApp, ui: &mut Ui) {
         app.curve_ui.typed = None;
     }
     toolbar(app, ui);
-    let Some(id) = app.peg_ui.selected else {
+    let Some(t) = t else {
         ui.label(tl!("No pegs yet. Add one in the Pegs panel to see its keys here."));
         return;
     };
-    let Some(peg) = app.engine.project.peg(id).cloned() else { return };
+    let shown = keys(&app.engine.project, t, plot(app));
     // forget chosen keys that are gone (undo, another panel)
-    app.curve_ui.chosen.retain(|f| peg.has_key(*f));
-    if app.curve_ui.current.is_some_and(|f| !peg.has_key(f)) {
+    let has = |f: &u32| shown.iter().any(|k| k.0 == *f);
+    app.curve_ui.chosen.retain(has);
+    if app.curve_ui.current.is_some_and(|f| !has(&f)) {
         app.curve_ui.current = None;
     }
     ui.horizontal_top(|ui| {
         let side = 170.0;
         let w = (ui.available_width() - side - 12.0).max(160.0);
         let h = ui.available_height().clamp(120.0, 600.0);
-        ui.allocate_ui(vec2(w, h), |ui| graph(app, ui, id, &peg, vec2(w, h)));
-        ui.vertical(|ui| egui::ScrollArea::vertical().id_salt("curve-ease").show(ui, |ui| ease_box(app, ui, id, &peg)));
+        ui.allocate_ui(vec2(w, h), |ui| graph(app, ui, t, vec2(w, h)));
+        ui.vertical(|ui| {
+            egui::ScrollArea::vertical().id_salt("curve-ease").show(ui, |ui| match t {
+                Target::Peg(id) => {
+                    if let Some(peg) = app.engine.project.peg(id).cloned() {
+                        ease_box(app, ui, id, &peg);
+                    }
+                }
+                Target::Camera(_) => {
+                    ui.weak(tl!("Camera keys ease in and out of each other"));
+                }
+                Target::Opacity(_) => {
+                    ui.weak(tl!("Opacity changes evenly between keys"));
+                }
+            })
+        });
     });
 }
 
 fn toolbar(app: &mut ToonApp, ui: &mut Ui) {
     ui.horizontal_wrapped(|ui| {
-        let l = ui.label(tl!("Peg"));
-        let pegs: Vec<(PegId, String)> = app.engine.project.pegs.iter().map(|p| (p.id, p.name.clone())).collect();
-        let mut sel = app.peg_ui.selected;
-        let name = sel.and_then(|i| pegs.iter().find(|(p, _)| *p == i)).map(|(_, n)| n.clone()).unwrap_or_else(|| tl!("None").to_string());
-        egui::ComboBox::from_id_salt("curve-peg")
-            .selected_text(name)
-            .show_ui(ui, |ui| {
-                for (pid, pname) in &pegs {
-                    ui.selectable_value(&mut sel, Some(*pid), pname);
-                }
-            })
-            .response
-            .labelled_by(l.id);
-        if sel != app.peg_ui.selected {
-            app.peg_ui.selected = sel;
-        }
-        ui.separator();
-        for c in Channel::ALL {
-            if ui.selectable_label(app.curve_ui.channel == c, channel_label(c)).on_hover_text(tl!("Show and edit this value")).clicked() {
-                app.curve_ui.channel = c;
+        for (s, label) in [(Source::Peg, tl!("Peg Keys")), (Source::Camera, tl!("Camera Keys")), (Source::Opacity, tl!("Opacity Keys"))] {
+            if ui.selectable_label(app.curve_ui.source == s, label).on_hover_text(tl!("Show these keys")).clicked() {
+                app.curve_ui.source = s;
             }
         }
         ui.separator();
-        ui.checkbox(&mut app.curve_ui.overlay, tl!("Other values"))
-            .on_hover_text(tl!("Draw the peg's other values faintly, each scaled to fit, to compare their timing"));
-        if let Some(id) = app.peg_ui.selected
-            && ui.button(tl!("Key Here")).on_hover_text(tl!("Set a key at the current frame with the peg's values there")).clicked()
-            && let Some(p) = app.engine.project.peg(id)
-        {
-            let k = p.at(app.frame);
-            let frame = app.frame;
-            if app.run(Command::SetPegKey {
-                peg: id,
-                frame,
-                x: k.x,
-                y: k.y,
-                angle: k.angle,
-                scale_x: k.scale_x,
-                scale_y: k.scale_y,
-                skew: k.skew,
-                ease: k.ease,
-            }) {
-                app.curve_ui.chosen = BTreeSet::from([frame]);
-                app.curve_ui.current = Some(frame);
+        match app.curve_ui.source {
+            Source::Peg => peg_toolbar(app, ui),
+            Source::Camera => {
+                ui.label(app.engine.project.camera_name(crate::camera_path::edited_index(app), tl!("Main camera")).to_owned());
+                for v in CameraValue::ALL {
+                    if ui.selectable_label(app.curve_ui.camera_value == v, camera_label(v)).on_hover_text(tl!("Show and edit this value")).clicked() {
+                        app.curve_ui.camera_value = v;
+                    }
+                }
+                ui.separator();
+                ui.checkbox(&mut app.curve_ui.overlay, tl!("Other values"))
+                    .on_hover_text(tl!("Draw the other values faintly, each scaled to fit, to compare their timing"));
+                if ui.button(tl!("Key Here")).on_hover_text(tl!("Set a camera key at the current frame with its values there")).clicked() {
+                    let (w, h, frame) = (app.engine.project.width(), app.engine.project.height(), app.frame);
+                    let camera = crate::camera_path::edited_index(app);
+                    let k = crate::camera_path::edited(app).at(frame, w, h);
+                    if app.run(Command::SetCameraKey { frame, x: k.x, y: k.y, zoom: k.zoom, angle: k.angle, camera }) {
+                        app.curve_ui.chosen = BTreeSet::from([frame]);
+                        app.curve_ui.current = Some(frame);
+                    }
+                }
+            }
+            Source::Opacity => {
+                let name = app.engine.project.layers.get(app.layer).map(|l| l.name.clone()).unwrap_or_default();
+                ui.label(name);
+                if ui.button(tl!("Key Here")).on_hover_text(tl!("Set an opacity key at the current frame with the layer's opacity there")).clicked()
+                    && let Some(o) = app.engine.project.layers.get(app.layer).map(|l| l.opacity_at(app.frame))
+                {
+                    let (layer, frame) = (app.layer, app.frame);
+                    if app.run(Command::SetOpacityKey { layer, frame, opacity: o }) {
+                        app.curve_ui.chosen = BTreeSet::from([frame]);
+                        app.curve_ui.current = Some(frame);
+                    }
+                }
             }
         }
     });
 }
 
-fn graph(app: &mut ToonApp, ui: &mut Ui, id: PegId, peg: &Peg, size: egui::Vec2) {
-    let channel = app.curve_ui.channel;
+fn peg_toolbar(app: &mut ToonApp, ui: &mut Ui) {
+    let l = ui.label(tl!("Peg"));
+    let pegs: Vec<(PegId, String)> = app.engine.project.pegs.iter().map(|p| (p.id, p.name.clone())).collect();
+    let mut sel = app.peg_ui.selected;
+    let name = sel.and_then(|i| pegs.iter().find(|(p, _)| *p == i)).map(|(_, n)| n.clone()).unwrap_or_else(|| tl!("None").to_string());
+    egui::ComboBox::from_id_salt("curve-peg")
+        .selected_text(name)
+        .show_ui(ui, |ui| {
+            for (pid, pname) in &pegs {
+                ui.selectable_value(&mut sel, Some(*pid), pname);
+            }
+        })
+        .response
+        .labelled_by(l.id);
+    if sel != app.peg_ui.selected {
+        app.peg_ui.selected = sel;
+    }
+    ui.separator();
+    for c in Channel::ALL {
+        if ui.selectable_label(app.curve_ui.channel == c, channel_label(c)).on_hover_text(tl!("Show and edit this value")).clicked() {
+            app.curve_ui.channel = c;
+        }
+    }
+    ui.separator();
+    ui.checkbox(&mut app.curve_ui.overlay, tl!("Other values"))
+        .on_hover_text(tl!("Draw the peg's other values faintly, each scaled to fit, to compare their timing"));
+    if let Some(id) = app.peg_ui.selected
+        && ui.button(tl!("Key Here")).on_hover_text(tl!("Set a key at the current frame with the peg's values there")).clicked()
+        && let Some(p) = app.engine.project.peg(id)
+    {
+        let k = p.at(app.frame);
+        let frame = app.frame;
+        if app.run(Command::SetPegKey { peg: id, frame, x: k.x, y: k.y, angle: k.angle, scale_x: k.scale_x, scale_y: k.scale_y, skew: k.skew, ease: k.ease }) {
+            app.curve_ui.chosen = BTreeSet::from([frame]);
+            app.curve_ui.current = Some(frame);
+        }
+    }
+}
+
+fn graph(app: &mut ToonApp, ui: &mut Ui, t: Target, size: egui::Vec2) {
+    let channel = plot(app);
+    let shown = keys(&app.engine.project, t, channel);
     let last = app.engine.project.length().saturating_sub(1);
     let (_, rect) = ui.allocate_space(size);
     let resp = ui.interact(rect, graph_id(), Sense::click_and_drag());
-    let view = app.curve_ui.drag.map(|d| d.view).unwrap_or_else(|| fit(peg, channel, app.frame, last));
+    let view = app.curve_ui.drag.map(|d| d.view).unwrap_or_else(|| fit_view(&app.engine.project, t, channel, &shown, app.frame));
 
     // ----- pointer -----
     // a drag picks the key where the button went down, not where the pointer is now
@@ -322,7 +533,7 @@ fn graph(app: &mut ToonApp, ui: &mut Ui, id: PegId, peg: &Peg, size: egui::Vec2)
         resp.request_focus();
         let shift = ui.input(|i| i.modifiers.shift);
         let c = &mut app.curve_ui;
-        match nearest(peg, channel, &view, rect, p) {
+        match nearest(&shown, &view, rect, p) {
             Some(f) => {
                 if shift && resp.clicked() {
                     if !c.chosen.remove(&f) {
@@ -364,7 +575,7 @@ fn graph(app: &mut ToonApp, ui: &mut Ui, id: PegId, peg: &Peg, size: egui::Vec2)
         && let Some(d) = app.curve_ui.drag.take()
     {
         let (df, dv) = drag_delta(&d, rect, channel);
-        move_chosen(app, id, df, dv);
+        move_chosen(app, t, df, dv);
     } else if app.curve_ui.drag.is_some() && !resp.dragged() && !ui.input(|i| i.pointer.any_down()) {
         // the pointer was let go somewhere this widget did not see: drop the preview
         app.curve_ui.drag = None;
@@ -373,12 +584,12 @@ fn graph(app: &mut ToonApp, ui: &mut Ui, id: PegId, peg: &Peg, size: egui::Vec2)
     // ----- keyboard -----
     if resp.has_focus() {
         ui.memory_mut(|m| m.set_focus_lock_filter(resp.id, egui::EventFilter { tab: false, horizontal_arrows: true, vertical_arrows: true, escape: false }));
-        keyboard(app, ui, id, peg);
+        keyboard(app, ui, t, &shown);
     }
 
     // ----- paint -----
-    let Some(peg) = app.engine.project.peg(id).cloned() else { return };
-    let view = app.curve_ui.drag.map(|d| d.view).unwrap_or_else(|| fit(&peg, channel, app.frame, last));
+    let shown = keys(&app.engine.project, t, channel);
+    let view = app.curve_ui.drag.map(|d| d.view).unwrap_or_else(|| fit_view(&app.engine.project, t, channel, &shown, app.frame));
     app.curve_ui.layout = Some((rect, view));
     let visuals = ui.visuals().clone();
     let painter = ui.painter_at(rect);
@@ -409,12 +620,14 @@ fn graph(app: &mut ToonApp, ui: &mut Ui, id: PegId, peg: &Peg, size: egui::Vec2)
 
     // curves, sampled once per change of keys, view or width
     let width = (rect.width().max(2.0) as usize).min(tooncraft_doc::peg::MAX_SAMPLES);
+    let stamp = Some((app.engine.changes(), t));
     let cache = &mut app.curve_ui.cache;
-    if cache.keys != peg.keys || cache.view != Some(view) || cache.width != width {
-        cache.keys = peg.keys.clone();
+    if cache.stamp != stamp || cache.view != Some(view) || cache.width != width {
+        cache.stamp = stamp;
         cache.view = Some(view);
         cache.width = width;
-        cache.curves = Channel::ALL.iter().map(|c| (*c, peg.sample(*c, view.f0, view.f1, width))).collect();
+        let p = &app.engine.project;
+        cache.curves = plots(t).into_iter().map(|c| (c, sample(p, t, c, view.f0, view.f1, width))).collect();
     }
     let accent = visuals.selection.bg_fill.gamma_multiply(1.6);
     for (c, pts) in &app.curve_ui.cache.curves {
@@ -438,15 +651,15 @@ fn graph(app: &mut ToonApp, ui: &mut Ui, id: PegId, peg: &Peg, size: egui::Vec2)
     }
     // keys, and where a drag would put them
     let (df, dv) = app.curve_ui.drag.map(|d| drag_delta(&d, rect, channel)).unwrap_or((0, 0.0));
-    for k in &peg.keys {
-        let p = view.to_screen(rect, k.frame as f32, channel.get(k));
-        let chosen = app.curve_ui.chosen.contains(&k.frame);
+    for &(frame, value) in &shown {
+        let p = view.to_screen(rect, frame as f32, value);
+        let chosen = app.curve_ui.chosen.contains(&frame);
         diamond(&painter, p, if chosen { 6.0 } else { 4.5 }, if chosen { Color32::WHITE } else { visuals.widgets.inactive.fg_stroke.color }, accent);
-        if app.curve_ui.current == Some(k.frame) {
+        if app.curve_ui.current == Some(frame) {
             painter.circle_stroke(p, 9.0, Stroke::new(1.5, visuals.selection.stroke.color));
         }
         if chosen && app.curve_ui.drag.is_some() {
-            let q = view.to_screen(rect, k.frame as f32 + df as f32, channel.get(k) + dv);
+            let q = view.to_screen(rect, frame as f32 + df as f32, value + dv);
             diamond(&painter, q, 5.0, accent.gamma_multiply(0.6), accent);
         }
     }
@@ -461,19 +674,19 @@ fn graph(app: &mut ToonApp, ui: &mut Ui, id: PegId, peg: &Peg, size: egui::Vec2)
     }
     painter.rect_stroke(rect, 3.0, if resp.has_focus() { visuals.selection.stroke } else { grid }, egui::StrokeKind::Inside);
 
-    let current = app.curve_ui.current.and_then(|f| peg.keys.iter().position(|k| k.frame == f));
-    let value = current.and_then(|i| peg.keys.get(i)).map(|k| channel.get(k)).unwrap_or(0.0);
-    let label = match current.and_then(|i| peg.keys.get(i).map(|k| (i, k.frame))) {
+    let current = app.curve_ui.current.and_then(|f| shown.iter().position(|k| k.0 == f));
+    let value = current.and_then(|i| shown.get(i)).map(|k| k.1).unwrap_or(0.0);
+    let label = match current.and_then(|i| shown.get(i).map(|k| (i, k.0))) {
         Some((i, f)) => tlf!(
             "{name} curve: key {n} of {count} at frame {frame}, value {value}; {chosen} chosen",
-            name = channel_label(channel),
+            name = plot_label(channel),
             n = i + 1,
-            count = peg.keys.len(),
+            count = shown.len(),
             frame = f + 1,
             value = format!("{value:.2}"),
             chosen = app.curve_ui.chosen.len()
         ),
-        None => tlf!("{name} curve: {count} keys", name = channel_label(channel), count = peg.keys.len()),
+        None => tlf!("{name} curve: {count} keys", name = plot_label(channel), count = shown.len()),
     };
     resp.widget_info(|| egui::WidgetInfo::slider(true, value as f64, label.clone()));
 }
@@ -483,7 +696,7 @@ fn diamond(painter: &egui::Painter, c: Pos2, r: f32, fill: Color32, edge: Color3
     painter.add(egui::Shape::convex_polygon(pts, fill, Stroke::new(1.5, edge)));
 }
 
-fn keyboard(app: &mut ToonApp, ui: &mut Ui, id: PegId, peg: &Peg) {
+fn keyboard(app: &mut ToonApp, ui: &mut Ui, t: Target, shown: &[(u32, f32)]) {
     use egui::Key::*;
     let (slide, extend, step, value, all, delete, go) = ui.input_mut(|i| {
         let mut n = |m: Modifiers, k| i.consume_key(m, k) as i32;
@@ -499,7 +712,7 @@ fn keyboard(app: &mut ToonApp, ui: &mut Ui, id: PegId, peg: &Peg) {
         let go = n(Modifiers::NONE, Enter) > 0;
         (10 * slide_far + slide, extend, step, 10 * far + near, all, delete, go)
     });
-    let frames: Vec<u32> = peg.keys.iter().map(|k| k.frame).collect();
+    let frames: Vec<u32> = shown.iter().map(|k| k.0).collect();
     let c = &mut app.curve_ui;
     let walk = step + extend;
     if walk != 0 && !frames.is_empty() {
@@ -532,15 +745,16 @@ fn keyboard(app: &mut ToonApp, ui: &mut Ui, id: PegId, peg: &Peg) {
         c.chosen.insert(f);
     }
     if slide != 0 {
-        move_chosen(app, id, slide as i64, 0.0);
+        move_chosen(app, t, slide as i64, 0.0);
     }
     if value != 0 {
-        let by = round_value(app.curve_ui.channel, value as f32 * app.curve_ui.channel.step());
-        move_chosen(app, id, 0, by);
+        let p = plot(app);
+        let by = round_value(p, value as f32 * self::step(p));
+        move_chosen(app, t, 0, by);
     }
     if delete && !app.curve_ui.chosen.is_empty() {
         let frames: Vec<u32> = app.curve_ui.chosen.iter().copied().collect();
-        if app.run(Command::RemovePegKeys { peg: id, frames }) {
+        if app.run(remove_command(t, frames)) {
             app.curve_ui.chosen.clear();
             app.curve_ui.current = None;
         }

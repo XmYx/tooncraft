@@ -171,3 +171,63 @@ fn the_panel_without_pegs_says_what_to_do() {
     h.run();
     h.get_by_label("No pegs yet. Add one in the Pegs panel to see its keys here.");
 }
+
+/// Pick a source button from the keyboard.
+fn pick(h: &mut Harness<'static, ToonApp>, label: &str) {
+    h.get(By::new().label(label)).focus();
+    h.run();
+    h.key_press(Key::Enter);
+    h.run();
+}
+
+#[test]
+fn camera_keys_are_chosen_moved_retimed_and_removed_in_the_graph_from_the_keyboard() {
+    let mut h = harness();
+    for (frame, x) in [(0, 100.0), (12, 300.0)] {
+        h.state_mut().run(Command::SetCameraKey { frame, x, y: 200.0, zoom: 1.0, angle: 0.0, camera: 0 });
+    }
+    pick(&mut h, "Camera Keys");
+    assert_eq!(h.state().curve_ui.source, crate::curves::Source::Camera);
+    h.get(By::new().role(egui::Role::Slider).label_contains("Centre X curve"));
+    h.ctx.memory_mut(|m| m.request_focus(crate::curves::graph_id()));
+    h.run();
+    press(&mut h, Modifiers::NONE, Key::ArrowRight);
+    press(&mut h, Modifiers::NONE, Key::ArrowRight);
+    h.get(By::new().role(egui::Role::Slider).label("Centre X curve: key 2 of 2 at frame 13, value 300.00; 1 chosen"));
+    let depth = h.state().engine.undo_len();
+    press(&mut h, Modifiers::ALT, Key::ArrowRight);
+    press(&mut h, Modifiers::SHIFT, Key::ArrowUp);
+    let cam = |h: &Harness<'static, ToonApp>| h.state().engine.project.camera.keys.iter().map(|k| (k.frame, k.x)).collect::<Vec<_>>();
+    assert_eq!(cam(&h), [(0, 100.0), (13, 310.0)]);
+    assert_eq!(h.state().engine.undo_len(), depth + 2, "one step per key press");
+    assert_eq!(keys(&h).len(), 3, "the peg's keys stay as they were");
+    press(&mut h, Modifiers::NONE, Key::Delete);
+    assert_eq!(cam(&h), [(0, 100.0)]);
+}
+
+#[test]
+fn opacity_keys_of_the_current_layer_edit_in_the_graph() {
+    let mut h = harness();
+    let layer = h.state().layer;
+    for (frame, opacity) in [(0, 1.0), (8, 0.25)] {
+        h.state_mut().run(Command::SetOpacityKey { layer, frame, opacity });
+    }
+    pick(&mut h, "Opacity Keys");
+    h.ctx.memory_mut(|m| m.request_focus(crate::curves::graph_id()));
+    h.run();
+    press(&mut h, Modifiers::NONE, Key::ArrowLeft);
+    h.get(By::new().role(egui::Role::Slider).label("Opacity curve: key 2 of 2 at frame 9, value 0.25; 1 chosen"));
+    press(&mut h, Modifiers::ALT | Modifiers::SHIFT, Key::ArrowLeft);
+    for _ in 0..5 {
+        press(&mut h, Modifiers::NONE, Key::ArrowDown);
+    }
+    let ok = |h: &Harness<'static, ToonApp>| {
+        h.state().engine.project.layers[layer].opacity_keys.iter().map(|k| (k.frame, (k.opacity * 100.0).round())).collect::<Vec<_>>()
+    };
+    // ten frames back would land before frame 0: refused; five steps down take 0.05 off
+    assert_eq!(ok(&h), [(0, 100.0), (8, 20.0)]);
+    press(&mut h, Modifiers::ALT, Key::ArrowRight);
+    assert_eq!(ok(&h), [(0, 100.0), (9, 20.0)]);
+    press(&mut h, Modifiers::NONE, Key::Delete);
+    assert_eq!(ok(&h), [(0, 100.0)]);
+}
