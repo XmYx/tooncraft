@@ -187,6 +187,7 @@ tooncraft	Camera look
 tooncraft	Camera move cancelled	
 tooncraft	Camera name	
 tooncraft	Camera {n}	
+tooncraft	Cameras are read on Linux in this version; use a watched folder.	
 tooncraft	Cancel	
 tooncraft	Cancel Distort	
 tooncraft	Cancel Mesh Warp	
@@ -290,7 +291,6 @@ tooncraft	Copy the layer with its drawings, just above it
 tooncraft	Corners	
 tooncraft	Could not add to the palette: it is full	
 tooncraft	Could not keep the workspace: {error}	
-tooncraft	Could not make the captures folder: {error}	
 tooncraft	Could not make the folder {dir}: {error}	
 tooncraft	Could not open the effects: {error}	
 tooncraft	Could not open the palette: {error}	
@@ -833,7 +833,10 @@ tooncraft	Lock transparency
 tooncraft	Lock {layer}	
 tooncraft	Lock {name}	
 tooncraft	Log	
+tooncraft	Look Again	
 tooncraft	Look at	
+tooncraft	Look for cameras again (after plugging one in)	
+tooncraft	Looking for cameras…	
 tooncraft	Loop	
 tooncraft	Loop in	
 tooncraft	Loop out	
@@ -951,7 +954,7 @@ tooncraft	Next marker
 tooncraft	Next panel	
 tooncraft	No Colour	
 tooncraft	No Mark	
-tooncraft	No camera found (cameras are read on Linux).	
+tooncraft	No camera found.	
 tooncraft	No command matches	
 tooncraft	No cuts: the main camera films the whole shot	
 tooncraft	No drawing files yet: save an item here to use it in other shots.	
@@ -1604,6 +1607,7 @@ tooncraft	Texture strength
 tooncraft	That brush file is too large	
 tooncraft	That brush is not in the library	
 tooncraft	The basic palette cannot be changed; add the colour to a palette of the shot	
+tooncraft	The camera stopped; start it again to capture	
 tooncraft	The canvas is too large for quick mask	
 tooncraft	The canvas stays in its place	
 tooncraft	The contour tool edits lines on a vector layer (Layers: Vector lines)	
@@ -1868,6 +1872,7 @@ tooncraft	{n} readings, hardest press {p} %
 tooncraft	{panel} is back in its place	
 tooncraft	{panel} panel menu	
 tooncraft	{seconds} s	
+tooncraft	{source} stopped; capture is off until a source starts again	
 tooncraft	{swatch}, {pct} % opaque	
 tooncraft	{tool} selected	
 tooncraft	{tool} settings reset	

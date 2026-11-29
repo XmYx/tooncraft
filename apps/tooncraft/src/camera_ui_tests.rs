@@ -129,7 +129,8 @@ fn an_unplugged_camera_stops_capture_instead_of_placing_its_last_frame() {
     h.run();
     assert!(h.state().engine.project.drawing_at(layer, frame).is_none());
     assert!(h.state().status.contains("stopped"), "{}", h.state().status);
-    assert!(h.get(By::new().label_contains("stopped")).accessibility_node().is_some());
+    // the window says why (get fails the test when no such label is shown)
+    let _ = h.get(By::new().label_contains("stopped; capture is off"));
 }
 
 #[test]

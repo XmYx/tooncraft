@@ -218,7 +218,12 @@ pub fn yuyv_to_image(data: &[u8], width: u32, height: u32, stride: usize) -> Rgb
     let mut out = RgbaImage::filled(width, height, [0, 0, 0, 255]);
     let clamp = |v: f32| v.round().clamp(0.0, 255.0) as u8;
     for y in 0..height as usize {
-        let Some(row) = data.get(y * stride..y * stride + width as usize * 2) else { break };
+        // a short buffer gives the pixels it has; the rest stays black
+        let start = y * stride;
+        let Some(row) = data.get(start..(start + width as usize * 2).min(data.len())) else { break };
+        if row.len() < 4 {
+            break;
+        }
         for (i, q) in row.as_chunks::<4>().0.iter().enumerate() {
             let (y0, u, y1, v) = (q[0] as f32, q[1] as f32 - 128.0, q[2] as f32, q[3] as f32 - 128.0);
             for (k, yy) in [y0, y1].into_iter().enumerate() {
@@ -626,6 +631,7 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
         assert_eq!(got.as_deref(), Some(dir.join("new.png").as_path()));
+        assert_eq!(live.latest().unwrap().1.pixel(1, 1), [255, 0, 0, 255]);
         // two pictures arriving together are both reported, in order
         std::fs::write(dir.join("b1.png"), png([0, 255, 0, 255])).unwrap();
         std::fs::write(dir.join("b2.png"), png([0, 0, 255, 255])).unwrap();
@@ -646,7 +652,6 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(1500));
         assert!(live.error().is_some());
         assert!(live.take_new_file().is_none());
-        assert_eq!(live.latest().unwrap().1.pixel(1, 1), [255, 0, 0, 255]);
         assert!(Live::folder(&dir.join("missing")).is_err());
     }
 }
