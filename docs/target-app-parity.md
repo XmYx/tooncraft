@@ -125,7 +125,7 @@ name appears once per area; an area with rows has a `Weight:` line; an O row giv
 | Traditional 2D animator (rough to clean-up) | Preview | Keys and breakdowns, spacing charts, re-timing, pegs, XDTS exchange; no exposure-sheet view, no stroke rulers |
 | Ink-and-paint artist | No | Gap-closing fill across frames works; no palette files, linked colour models, lock-transparency or auto-paint |
 | Cut-out or rigged character animator | No | Pegs with pivots and easing work; no deformers, kinematics or drawing-swap rigs |
-| Compositor finishing shots in the app | Preview | Keyframable effect stack, mattes, colour key, ProRes with alpha; no node graph, particles or motion blur |
+| Compositor finishing shots in the app | Preview | Keyframable effect stack, mattes, colour key, particles, motion blur, a compositing graph and ProRes with alpha; no node view or GPU effects yet |
 | Studio pipeline (many shots, many people) | No | Command-line control and XDTS work; one shot per project, no scripting language, no shared asset database |
 
 ## Brush engine
@@ -384,7 +384,7 @@ Weight: 7
 | Time effects: trails, frame blending, time remap | TV TB PD | D | M | Trails (up to 16 earlier pictures, fading), Frame blending (mix of the next frame) and Time remap (speed and start, keyable for ramps, reverse and holds) |
 | Transitions between cuts | TV TB PD | D | S | Transition effect: a layer comes in or leaves over a number of frames by dissolve, wipe, iris or push; a cut between two layers is one going out as the other comes in |
 | Effect presets and saved stacks | TV TB | D | S | Five built-in looks added as one undo step; any layer's stack saved to and opened from a .toonfx file |
-| Node compositing graph | TB | P | XL | The shot's compositing graph (layer, effect, blend, mask and output nodes) builds the frame when switched on: saved with the shot, loops refused, every edit one undo step (`edit_comp` command); no node view yet (it waits for the shared node editor, storytold/craft-libs#3337) |
+| Node compositing graph | TB | D | XL | The shot's compositing graph builds the frame when switched on: layer, colour, effect, blend, mask (by coverage or brightness), keyable transform and output nodes; effects read their background and map pictures from ports; any node can be built on its own for a viewer; saved with the shot, loops refused, memory capped, every edit one undo step (`edit_comp` command). The node view is the compositing-workspace row |
 
 ## Audio and lip-sync
 
@@ -452,7 +452,7 @@ Weight: 4
 | Headless command line: create, script, export, check | TV TB | D | M | `tooncraft-cli`; every action is an engine command |
 | Replay recorded actions (macros) | TV CS | D | M | Edit ▸ Record Macro keeps every command and stroke (undo takes a step out, redo puts it back) up to 256 steps, saved as a JSON-lines command file; Edit ▸ Play Macro… plays one back as a single undo step that changes nothing when a step fails; the same files run with `tooncraft-cli run` |
 | Batch processing of many shots | TV TB | D | S | `tooncraft-cli batch-script <script> <shots…> [--out-dir]` runs a script on every shot, reports each, carries on past a failing shot and fails the batch at the end; tested |
-| Embedded scripting language with an object API | TV TB | P | L | Rhai in `tooncraft-script`: commands through `run(#{cmd: …})`, the shot and layers as maps, sandboxed with limits, one undo step per run and a full rollback on failure (`tooncraft-cli run-script`, [scripting.md](scripting.md)); not yet in the app, and reading covers the shot, layers, exposures and notes only |
+| Embedded scripting language with an object API | TV TB | P | L | Rhai in `tooncraft-script`: commands through `run(#{cmd: …})` and an object API (the shot, layers and pegs as live handles whose property setters are commands), the current frame and layer, sandboxed with limits, one undo step per run and a full rollback on failure (`tooncraft-cli run-script`, [scripting.md](scripting.md)); not yet run from the app |
 | Control from other programs over a socket | TB | M | M | **Ours:** planned on craft-control with an MCP server for agents |
 | Custom tool buttons that run scripts | TV TB | M | S | |
 | Plugin interface for effects and tools | TV TB CS | M | L | |
