@@ -26,6 +26,7 @@ pub mod palette;
 pub mod peg;
 pub mod pose;
 pub mod render;
+pub mod review;
 pub mod rulers;
 pub mod sound;
 pub mod symmetry;
@@ -542,6 +543,8 @@ pub struct Project {
     pub controllers: Vec<controller::Controller>,
     /// Bent drawings already made (see [`Project::bent_drawing`]); not part of the shot.
     pub(crate) bends: deform::BendCache,
+    /// Comments on frames and notes drawn over them; never rendered (see [`review`]).
+    pub review: review::Review,
     next_drawing: u64,
     next_layer: u64,
 }
@@ -575,6 +578,7 @@ impl PartialEq for Project {
             && self.comp == o.comp
             && self.poses == o.poses
             && self.controllers == o.controllers
+            && self.review == o.review
     }
 }
 
@@ -621,6 +625,7 @@ impl Project {
             poses: Vec::new(),
             controllers: Vec::new(),
             bends: Default::default(),
+            review: review::Review::default(),
             light_table: LightTable::default(),
             sounds: Vec::new(),
             audio_tracks: Vec::new(),
@@ -662,6 +667,7 @@ impl Project {
             poses: Vec::new(),
             controllers: Vec::new(),
             bends: Default::default(),
+            review: review::Review::default(),
             light_table: LightTable::default(),
             sounds: Vec::new(),
             audio_tracks: Vec::new(),
