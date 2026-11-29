@@ -86,8 +86,9 @@ pub struct Report {
     /// Why the run failed; `None` when it finished and its work was kept.
     pub error: Option<ScriptError>,
     pub elapsed: Duration,
-    /// Where the script left the user, when it moved them (`go_to`, `select_layer`); the app
-    /// follows it after a run that finished.
+    /// Where the script left the user, when it moved them (`go_to`, `select_layer`) and the run
+    /// finished; clamped to the shot as the run left it. A caller that shows the shot can move
+    /// the user there.
     pub moved_to: Option<Context>,
 }
 
@@ -122,8 +123,8 @@ struct State {
     moved: bool,
 }
 
-/// Where the user is when a script starts: the current frame and layer. Tool buttons and the
-/// Script panel pass the app's; the command line starts at frame 0 on the bottom layer.
+/// Where the user is when a script starts: the current frame and layer. [`run`] (the command
+/// line) starts at frame 0 on the bottom layer; a caller that shows the shot passes its own.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Context {
     pub frame: u32,
@@ -214,6 +215,9 @@ pub fn run_at(engine: &mut Engine, source: &str, label: &str, args: &[(String, S
         }
     };
     *engine = taken;
+    // the run may have deleted the layer or shortened the shot after moving there
+    let p = &engine.project;
+    let here = Context { frame: here.frame.min(p.length().saturating_sub(1)), layer: here.layer.min(p.layers.len().saturating_sub(1)) };
     let moved_to = (moved && error.is_none()).then_some(here);
     Report { output, commands, error, elapsed: start.elapsed(), moved_to }
 }

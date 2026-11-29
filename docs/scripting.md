@@ -32,9 +32,17 @@ for f in range(0, length(), 2) {
   `tooncraft_script::API`.
 - **Objects.** `shot()` is the shot as an object, and its layers and pegs are objects too
   (see "Object API" below). `layers()` still returns plain maps.
+- **Changed since 0.2.0.** In 0.2.0 `shot()` was a map and `shot().layers` was the number of
+  layers. `shot().layers` is now the array of `Layer` objects, so `shot().layers > 1` and
+  `for i in 0..shot().layers` no longer work: count with `layer_count()` or
+  `shot().layers.len()`. Reading the shot as a map still works as it did:
+  `shot()["layers"]` is the count, and `shot()["name"]`, `["width"]`, `["height"]`, `["fps"]` and
+  `["length"]` read as before.
 - **Where the user is.** A script starts on the user's current frame and layer (`shot().frame`,
   `shot().layer`); the command line starts on frame 0 and the bottom layer. Setting them, or
-  calling `go_to(frame)` and `select_layer(i)`, moves the user once the run finishes.
+  calling `go_to(frame)` and `select_layer(i)`, records where to move the user once the run
+  finishes (`Report::moved_to`), kept inside the shot as the run left it: a deleted layer or a
+  shortened shot moves it to the last layer or frame there is.
 - **Arguments.** `--arg NAME=VALUE` arrives in the constant map `ARGS` as strings.
 - **One undo step.** A run that finishes is one undo step, named after the script. When it
   fails, through an error it does not catch or a limit, the shot and its undo history go back
@@ -46,8 +54,9 @@ for f in range(0, length(), 2) {
 An object is a handle, not a copy: `let ink = shot().layer(1);` keeps the layer's stable id, so
 `ink.name` reads the layer as it is now and still finds it after layers were moved. Setting a
 property applies the matching command (`ink.name = "Line"` is `rename_layer`), so it is part of
-the run's one undo step and is refused exactly as the command would be. Using a handle whose
-layer or peg was deleted is a script error. The table is `tooncraft_script::OBJECTS`.
+the run's one undo step and is refused exactly as the command would be. Reading or changing
+a handle whose layer or peg was deleted is a script error; printing it (`print`, `to_string`)
+gives `Layer (deleted)` or `Peg (deleted)` instead. The table is `tooncraft_script::OBJECTS`.
 
 ```rhai
 let s = shot();
