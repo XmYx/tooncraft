@@ -906,6 +906,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-control"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=0649a07aa11834fa5bd7052c8b97a861db532a22#0649a07aa11834fa5bd7052c8b97a861db532a22"
+dependencies = [
+ "getrandom 0.3.4",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "craft-dds"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=0649a07aa11834fa5bd7052c8b97a861db532a22#0649a07aa11834fa5bd7052c8b97a861db532a22"
@@ -1119,6 +1129,24 @@ source = "git+https://github.com/storytold/craft-libs?rev=0649a07aa11834fa5bd705
 dependencies = [
  "serde",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "craft-time"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=0649a07aa11834fa5bd7052c8b97a861db532a22#0649a07aa11834fa5bd7052c8b97a861db532a22"
+dependencies = [
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "craft-timeline"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=0649a07aa11834fa5bd7052c8b97a861db532a22#0649a07aa11834fa5bd7052c8b97a861db532a22"
+dependencies = [
+ "craft-time",
+ "serde_json",
 ]
 
 [[package]]
@@ -4479,6 +4507,7 @@ dependencies = [
  "cpal",
  "craft-atomic",
  "craft-audio",
+ "craft-control",
  "craft-fonts-build",
  "craft-i18n",
  "craft-keymap",
@@ -4520,6 +4549,7 @@ dependencies = [
 name = "tooncraft-cli"
 version = "0.2.0"
 dependencies = [
+ "craft-control",
  "craft-psd",
  "epaint_default_fonts",
  "serde_json",
@@ -4537,6 +4567,7 @@ dependencies = [
 name = "tooncraft-doc"
 version = "0.2.0"
 dependencies = [
+ "chrono",
  "craft-cms",
  "log",
  "proptest",
@@ -4554,6 +4585,7 @@ dependencies = [
 name = "tooncraft-engine"
 version = "0.2.0"
 dependencies = [
+ "chrono",
  "craft-atomic",
  "craft-audio",
  "craft-exr",
@@ -4627,7 +4659,9 @@ dependencies = [
 name = "tooncraft-interop"
 version = "0.2.0"
 dependencies = [
+ "chrono",
  "craft-atomic",
+ "craft-control",
  "craft-gif",
  "craft-image-codecs",
  "craft-media",
@@ -4635,6 +4669,7 @@ dependencies = [
  "craft-palette",
  "craft-pdf",
  "craft-psd",
+ "craft-timeline",
  "craft-video",
  "craft-zip",
  "epaint_default_fonts",
@@ -4672,9 +4707,11 @@ version = "0.2.0"
 dependencies = [
  "proptest",
  "rhai",
+ "serde",
  "serde_json",
  "tooncraft-doc",
  "tooncraft-engine",
+ "tooncraft-fx",
 ]
 
 [[package]]

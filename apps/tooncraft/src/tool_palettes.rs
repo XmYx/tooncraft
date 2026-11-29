@@ -93,7 +93,9 @@ impl Palettes {
             .map(|(i, p)| {
                 let mut commands: Vec<String> = Vec::new();
                 for c in p.commands.into_iter().take(MAX_ITEMS * 8) {
-                    if commands.len() < MAX_ITEMS && crate::commands::get(&c).is_some() && !commands.contains(&c) {
+                    // a tool script's button is kept while its script is away (a plugin turned off)
+                    let known = crate::commands::get(&c).is_some() || crate::plugins_ui::is_palette_id(&c);
+                    if commands.len() < MAX_ITEMS && known && !commands.contains(&c) {
                         commands.push(c);
                     }
                 }
@@ -120,6 +122,20 @@ fn clean_name(name: &str, index: usize) -> String {
     let n: String = name.chars().filter(|c| !c.is_control()).take(MAX_NAME).collect();
     let n = n.trim();
     if n.is_empty() { tlf!("Palette {n}", n = index + 1) } else { n.to_string() }
+}
+
+/// Add `id` to the palette shown; false when it is full or has it already.
+pub fn add_to_shown(app: &mut ToonApp, id: &str) -> bool {
+    let shown = palettes(app).shown;
+    let fits = palettes(app).sets.get(shown).is_some_and(|p| p.commands.len() < MAX_ITEMS && !p.commands.iter().any(|c| c == id));
+    if fits {
+        edit(app, |p| {
+            if let Some(s) = p.sets.get_mut(shown) {
+                s.commands.push(id.to_string());
+            }
+        });
+    }
+    fits
 }
 
 fn palettes(app: &ToonApp) -> &Palettes {
@@ -205,8 +221,22 @@ fn buttons(app: &mut ToonApp, ui: &mut Ui) {
         return;
     }
     let mut run = None;
+    let mut tool = None;
     ui.horizontal_wrapped(|ui| {
         for id in &ids {
+            if crate::plugins_ui::is_palette_id(id) {
+                let key = id.trim_start_matches(crate::plugins_ui::PALETTE_PREFIX);
+                let resp = match crate::plugins_ui::palette_label(app, id) {
+                    Some(label) => ui.add(IconButton::new(Icon::Script, label).size(28.0)),
+                    None => ui.add(
+                        IconButton::new(Icon::Script, key.to_string()).disabled(Some(tl!("Its script or plugin is gone or turned off").to_string())).size(28.0),
+                    ),
+                };
+                if resp.clicked() {
+                    tool = Some(key.to_string());
+                }
+                continue;
+            }
             let Some(c) = crate::commands::get(id) else { continue };
             let label = c.menu_label(app);
             let disabled = (c.enabled)(app).err();
@@ -228,6 +258,9 @@ fn buttons(app: &mut ToonApp, ui: &mut Ui) {
     if let Some(id) = run {
         let ctx = ui.ctx().clone();
         crate::commands::run(app, &ctx, id);
+    }
+    if let Some(key) = tool {
+        crate::plugins_ui::run_tool(app, &key);
     }
 }
 
@@ -257,11 +290,17 @@ fn editor(app: &mut ToonApp, ui: &mut Ui, st: &mut PanelState) {
     // the commands, each with earlier, later and remove
     let mut change: Option<(usize, i32)> = None;
     for (i, id) in pal.commands.iter().enumerate() {
-        let Some(c) = crate::commands::get(id) else { continue };
-        let label = c.label();
+        let (label, icon) = if crate::plugins_ui::is_palette_id(id) {
+            let key = id.trim_start_matches(crate::plugins_ui::PALETTE_PREFIX);
+            (crate::plugins_ui::palette_label(app, id).unwrap_or_else(|| key.to_string()), Some(Icon::Script))
+        } else if let Some(c) = crate::commands::get(id) {
+            (c.label(), c.icon)
+        } else {
+            continue;
+        };
         ui.push_id(i, |ui| {
             ui.horizontal(|ui| {
-                if let Some(icon) = c.icon {
+                if let Some(icon) = icon {
                     let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
                     crate::icons::paint(ui.painter(), r, icon, ui.visuals().text_color(), false);
                 }

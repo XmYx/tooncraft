@@ -11,7 +11,9 @@
 //! tooncraft-cli export <file.toon> (--png <dir> | --gif <file> | --ora <file> [--frame N]) [--range A..B] [--transparent]
 //! tooncraft-cli export <file.toon> (--webp <file> | --webp-frame <file> [--frame N]) [--lossy [--quality 0-100]] [--range A..B] [--transparent]
 //! tooncraft-cli export <file.toon> (--sheet-pdf <file.pdf> | --frames-pdf <file.pdf> [--per-page 1|2|4|6|9|12] [--range A..B]) [--paper a4|letter]
-//! tooncraft-cli export <file.toon> (--tga <dir> | --tiff <dir> | --exr-layers <dir> | --psd-frames <file> [--psb]) [--range A..B] [--transparent]
+//! tooncraft-cli export <file.toon> (--tga <dir> | --tiff <dir> | --exr-layers <dir> | --scene <dir> | --psd-frames <file> [--psb]) [--range A..B] [--transparent]
+//! tooncraft-cli control <method> [PARAMS-JSON | -] [--port N] [--token T]   ask a running ToonCraft window
+//! tooncraft-cli control script <script.rhai> [--arg NAME=VALUE]… [--port N]   run a script in it
 //! tooncraft-cli check <file.toon>                          interrupted saves, backup, load check
 //! tooncraft-cli bench [--json]                             stroke latency, fill, compositing, save
 //! tooncraft-cli brush (make <kind> <file> | info <file> | preview <file> <png> [--size WxH] | import-abr <file.abr> <dir>)
@@ -22,6 +24,7 @@
 
 mod bench;
 mod brush;
+mod control;
 
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
@@ -44,7 +47,9 @@ const USAGE: &str = "usage:
   tooncraft-cli export <file.toon> (--mp4 <file> | --mov <file>) [--codec h264|h265|av1] [--range A..B]
   tooncraft-cli export <file.toon> (--webp <file> | --webp-frame <file> [--frame N]) [--lossy [--quality 0-100]] [--range A..B] [--transparent]
   tooncraft-cli export <file.toon> (--sheet-pdf <file.pdf> | --frames-pdf <file.pdf> [--per-page 1|2|4|6|9|12] [--range A..B]) [--paper a4|letter]
-  tooncraft-cli export <file.toon> (--tga <dir> | --tiff <dir> | --exr-layers <dir> | --psd-frames <file> [--psb]) [--range A..B] [--transparent]
+  tooncraft-cli export <file.toon> (--tga <dir> | --tiff <dir> | --exr-layers <dir> | --scene <dir> | --psd-frames <file> [--psb]) [--range A..B] [--transparent]
+  tooncraft-cli control <method> [PARAMS-JSON | -] [--port N] [--token T]   (a running window that allows it; methods: control.capabilities)
+  tooncraft-cli control script <script.rhai> [--arg NAME=VALUE]… [--port N]
   tooncraft-cli check <file.toon>
   tooncraft-cli scrub <file.toon>          step through every frame; time and memory (TOONCRAFT_PAGE_BUDGET_MB)
   tooncraft-cli bench [--json]
@@ -83,6 +88,7 @@ impl Args {
                         | "psd"
                         | "levels"
                         | "layers"
+                        | "scene"
                         | "prores"
                         | "webp"
                         | "webp-frame"
@@ -107,6 +113,8 @@ impl Args {
                         | "from"
                         | "every"
                         | "max"
+                        | "port"
+                        | "token"
                 );
                 let v = if takes { it.next() } else { None };
                 flags.push((name.to_string(), v));
@@ -362,6 +370,7 @@ fn run() -> Result<(), String> {
             }
             save(&path, &e)
         }
+        "control" => control::run(&rest),
         "run-script" => {
             let path = rest.file(0)?;
             let script = rest.file(1)?;
@@ -451,6 +460,10 @@ fn run() -> Result<(), String> {
             } else if let Some(dir) = rest.flag("levels") {
                 let files = tooncraft_interop::levels::export(&e.project, Path::new(dir)).map_err(|e| e.to_string())?;
                 println!("wrote an XDTS sheet and {} drawings to {dir}", files.len().saturating_sub(1));
+            } else if let Some(dir) = rest.flag("scene") {
+                let files = tooncraft_interop::scene::export(&e.project, Path::new(dir), o.start, o.end, progress).map_err(|e| e.to_string())?;
+                eprintln!();
+                println!("wrote a scene for compositing ({} files) to {dir}", files.len());
             } else if let Some(dir) = rest.flag("layers") {
                 let files = tooncraft_interop::layer_sequences::export(&e.project, Path::new(dir), o.start, o.end, progress).map_err(|e| e.to_string())?;
                 eprintln!();
@@ -499,7 +512,7 @@ fn run() -> Result<(), String> {
                 println!("wrote {file}");
             } else {
                 return Err(format!(
-                    "export needs --png, --gif, --mp4, --mov, --apng, --prores, --prores-layers, --wav, --mouth-sheet, --psd, --layers, --levels or --ora\n\n{USAGE}"
+                    "export needs --png, --gif, --mp4, --mov, --apng, --prores, --prores-layers, --wav, --mouth-sheet, --psd, --layers, --scene, --levels or --ora\n\n{USAGE}"
                 ));
             }
             Ok(())
