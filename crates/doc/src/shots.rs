@@ -162,6 +162,20 @@ impl Project {
         }
         let i = self.shots.iter().position(|s| s.id == id).ok_or(DocError::NoShot(id.0))?;
         let gone = self.shots.remove(i).project.ok_or(DocError::NoShot(id.0))?;
+        // layers that showed the removed shot become normal layers again, in every shot
+        let shows = |l: &crate::Layer| l.sequence.is_some_and(|s| s.shot == id);
+        for l in self.layers.iter_mut().filter(|l| shows(l)) {
+            l.sequence = None;
+        }
+        for s in &mut self.shots {
+            if let Some(p) = s.project.as_mut()
+                && p.layers.iter().any(shows)
+            {
+                for l in Arc::make_mut(p).layers.iter_mut().filter(|l| shows(l)) {
+                    l.sequence = None;
+                }
+            }
+        }
         if self.shots.len() == 1 {
             // one shot again: the list goes, and the file is as it was before shots
             self.shots.clear();
@@ -338,41 +352,81 @@ pub struct Sequence {
     pub looped: bool,
 }
 
+/// Most nested-shot frames one picture renders (all nested layers, at every depth, together),
+/// checked before each one is made: a file that fans shots out into shots stays bounded.
+pub const MAX_NESTED_RENDERS: u32 = 256;
+
+type Library = std::rc::Rc<Vec<(ShotId, Arc<Project>)>>;
+
 thread_local! {
-    /// The waiting shots of the project being rendered, while a nested shot (which holds no
-    /// list of its own) is rendered; and how deep the nesting is.
-    static LIBRARY: std::cell::RefCell<Vec<(ShotId, Arc<Project>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The waiting shots of the project being rendered (nested shots hold no list of their
+    /// own), how deep the nesting is, how many nested frames this picture has rendered, and the
+    /// nested frames already made for it.
+    static LIBRARY: std::cell::RefCell<Library> = std::cell::RefCell::new(std::rc::Rc::new(Vec::new()));
     static DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    static WORK: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// How many render calls are open on this thread (a picture's render calls itself).
+    static OPEN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    static MADE: std::cell::RefCell<std::collections::HashMap<(ShotId, u32), Option<Arc<tooncraft_raster::Surface>>>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
-/// Puts the library and depth back as they were when dropped.
-struct Nesting {
-    library: Vec<(ShotId, Arc<Project>)>,
-    depth: u32,
-}
+/// One open render call; the outermost one of a picture starts its nested-shot state afresh.
+pub(crate) struct RenderScope;
 
-impl Drop for Nesting {
+impl Drop for RenderScope {
     fn drop(&mut self) {
-        let library = std::mem::take(&mut self.library);
-        LIBRARY.with(|l| {
-            if let Ok(mut l) = l.try_borrow_mut() {
-                *l = library;
-            }
-        });
-        DEPTH.with(|d| d.set(self.depth));
+        OPEN.with(|o| o.set(o.get().saturating_sub(1)));
     }
 }
 
-/// The waiting shots `p` can see: its own list, or (for a nested shot) the list of the project
-/// being rendered.
-fn library_of(p: &Project) -> Vec<(ShotId, Arc<Project>)> {
-    if !p.shots.is_empty() {
-        return p.shots.iter().filter_map(|s| Some((s.id, s.project.clone()?))).collect();
+/// Start a render call of `p` (the render entry points call this). The outermost call of a
+/// picture (no render call open on this thread) starts afresh: the shot list nested shots see,
+/// the work count and the nested frames made.
+pub(crate) fn begin_render(p: &Project) -> RenderScope {
+    let outer = OPEN.with(|o| {
+        let n = o.get();
+        o.set(n.saturating_add(1));
+        n == 0
+    });
+    if outer {
+        fresh(p);
     }
+    RenderScope
+}
+
+fn fresh(p: &Project) {
+    WORK.with(|w| w.set(0));
+    MADE.with(|m| {
+        if let Ok(mut m) = m.try_borrow_mut() {
+            m.clear();
+        }
+    });
+    let lib: Vec<(ShotId, Arc<Project>)> = p.shots.iter().filter_map(|s| Some((s.id, s.project.clone()?))).collect();
+    LIBRARY.with(|l| {
+        if let Ok(mut l) = l.try_borrow_mut() {
+            *l = std::rc::Rc::new(lib);
+        }
+    });
+}
+
+/// Puts the depth back as it was when dropped.
+struct Deeper(u32);
+
+impl Drop for Deeper {
+    fn drop(&mut self) {
+        DEPTH.with(|d| d.set(self.0));
+    }
+}
+
+/// The waiting shots the picture being rendered can see.
+fn library() -> Library {
     LIBRARY.with(|l| l.try_borrow().map(|v| v.clone()).unwrap_or_default())
 }
 
-/// The frame of the nested shot that `frame` of the layer shows, if any.
+/// The frame of the nested shot that `frame` of the layer shows, if any: nothing before the
+/// layer's start, nor after the nested shot ends unless it loops (the layer is off there; it
+/// does not hold a frame).
 pub fn nested_frame(seq: &Sequence, length: u32, frame: u32) -> Option<u32> {
     let f = frame.checked_sub(seq.start)?;
     if length == 0 {
@@ -383,18 +437,31 @@ pub fn nested_frame(seq: &Sequence, length: u32, frame: u32) -> Option<u32> {
 
 /// The picture a nested-sequence layer shows at `frame` of `p`: the nested shot's frame as its
 /// camera films it (no paper), on a canvas of `p`'s size (centred when the sizes differ).
-/// `None` when the shot is missing, is the shot being edited, is past its end, or the nesting is
-/// too deep.
-pub fn nested_picture(p: &Project, seq: &Sequence, frame: u32) -> Option<tooncraft_raster::Surface> {
+/// `None` when the shot is missing or is the shot being edited, past its end, nested too deep,
+/// or the picture's budget of nested frames is spent.
+pub fn nested_picture(p: &Project, seq: &Sequence, frame: u32) -> Option<Arc<tooncraft_raster::Surface>> {
     let depth = DEPTH.with(|d| d.get());
     if depth >= MAX_NEST_DEPTH {
+        log::warn!("shots nest deeper than {MAX_NEST_DEPTH}: the deeper ones are left out");
         return None;
     }
-    let library = library_of(p);
-    let sub = library.iter().find(|(id, _)| *id == seq.shot).map(|(_, s)| s.clone())?;
+    let lib = library();
+    let sub = lib.iter().find(|(id, _)| *id == seq.shot).map(|(_, s)| s.clone())?;
     let f = nested_frame(seq, sub.length(), frame)?;
-    let previous = LIBRARY.with(|l| l.try_borrow_mut().map(|mut v| std::mem::replace(&mut *v, library)).unwrap_or_default());
-    let _back = Nesting { library: previous, depth };
+    // the same nested frame twice in one picture is made once
+    if let Some(made) = MADE.with(|m| m.try_borrow().ok().and_then(|m| m.get(&(seq.shot, f)).cloned())) {
+        return made;
+    }
+    let spent = WORK.with(|w| {
+        let n = w.get();
+        w.set(n.saturating_add(1));
+        n >= MAX_NESTED_RENDERS
+    });
+    if spent {
+        log::warn!("more than {MAX_NESTED_RENDERS} nested shot frames in one picture: the rest are left out");
+        return None;
+    }
+    let _back = Deeper(depth);
     DEPTH.with(|d| d.set(depth + 1));
     let img = crate::render::render_camera(&sub, f, crate::RenderOptions { paper: false, ..Default::default() });
     let (w, h) = (p.width(), p.height());
@@ -422,17 +489,25 @@ pub fn nested_picture(p: &Project, seq: &Sequence, frame: u32) -> Option<tooncra
         }
         out
     };
-    let mut s = tooncraft_raster::Surface::new(w, h).ok()?;
-    s.load_image(&img).ok()?;
-    Some(s)
+    let made = tooncraft_raster::Surface::new(w, h).ok().and_then(|mut s| s.load_image(&img).ok().map(|_| Arc::new(s)));
+    MADE.with(|m| {
+        if let Ok(mut m) = m.try_borrow_mut() {
+            m.insert((seq.shot, f), made.clone());
+        }
+    });
+    made
+}
+
+/// How many nested shot frames the last picture rendered (tests and statistics).
+pub fn nested_renders() -> u32 {
+    WORK.with(|w| w.get())
 }
 
 impl Project {
     /// Would a layer of this shot showing `shot` nest a shot inside itself (directly or through
     /// shots nested in it)? The walk is bounded by [`MAX_NEST_DEPTH`] and the shot count.
     pub fn nesting_loops(&self, shot: ShotId) -> bool {
-        let library = library_of(self);
-        let lookup = |id: ShotId| library.iter().find(|(i, _)| *i == id).map(|(_, p)| p.clone());
+        let lookup = |id: ShotId| self.shots.iter().find(|s| s.id == id).and_then(|s| s.project.clone());
         let mut stack = vec![(shot, 0u32)];
         let mut seen = std::collections::BTreeSet::new();
         while let Some((id, d)) = stack.pop() {
@@ -520,5 +595,71 @@ mod nested_tests {
         let l: crate::Layer = serde_json::from_value(v).unwrap();
         assert_eq!(l.sequence, None);
         let _ = Cell::Blank;
+    }
+}
+
+#[cfg(test)]
+mod nested_budget_tests {
+    use super::*;
+    use crate::{RenderOptions, render_frame};
+
+    #[test]
+    fn a_fan_of_nested_shots_stays_within_the_budget() {
+        // a hostile file: shot A shows B on 64 layers, B shows C on 64 layers, C shows D on 64,
+        // each at another start, so a picture would need 64³ nested frames without a budget
+        let mut p = Project::new("A", 16, 16, 24, 64).unwrap();
+        let (b, c, d) = (p.add_shot("B", 64, None).unwrap(), p.add_shot("C", 64, None).unwrap(), p.add_shot("D", 64, None).unwrap());
+        let fan = |p: &mut Project, to: ShotId| {
+            while p.layers.len() < 64 {
+                p.add_layer("x", 0).unwrap();
+            }
+            for (i, l) in p.layers.iter_mut().enumerate() {
+                l.sequence = Some(Sequence { shot: to, start: i as u32 % 3, looped: true });
+            }
+        };
+        for (from, to) in [(c, d), (b, c)] {
+            p.switch_shot(from).unwrap();
+            fan(&mut p, to);
+        }
+        p.switch_shot(ShotId(0)).unwrap();
+        fan(&mut p, b);
+        let started = std::time::Instant::now();
+        let img = render_frame(&p, 5, RenderOptions::default());
+        assert_eq!(img.width, 16);
+        assert!(nested_renders() <= MAX_NESTED_RENDERS + 1, "{}", nested_renders());
+        assert!(started.elapsed().as_secs() < 30, "bounded work");
+    }
+
+    #[test]
+    fn the_same_nested_frame_is_made_once_per_picture() {
+        let mut p = Project::new("A", 16, 16, 24, 8).unwrap();
+        let b = p.add_shot("B", 8, None).unwrap();
+        for _ in 0..9 {
+            p.add_layer("x", 0).unwrap();
+        }
+        for l in &mut p.layers {
+            l.sequence = Some(Sequence { shot: b, start: 0, looped: false });
+        }
+        render_frame(&p, 3, RenderOptions::default());
+        assert_eq!(nested_renders(), 1, "ten layers showing the same frame of B: made once");
+    }
+
+    #[test]
+    fn removing_a_shot_clears_the_layers_that_showed_it() {
+        let mut p = Project::new("A", 16, 16, 24, 8).unwrap();
+        let b = p.add_shot("B", 8, None).unwrap();
+        let c = p.add_shot("C", 8, None).unwrap();
+        p.layers[0].sequence = Some(Sequence { shot: b, start: 0, looped: false });
+        p.switch_shot(c).unwrap();
+        p.layers[0].sequence = Some(Sequence { shot: b, start: 0, looped: false });
+        p.remove_shot(b).unwrap();
+        assert_eq!(p.layers[0].sequence, None, "in the edited shot");
+        assert_eq!(p.shot(ShotId(0)).map(|s| s.layers[0].sequence), Some(None), "and in the waiting ones");
+    }
+
+    #[test]
+    fn a_nested_shot_longer_than_its_parent_shows_its_first_frames() {
+        assert_eq!(nested_frame(&Sequence { shot: ShotId(1), start: 2, looped: false }, 100, 9), Some(7));
+        assert_eq!(nested_frame(&Sequence { shot: ShotId(1), start: 2, looped: true }, 100, 1), None, "off before its start");
     }
 }

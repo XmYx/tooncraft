@@ -2364,6 +2364,8 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             })
         }
         Command::SetLayerSequence { layer, sequence } => {
+            let last = e.project.length().saturating_sub(1);
+            let sequence = sequence.map(|s| tooncraft_doc::shots::Sequence { start: s.start.min(last), ..s });
             if let Some(s) = sequence {
                 e.project.shot(s.shot).ok_or(DocError::NoShot(s.shot.0))?;
                 if e.project.nesting_loops(s.shot) {

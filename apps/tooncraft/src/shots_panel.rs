@@ -214,8 +214,52 @@ pub const MENU: &[&str] = &[
     "shot.previous",
     "shot.next",
     crate::menus::SEP,
+    "shot.nest_next",
+    "shot.sequence_start_here",
+    "shot.sequence_loop",
+    crate::menus::SEP,
     "shot.move_up",
     "shot.move_down",
     crate::menus::SEP,
     "shot.remove",
 ];
+
+/// `shot.nest_next`: the shot after the edited one (or the one before) as a new layer here, from
+/// the current frame.
+pub fn nest_next(app: &mut ToonApp) {
+    let (at, _) = place(app);
+    let list = app.engine.project.shot_list();
+    let Some(shot) = list.get(at + 1).or_else(|| at.checked_sub(1).and_then(|i| list.get(i))).map(|s| s.id) else { return };
+    let start = app.frame;
+    if app.run(Command::NestShot { shot, start, looped: false }) {
+        app.layer = app.engine.project.layers.len().saturating_sub(1);
+    }
+}
+
+/// The current layer's nested sequence, if it shows another shot.
+fn current_sequence(app: &ToonApp) -> Option<tooncraft_doc::shots::Sequence> {
+    app.engine.project.layers.get(app.layer).and_then(|l| l.sequence)
+}
+
+/// `shot.sequence_start_here`: the current nested-shot layer starts at the current frame.
+pub fn sequence_start_here(app: &mut ToonApp) {
+    if let Some(s) = current_sequence(app) {
+        let (layer, start) = (app.layer, app.frame);
+        app.run(Command::SetLayerSequence { layer, sequence: Some(tooncraft_doc::shots::Sequence { start, ..s }) });
+    }
+}
+
+/// `shot.sequence_loop`: loop the current nested-shot layer, or not.
+pub fn sequence_loop(app: &mut ToonApp) {
+    if let Some(s) = current_sequence(app) {
+        let layer = app.layer;
+        app.run(Command::SetLayerSequence { layer, sequence: Some(tooncraft_doc::shots::Sequence { looped: !s.looped, ..s }) });
+    }
+}
+
+pub fn is_nested_layer(app: &ToonApp) -> Result<(), String> {
+    if current_sequence(app).is_some() { Ok(()) } else { Err(tl!("The current layer does not show another shot").to_string()) }
+}
+pub fn is_looped(app: &ToonApp) -> bool {
+    current_sequence(app).is_some_and(|s| s.looped)
+}

@@ -189,3 +189,23 @@ fn a_shot_is_nested_as_a_layer_and_loops_are_refused() {
     e.undo().unwrap();
     assert_eq!(e.project.layers.len(), 1, "one undo takes the nested layer away");
 }
+
+#[test]
+fn a_nested_shot_reaches_the_exported_frames() {
+    let mut e = Engine::new(Project::new("Main", 32, 24, 12, 4).unwrap());
+    e.apply(Command::AddShot { name: "Inner".into(), length: 4, at: None }).unwrap();
+    let main = e.project.shot_id;
+    let inner = e.project.shot_list()[1].id;
+    e.apply(Command::SwitchShot { shot: inner }).unwrap();
+    e.apply(Command::NewDrawing { layer: 0, frame: 0 }).unwrap();
+    let d = e.project.drawing_at(0, 0).unwrap();
+    e.project.drawing_mut(d).unwrap().tile_mut(0).unwrap().bytes_mut()[0..4].copy_from_slice(&[255, 0, 0, 255]);
+    e.apply(Command::SwitchShot { shot: main }).unwrap();
+    e.apply(Command::NestShot { shot: inner, start: 1, looped: false }).unwrap();
+    let (dir, _gone) = crate::tests::scratch_dir("nested-export");
+    let o = crate::export::ExportOptions { paper: false, ..crate::export::ExportOptions::whole(&e.project) };
+    let files = crate::export::png_sequence(&e.project, &dir, "n", o, |_| {}).unwrap();
+    let px = |i: usize| tooncraft_interop::decode_png(&std::fs::read(&files[i]).unwrap(), 4096).unwrap().pixel(0, 0);
+    assert_eq!(px(0)[3], 0, "before the nested shot starts");
+    assert_eq!(px(1), [255, 0, 0, 255], "the nested shot's first frame, exported");
+}

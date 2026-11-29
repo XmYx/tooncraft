@@ -875,6 +875,7 @@ tooncraft	Lock {name}
 tooncraft	Log	
 tooncraft	Look at	
 tooncraft	Loop	
+tooncraft	Loop Nested Shot	
 tooncraft	Loop in	
 tooncraft	Loop out	
 tooncraft	Loop playback	
@@ -961,7 +962,9 @@ tooncraft	Name, category or kind
 tooncraft	Navigator	
 tooncraft	Nearest (hard edges)	
 tooncraft	Neighbours	
+tooncraft	Nest Next Shot Here	
 tooncraft	Nest {name} Here	
+tooncraft	Nested Shot Starts Here	
 tooncraft	New Area	
 tooncraft	New Drawing	
 tooncraft	New Folder	
@@ -1700,6 +1703,7 @@ tooncraft	The canvas stays in its place
 tooncraft	The colours of this shot's drawings are in this space.	
 tooncraft	The contour tool edits lines on a vector layer (Layers: Vector lines)	
 tooncraft	The current colour, half way	
+tooncraft	The current layer does not show another shot	
 tooncraft	The current layer's drawing alone; draw here too	
 tooncraft	The current layer, from this frame	
 tooncraft	The current tool is not a brush of this kind	

@@ -104,3 +104,20 @@ fn a_shot_is_nested_here_and_its_start_and_loop_are_set() {
     h.run();
     assert_eq!(h.state().engine.project.layers.last().and_then(|l| l.sequence).map(|s| s.looped), Some(true));
 }
+
+#[test]
+fn nesting_and_its_loop_are_commands_too() {
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    click(&mut h, "New Shot");
+    let first = h.state().engine.project.shot_list()[0].id;
+    crate::shots_panel::switch(h.state_mut(), first);
+    h.state_mut().frame = 1;
+    assert!(crate::commands::run(h.state_mut(), &ctx, "shot.nest_next"));
+    let seq = |h: &Harness<'static, ToonApp>| h.state().engine.project.layers.last().and_then(|l| l.sequence);
+    assert_eq!(seq(&h).map(|s| (s.start, s.looped)), Some((1, false)));
+    assert!(crate::commands::run(h.state_mut(), &ctx, "shot.sequence_loop"));
+    h.state_mut().frame = 3;
+    assert!(crate::commands::run(h.state_mut(), &ctx, "shot.sequence_start_here"));
+    assert_eq!(seq(&h).map(|s| (s.start, s.looped)), Some((3, true)));
+}
