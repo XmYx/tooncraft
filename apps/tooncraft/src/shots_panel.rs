@@ -39,8 +39,14 @@ pub fn panel(app: &mut ToonApp, ui: &mut Ui) {
             ui.horizontal(|ui| {
                 let text = tlf!("{n}. {name} ({frames} frames)", n = i + 1, name = s.name.clone(), frames = s.length);
                 let r = ui.selectable_label(s.current, text).on_hover_text(tl!("Edit this shot"));
-                if r.clicked() && !s.current {
+                // the shot menu acts on the edited shot: right-click edits the shot first
+                if (r.clicked() || r.secondary_clicked()) && !s.current {
                     go = Some(s.id);
+                }
+                if s.current {
+                    crate::context_menus::attach(ui, &r, "shot", |ui| {
+                        crate::menus::context(ui, app, MENU);
+                    });
                 }
                 if !s.current
                     && ui
@@ -84,17 +90,10 @@ pub fn panel(app: &mut ToonApp, ui: &mut Ui) {
     }
     ui.horizontal_wrapped(|ui| {
         if ui.button(tl!("New Shot")).on_hover_text(tl!("A new shot after this one, with the same canvas and frame rate")).clicked() {
-            let n = list.len() + 1;
-            let length = app.engine.project.length();
-            if app.run(Command::AddShot { name: tlf!("Shot {n}", n = n), length, at: Some(at + 1) })
-                && let Some(id) = app.engine.project.shot_list().get(at + 1).map(|s| s.id)
-            {
-                switch(app, id);
-            }
+            new_shot(app);
         }
         if ui.button(tl!("Duplicate Shot")).on_hover_text(tl!("A copy of this shot right after it")).clicked() {
-            let name = tlf!("{name} copy", name = app.engine.project.name.clone());
-            app.run(Command::DuplicateShot { shot: current, name });
+            duplicate_shot(app);
         }
         if ui.add_enabled(at > 0, egui::Button::new(tl!("Move Shot Up"))).clicked() {
             app.run(Command::MoveShot { shot: current, to: at - 1 });
@@ -141,3 +140,82 @@ fn nested_layers(app: &mut ToonApp, ui: &mut Ui) {
         });
     }
 }
+/// Where the edited shot sits in the list, and the list's length.
+fn place(app: &ToonApp) -> (usize, usize) {
+    let list = app.engine.project.shot_list();
+    (list.iter().position(|s| s.current).unwrap_or(0), list.len())
+}
+
+/// `shot.new`: a new shot after the edited one, then edit it.
+pub fn new_shot(app: &mut ToonApp) {
+    let (at, n) = place(app);
+    let length = app.engine.project.length();
+    if app.run(Command::AddShot { name: tlf!("Shot {n}", n = n + 1), length, at: Some(at + 1) })
+        && let Some(id) = app.engine.project.shot_list().get(at + 1).map(|s| s.id)
+    {
+        switch(app, id);
+    }
+}
+
+/// `shot.duplicate`: a copy of the edited shot right after it.
+pub fn duplicate_shot(app: &mut ToonApp) {
+    let (shot, name) = (app.engine.project.shot_id, tlf!("{name} copy", name = app.engine.project.name.clone()));
+    app.run(Command::DuplicateShot { shot, name });
+}
+
+/// `shot.next` / `shot.previous`: edit the neighbouring shot.
+pub fn step(app: &mut ToonApp, by: i64) {
+    let (at, _) = place(app);
+    let list = app.engine.project.shot_list();
+    if let Some(s) = usize::try_from(at as i64 + by).ok().and_then(|i| list.get(i)) {
+        switch(app, s.id);
+    }
+}
+
+/// `shot.move_up` / `shot.move_down`.
+pub fn move_shot(app: &mut ToonApp, by: i64) {
+    let (at, n) = place(app);
+    let to = at as i64 + by;
+    if to >= 0 && (to as usize) < n {
+        let shot = app.engine.project.shot_id;
+        app.run(Command::MoveShot { shot, to: to as usize });
+    }
+}
+
+/// `shot.remove`: edit the next shot (or the one before) and remove this one.
+pub fn remove_shot(app: &mut ToonApp) {
+    let (at, _) = place(app);
+    let list = app.engine.project.shot_list();
+    let current = app.engine.project.shot_id;
+    let other = list.get(at + 1).or_else(|| at.checked_sub(1).and_then(|i| list.get(i))).map(|s| s.id);
+    if let Some(next) = other
+        && switch(app, next)
+    {
+        app.run(Command::RemoveShot { shot: current });
+    }
+}
+
+pub fn has_next(app: &ToonApp) -> Result<(), String> {
+    let (at, n) = place(app);
+    if at + 1 < n { Ok(()) } else { Err(tl!("This is the last shot").to_string()) }
+}
+pub fn has_previous(app: &ToonApp) -> Result<(), String> {
+    if place(app).0 > 0 { Ok(()) } else { Err(tl!("This is the first shot").to_string()) }
+}
+pub fn has_others(app: &ToonApp) -> Result<(), String> {
+    if place(app).1 > 1 { Ok(()) } else { Err(tl!("A project keeps at least one shot").to_string()) }
+}
+
+/// The right-click menu on a shot of the list (and the Scene menu's shot part).
+pub const MENU: &[&str] = &[
+    "shot.new",
+    "shot.duplicate",
+    crate::menus::SEP,
+    "shot.previous",
+    "shot.next",
+    crate::menus::SEP,
+    "shot.move_up",
+    "shot.move_down",
+    crate::menus::SEP,
+    "shot.remove",
+];

@@ -1,0 +1,1 @@
+- 2026-11-29: Scene for Compositing: layer sequences, sounds and a scene.json with timing, camera and per-layer transforms, from the Export window or the command line.

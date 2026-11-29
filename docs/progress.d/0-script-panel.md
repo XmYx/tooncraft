@@ -1,0 +1,1 @@
+- 2026-11-29: A Script panel and Script workspace: edit a script, run it on the shot with Ctrl+Enter as one undo step, and read its output and errors in a log with Go to Line.

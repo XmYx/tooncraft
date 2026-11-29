@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 
 pub mod camera;
+pub mod colour;
 pub mod colour_art;
 pub mod comp;
 mod exposure;
@@ -518,6 +519,8 @@ pub struct Project {
     pub library: Vec<library::Item>,
     /// Stroke rulers and grid snapping (a drawing aid stored with the shot).
     pub rulers: rulers::Rulers,
+    /// Working space and soft-proof setup (see [`colour`]).
+    pub colour: colour::ColourSettings,
     /// The compositing graph (when switched on, it builds the frame instead of the layer stack).
     pub comp: comp::CompGraph,
     /// Named poses of pegs, to put back on any frame.
@@ -556,6 +559,7 @@ impl PartialEq for Project {
             && self.palettes == o.palettes
             && self.library == o.library
             && self.rulers == o.rulers
+            && self.colour == o.colour
             && self.comp == o.comp
             && self.poses == o.poses
             && self.shot_id == o.shot_id
@@ -601,6 +605,7 @@ impl Project {
             vectors: BTreeMap::new(),
             library: Vec::new(),
             rulers: rulers::Rulers::default(),
+            colour: colour::ColourSettings::default(),
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
             shot_id: shots::ShotId::default(),
@@ -641,6 +646,7 @@ impl Project {
             vectors: BTreeMap::new(),
             library: Vec::new(),
             rulers: rulers::Rulers::default(),
+            colour: colour::ColourSettings::default(),
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
             shot_id: shots::ShotId::default(),

@@ -181,7 +181,10 @@ fn a_shot_is_nested_as_a_layer_and_loops_are_refused() {
     e.apply(Command::SwitchShot { shot: main }).unwrap();
     e.apply(Command::SetLayerSequence { layer: top, sequence: Some(Sequence { shot: walk, start: 5, looped: false }) }).unwrap();
     assert_eq!(e.project.layers[top].sequence.map(|s| s.start), Some(5));
-    assert!(e.apply(Command::SetLayerSequence { layer: top, sequence: Some(Sequence { shot: tooncraft_doc::shots::ShotId(99), start: 0, looped: false }) }).is_err());
+    assert!(
+        e.apply(Command::SetLayerSequence { layer: top, sequence: Some(Sequence { shot: tooncraft_doc::shots::ShotId(99), start: 0, looped: false }) })
+            .is_err()
+    );
     e.undo().unwrap();
     e.undo().unwrap();
     assert_eq!(e.project.layers.len(), 1, "one undo takes the nested layer away");

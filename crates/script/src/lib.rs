@@ -322,6 +322,7 @@ fn sandbox(state: &Shared, limits: &Limits) -> rhai::Engine {
 }
 
 mod objects;
+pub mod plugins;
 pub use objects::OBJECTS;
 
 #[cfg(test)]
