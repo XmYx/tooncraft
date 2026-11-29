@@ -375,6 +375,9 @@ impl Stroke {
             color: self.color,
             alpha: self.brush.color[3],
             opacity: (self.brush.opacity * 255.0).round().clamp(0.0, 255.0) as u32,
+            opacity_f: self.brush.opacity.clamp(0.0, 1.0),
+            straight: self.brush.color,
+            deep: surface.is_deep(),
             eraser: self.brush.kind == BrushKind::Eraser,
             compose: self.brush.compose,
             build: self.brush.kind.builds_up(),
@@ -383,7 +386,9 @@ impl Stroke {
         };
         let bounds = (x0, y0, x1, y1);
         let skip_missing = ctx.eraser; // nothing to erase in a missing tile
-        stamp_tiles(surface, &mut self.coverage, bounds, Track::Always, skip_missing, &|at, px, cov, original| ctx.stamp(dab, bounds, at, px, cov, original));
+        stamp_tiles(surface, &mut self.coverage, bounds, Track::Always, skip_missing, ctx.deep, &|at, px, fine, cov, original| {
+            ctx.stamp(dab, bounds, at, px, fine, cov, original)
+        });
     }
 
     /// Thick paint: the dab adds its coverage to the paint's thickness (every brush width of
@@ -405,7 +410,7 @@ impl Stroke {
         let per_dab = self.brush.spacing.clamp(0.02, 1.0) * 2.0 * COAT;
         let (sin, cos) = dab.angle.sin_cos();
         let shape = &self.shape;
-        stamp_tiles(surface, &mut self.thick, bounds, Track::WhereHit, false, &|(tx, ty), _px, cov, _| {
+        stamp_tiles(surface, &mut self.thick, bounds, Track::WhereHit, false, false, &|(tx, ty), _px, _, cov, _| {
             let t = TILE as i64;
             let (bx, by) = (tx * t, ty * t);
             let (x0, y0, x1, y1) = bounds;
@@ -559,7 +564,7 @@ impl Stroke {
         };
         let bounds = (x0, y0, x1, y1);
         let track = if track { Track::WhereHit } else { Track::Never };
-        stamp_tiles(surface, &mut self.coverage, bounds, track, false, &|at, px, cov, _| ctx.stamp(dab, bounds, at, px, cov));
+        stamp_tiles(surface, &mut self.coverage, bounds, track, false, false, &|at, px, _, cov, _| ctx.stamp(dab, bounds, at, px, cov));
     }
 
     /// One dab of the blur: the smudge brush at full pickup. Every pixel under the dab moves
@@ -628,7 +633,7 @@ impl Stroke {
             sin,
         };
         let bounds = (x0, y0, x1, y1);
-        stamp_tiles(surface, &mut self.coverage, bounds, Track::Never, false, &|at, px, _, _| ctx.stamp(dab, bounds, at, px));
+        stamp_tiles(surface, &mut self.coverage, bounds, Track::Never, false, false, &|at, px, _, _, _| ctx.stamp(dab, bounds, at, px));
     }
 
     /// Watercolour edges, when the stroke ends: pigment pools along the inside of the stroke's
@@ -858,6 +863,12 @@ struct Dry<'a> {
     color: [u8; 4],
     alpha: u8,
     opacity: u32,
+    /// `opacity` as a fraction, for 16-bit dabs.
+    opacity_f: f32,
+    /// The brush colour, straight.
+    straight: [u8; 4],
+    /// The surface keeps 16 bits per channel.
+    deep: bool,
     eraser: bool,
     compose: Compose,
     build: bool,
@@ -868,7 +879,17 @@ struct Dry<'a> {
 impl Dry<'_> {
     /// Stamp `dab` into tile `(tx, ty)`: `px` its pixels, `cov` the stroke's coverage there,
     /// `original` the tile as it was before the stroke.
-    fn stamp(&self, dab: &Dab, (x0, y0, x1, y1): (i64, i64, i64, i64), (tx, ty): (i64, i64), px: &mut [u8], cov: &mut [u16], original: Option<&Tile>) {
+    #[allow(clippy::too_many_arguments)]
+    fn stamp(
+        &self,
+        dab: &Dab,
+        (x0, y0, x1, y1): (i64, i64, i64, i64),
+        (tx, ty): (i64, i64),
+        px: &mut [u8],
+        mut fine: Option<&mut [i8]>,
+        cov: &mut [u16],
+        original: Option<&Tile>,
+    ) {
         let t = TILE as i64;
         let (bx, by) = (tx * t, ty * t);
         let colour = match dab.color {
@@ -889,6 +910,27 @@ impl Dry<'_> {
                     continue;
                 }
                 *c = (new * 65535.0).round() as u16;
+                if let Some(f) = fine.as_deref_mut()
+                    && matches!(self.compose, Compose::Normal | Compose::Behind)
+                {
+                    // 16 bits: the coverage and opacity unrounded, the base with its residuals
+                    let base = original.map_or([0; 4], |o| tooncraft_raster::deep::get(o.bytes(), o.fine(), li));
+                    let k = (new * self.opacity_f * 65535.0).round().clamp(0.0, 65535.0) as u16;
+                    let s = match dab.color {
+                        Some(c) => [c[0], c[1], c[2], self.alpha],
+                        None => self.straight,
+                    };
+                    let paint = tooncraft_raster::deep::premultiply16(tooncraft_raster::deep::widen(s));
+                    use tooncraft_raster::deep::{over16, scale16};
+                    let out = match (self.eraser, self.compose) {
+                        (true, Compose::Normal) => scale16(base, 65535 - k),
+                        (true, _) => base,
+                        (false, Compose::Behind) => over16(scale16(paint, k), base),
+                        (false, _) => over16(base, scale16(paint, k)),
+                    };
+                    tooncraft_raster::deep::put(px, Some(f), li, out);
+                    continue;
+                }
                 let k = ((new * self.opacity as f32).round() as u32).min(255) as u8;
                 let i = li * 4;
                 let base = match original {
@@ -969,15 +1011,24 @@ enum Track {
 
 /// One tile's work for a dab: `(tx, ty)`, its pixels, the stroke's coverage there and the tile as
 /// it was before the stroke.
-type TileJob = (u32, i64, i64, Option<Arc<Tile>>, Vec<u16>, Vec<u8>);
+type TileJob = (u32, i64, i64, Option<Arc<Tile>>, Vec<u16>, Vec<u8>, Option<Vec<i8>>);
 
 /// Stamp one dab over the tiles its `bounds` touch with `f`. A dab that touches
 /// [`PARALLEL_TILES`] tiles or more is stamped on several threads: its tiles are independent, so
 /// each thread works on copies of some of them, written back in order; the result is the same
 /// as one thread's (tested). `skip_missing` leaves out tiles that had no pixels before the stroke.
-fn stamp_tiles<F>(surface: &mut Surface, coverage: &mut HashMap<u32, Vec<u16>>, (x0, y0, x1, y1): (i64, i64, i64, i64), track: Track, skip_missing: bool, f: &F)
-where
-    F: Fn((i64, i64), &mut [u8], &mut Vec<u16>, Option<&Tile>) + Sync,
+/// With `deep`, each tile's 16-bit residual plane is made if missing and passed to `f`.
+#[allow(clippy::too_many_arguments)]
+fn stamp_tiles<F>(
+    surface: &mut Surface,
+    coverage: &mut HashMap<u32, Vec<u16>>,
+    (x0, y0, x1, y1): (i64, i64, i64, i64),
+    track: Track,
+    skip_missing: bool,
+    deep: bool,
+    f: &F,
+) where
+    F: Fn((i64, i64), &mut [u8], Option<&mut [i8]>, &mut Vec<u16>, Option<&Tile>) + Sync,
 {
     let t = TILE as i64;
     let tiles: Vec<(u32, i64, i64)> = (y0 / t..=y1 / t)
@@ -1007,7 +1058,8 @@ where
             }
             let mut cov = take(coverage, index);
             if let Some(tile) = surface.tile_mut(index) {
-                f((tx, ty), tile.bytes_mut(), &mut cov, original.as_deref());
+                let (px, fine) = tile.planes_mut(deep);
+                f((tx, ty), px, fine, &mut cov, original.as_deref());
             }
             keep(coverage, index, cov);
         }
@@ -1024,13 +1076,14 @@ where
             keep(coverage, index, cov);
             continue;
         };
-        jobs.push((index, tx, ty, original, cov, tile.bytes().to_vec()));
+        let (px, fine) = tile.planes_mut(deep);
+        jobs.push((index, tx, ty, original, cov, px.to_vec(), fine.map(|f| f.to_vec())));
     }
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).clamp(1, MAX_THREADS);
     let per = jobs.len().div_ceil(threads).max(1);
     let stamp_chunk = |chunk: &mut [TileJob]| {
-        for (_, tx, ty, original, cov, px) in chunk.iter_mut() {
-            f((*tx, *ty), px, cov, original.as_deref());
+        for (_, tx, ty, original, cov, px, fine) in chunk.iter_mut() {
+            f((*tx, *ty), px, fine.as_deref_mut(), cov, original.as_deref());
         }
     };
     // a chunk whose thread the system cannot start is stamped here afterwards: running out of
@@ -1047,9 +1100,13 @@ where
             stamp_chunk(chunk);
         }
     }
-    for (index, _, _, _, cov, px) in jobs {
+    for (index, _, _, _, cov, px, fine) in jobs {
         if let Some(tile) = surface.tile_mut(index) {
-            tile.bytes_mut().copy_from_slice(&px);
+            let (dst, dst_fine) = tile.planes_mut(fine.is_some());
+            dst.copy_from_slice(&px);
+            if let (Some(d), Some(f)) = (dst_fine, fine) {
+                d.copy_from_slice(&f);
+            }
         }
         keep(coverage, index, cov);
     }
@@ -1270,6 +1327,41 @@ mod tests {
         paint(&mut s, brush, &pts);
         assert!(max_alpha(&s) <= 128, "alpha {}", max_alpha(&s));
         assert!(max_alpha(&s) >= 120);
+    }
+
+    #[test]
+    fn faint_glazes_add_up_on_a_16_bit_surface_and_threads_agree() {
+        // forty strokes at 1 % over the same spot: the true coverage is 1 − 0.99⁴⁰ ≈ 33 %
+        let glaze = |deep: bool| {
+            let mut s = Surface::new(200, 100).unwrap();
+            s.set_deep(deep);
+            let brush = Brush { opacity: 0.01, size: 30.0, ..Brush::preset(BrushKind::Ink) };
+            for _ in 0..40 {
+                paint(&mut s, brush, &[Sample::at(90.0, 50.0, 1.0, 0.0), Sample::at(110.0, 50.0, 1.0, 0.05)]);
+            }
+            s
+        };
+        let want = 1.0 - 0.99f32.powi(40);
+        let deep = glaze(true).pixel16(100, 50)[3] as f32 / 65535.0;
+        let flat = glaze(false).pixel(100, 50)[3] as f32 / 255.0;
+        assert!((deep - want).abs() < 0.003, "16 bits: {deep} vs {want}");
+        assert!((flat - want).abs() > 0.03, "8 bits drift: {flat} vs {want}");
+        // the 8-bit part of a 16-bit drawing is its rounded value
+        let d = glaze(true);
+        assert_eq!(d.pixel(100, 50)[3] as u32, (d.pixel16(100, 50)[3] as u32 + 128) / 257);
+
+        let big = |serial: bool| {
+            super::SERIAL.with(|s| s.set(serial));
+            let mut s = Surface::new(1200, 700).unwrap();
+            s.set_deep(true);
+            let pts: Vec<Sample> = (0..12).map(|i| Sample::at(300.0 + i as f32 * 40.0, 350.0, 0.8, i as f64 * 0.02)).collect();
+            paint(&mut s, Brush { size: 600.0, opacity: 0.3, ..Brush::preset(BrushKind::Airbrush) }, &pts);
+            super::SERIAL.with(|s| s.set(false));
+            s
+        };
+        let (threaded, single) = (big(false), big(true));
+        assert!(threaded.tiles().any(|(_, t)| t.fine().is_some()));
+        assert_eq!(threaded, single);
     }
 
     #[test]

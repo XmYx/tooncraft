@@ -49,6 +49,7 @@ are due in the pull request that proposes ToonCraft. Until then every label is p
 | Generate Inbetweens | Plain words for drawings made between two keys (instead of the reference apps' morphing names) | Use |
 | Clip to the layer below, Fold, Lock, Show layers labelled | Descriptive | Use |
 | Peg, Hangs from, Pivot, Motion path | Traditional animation terms (the peg bar) and generic motion words | Use (common) |
+| Clean Up Scans, Peg holes, Line the sheets up by their peg holes | Descriptive; peg holes are the traditional paper-punch term | Use (common) |
 | Colour Management, Working space, Assign / Convert to profile, Display profile, Soft Proof, Gamut warning, Rendering intent, Black point compensation | Standard colour-management terms (ICC specification) used descriptively by many apps | Use (common) |
 | Ease in, Ease out, Ease in and out, Hold, Custom curve | Generic animation timing words | Use (common) |
 | Depth, Shake, Add Shake Here | Generic film words | Use |
@@ -90,6 +91,7 @@ are due in the pull request that proposes ToonCraft. Until then every label is p
 | Motion blur from movement, Shutter, Trails, Frame blending, Time remap, Transition, Dissolve, Wipe, Iris, Push | Generic film and compositing terms | Use (common) |
 | Particles, Rain, Snow, Sparks, Dust, Emitter, Tone from a matte, Highlight, Light from normals, Normals, Roundness | Generic compositing and lighting terms | Use (common) |
 | Matte, Keep inside / Keep outside, Colour key, Result blend, Strength, Key opacity here | Generic compositing terms and our wording | Use (common) |
+| Compositing (panel), Composite (workspace), Compositing graph, Node, Add node, View node, Build From Layers, Transform, Colour, Mask by brightness, Back / Front, Background, Map, Output | Generic compositing and node-graph terms and our wording | Use (common) |
 | Audio track, Clip, Trim start, Fade in / out, Mute, Solo, Export Sound Mix | Generic audio-editing terms | Use (common) |
 | Lip Sync, Mouth chart, Detect Mouths from Sound, Mouth sheet | Generic animation terms and our wording | Use (common) |
 | Rest, Closed, Open, Wide, Round, Pucker, Teeth on lip, Tongue, Other consonants | Our names for the mouth shapes; phoneme letters are generic | Use |

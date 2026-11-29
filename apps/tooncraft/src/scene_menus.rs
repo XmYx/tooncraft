@@ -58,6 +58,7 @@ pub fn drawing_menu(app: &mut ToonApp, ui: &mut egui::Ui) {
         app.run(Command::DuplicateDrawing { layer, frame });
     }
     ui.menu_button(tl!("Swap Drawing"), |ui| crate::context_menus::swap_grid(app, ui, layer, frame));
+    crate::menus::item(ui, app, "layer.clean_scans");
     ui.separator();
     if ui.button(tl!("Previous Drawing")).clicked() {
         app.step_drawing(false);
