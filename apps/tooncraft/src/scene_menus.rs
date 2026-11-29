@@ -126,6 +126,9 @@ pub fn scene_menu(app: &mut ToonApp, ui: &mut egui::Ui) {
         app.canvas_ui.resize = Some((app.engine.project.width(), app.engine.project.height(), (1, 1)));
         ui.close();
     }
+    ui.separator();
+    // the project's shots (Window > Shots lists them)
+    crate::menus::context(ui, app, crate::shots_panel::MENU);
 }
 
 /// The Scene Settings window.

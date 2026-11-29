@@ -64,6 +64,23 @@ impl Project {
             .collect()
     }
 
+    /// The project's name, which does not change when another shot is edited: the name of its
+    /// first shot (id 0, the one it was made with), or of the first in the list once that one
+    /// is gone. Autosave recovery is keyed by it.
+    pub fn project_name(&self) -> &str {
+        let first = ShotId(0);
+        if self.shots.is_empty() || self.shot_id == first {
+            return &self.name;
+        }
+        if let Some(p) = self.shot(first) {
+            return &p.name;
+        }
+        match self.shots.first() {
+            Some(Shot { project: Some(p), .. }) => &p.name,
+            _ => &self.name,
+        }
+    }
+
     /// How many shots the project has.
     pub fn shot_count(&self) -> usize {
         self.shots.len().max(1)
@@ -249,6 +266,19 @@ mod tests {
         assert_eq!(p.switch_shot(ShotId(77)), Err(DocError::NoShot(77)));
         assert_eq!(p.rename_shot(ShotId(77), "x"), Err(DocError::NoShot(77)));
         assert_eq!(p.move_shot(ShotId(77), 0), Err(DocError::NoShot(77)));
+    }
+
+    #[test]
+    fn the_project_name_stays_while_shots_switch() {
+        let mut p = Project::new("Film", 8, 8, 24, 2).unwrap();
+        let two = p.add_shot("Two", 2, Some(0)).unwrap();
+        assert_eq!(p.project_name(), "Film");
+        p.switch_shot(two).unwrap();
+        assert_eq!((p.name.as_str(), p.project_name()), ("Two", "Film"));
+        p.switch_shot(ShotId(0)).unwrap();
+        p.switch_shot(two).unwrap();
+        p.remove_shot(ShotId(0)).unwrap();
+        assert_eq!(p.project_name(), "Two", "the first shot left: the next one names it");
     }
 
     #[test]

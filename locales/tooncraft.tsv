@@ -928,6 +928,7 @@ tooncraft	Next Frame
 tooncraft	Next Key Drawing	
 tooncraft	Next Line	
 tooncraft	Next Marker	
+tooncraft	Next Shot	
 tooncraft	Next drawing	
 tooncraft	Next drawings	
 tooncraft	Next frame	
@@ -1184,6 +1185,7 @@ tooncraft	Previous Frame
 tooncraft	Previous Key Drawing	
 tooncraft	Previous Line	
 tooncraft	Previous Marker	
+tooncraft	Previous Shot	
 tooncraft	Previous colour #{hex}	
 tooncraft	Previous drawing	
 tooncraft	Previous frame	
@@ -1615,6 +1617,8 @@ tooncraft	Thicken lines
 tooncraft	Thins the paint: watery paint goes on as a pale glaze	
 tooncraft	This drawing's vector lines are pixels now (Undo brings the lines back)	
 tooncraft	This frame	
+tooncraft	This is the first shot	
+tooncraft	This is the last shot	
 tooncraft	This layer	
 tooncraft	This layer already has a colour layer; another one follows it too	
 tooncraft	This layer gets its own steps, opacity and colours; the others keep the shot's	

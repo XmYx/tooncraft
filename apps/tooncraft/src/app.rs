@@ -782,7 +782,8 @@ impl ToonApp {
     }
 
     fn autosave_key(&self) -> String {
-        tooncraft_format::autosave::key_for(self.path.as_deref(), &self.engine.project.name)
+        // the project's name, not the edited shot's: switching shots keeps the same recovery copy
+        tooncraft_format::autosave::key_for(self.path.as_deref(), self.engine.project.project_name())
     }
 
     fn offer_recovery(&mut self) {
