@@ -378,15 +378,30 @@ impl CompGraph {
         Ok(())
     }
 
-    /// Change what a node does (the same number of inputs keeps its links; fewer drops the rest).
+    /// Change what a node does. Links into it follow their input by name (an effect's `Map`
+    /// stays its `Map` when the new effect has one); inputs the new kind lacks lose their links.
     pub fn set_kind(&mut self, id: u64, kind: NodeKind) -> Result<(), CompError> {
         if kind == NodeKind::Output && self.output().is_some_and(|o| o != id) {
             return Err(CompError::TwoOutputs);
         }
         let n = self.nodes.iter_mut().find(|n| n.id == id).ok_or(CompError::NoNode(id))?;
+        let old = n.kind.inputs();
         n.kind = kind.sanitized();
-        let (inputs, output) = (n.kind.inputs().len(), n.kind.has_output());
-        self.links.retain(|l| !(l.to == id && l.input >= inputs) && (output || l.from != id));
+        let (new, output) = (n.kind.inputs(), n.kind.has_output());
+        let mut links = Vec::with_capacity(self.links.len());
+        for mut l in std::mem::take(&mut self.links) {
+            if l.from == id && !output {
+                continue;
+            }
+            if l.to == id {
+                match old.get(l.input).and_then(|name| new.iter().position(|n| n == name)) {
+                    Some(i) => l.input = i,
+                    None => continue,
+                }
+            }
+            links.push(l);
+        }
+        self.links = links;
         Ok(())
     }
 
@@ -462,8 +477,21 @@ impl CompGraph {
     /// reads held its picture at once? When not, the compositor uses the layer stack.
     pub fn fits(&self, size: (u32, u32)) -> bool {
         let frame = size.0 as u64 * size.1 as u64 * 4;
-        // the nodes' pictures, plus the one being built
-        (self.reachable().len() as u64).saturating_add(1).saturating_mul(frame) <= MAX_GRAPH_BYTES
+        let uses = self.reachable();
+        // the nodes' pictures, the maps effects read from layers, plus the one being built
+        let pictures = (uses.len() as u64).saturating_add(self.layer_maps(uses.keys().copied())).saturating_add(1);
+        pictures.saturating_mul(frame) <= MAX_GRAPH_BYTES
+    }
+
+    /// How many of `nodes` are effects that may read a map picture from a layer (their `Map`
+    /// input unlinked): each holds one more picture while it runs.
+    fn layer_maps(&self, nodes: impl Iterator<Item = u64>) -> u64 {
+        nodes
+            .filter(|id| match self.node(*id).map(|n| &n.kind) {
+                Some(k @ NodeKind::Effect { .. }) => k.input_named("Map").is_some_and(|i| self.source(*id, i).is_none()),
+                _ => false,
+            })
+            .count() as u64
     }
 
     /// Build the frame: `layer(id)` gives a layer's picture (the whole canvas, premultiplied),
@@ -487,7 +515,8 @@ impl CompGraph {
         let n = self.node(node)?;
         let frame_bytes = size.0 as u64 * size.1 as u64 * 4;
         let uses = self.reachable_from(node);
-        if (uses.len() as u64).saturating_add(1).saturating_mul(frame_bytes) > MAX_GRAPH_BYTES {
+        let maps = self.layer_maps(uses.keys().copied().chain(std::iter::once(node)));
+        if (uses.len() as u64).saturating_add(maps).saturating_add(1).saturating_mul(frame_bytes) > MAX_GRAPH_BYTES {
             return None;
         }
         let mut ev = Eval { graph: self, frame, size, layer, uses, done: HashMap::new() };
@@ -857,6 +886,53 @@ mod tests {
             _ => square(),
         };
         assert_eq!(g.render(0, (16, 16), &by_layer).unwrap().data, moved.data, "layer 7 as the map, the same move");
+    }
+
+    #[test]
+    fn changing_a_node_keeps_links_by_input_name() {
+        use tooncraft_fx::EffectKind as K;
+        // displace (Picture, Map) → light wrap (Picture, Background): the map link goes, the
+        // picture stays; light wrap → matte tone (Picture, Map): the background link goes
+        let displace = effect(K::Displace { layer: 7, amount_x: 2.0, amount_y: 0.0, brightness: false });
+        let (mut g, n) = chain(displace, &[(1, NodeKind::Colour { colour: [255, 0, 0, 255] })]);
+        assert!(g.source(n, 1).is_some());
+        g.set_kind(n, effect(K::LightWrap { radius: 2.0, intensity: 1.0 })).unwrap();
+        assert!(g.source(n, 0).is_some(), "Picture kept");
+        assert_eq!(g.source(n, 1), None, "a Map is not a Background");
+        let bg = g.add(NodeKind::Colour { colour: [0; 4] }, [0.0, 0.0]).unwrap();
+        g.link(CompLink { from: bg, to: n, input: 1 }).unwrap();
+        let tone = effect(K::MatteTone { layer: 7, colour: [0, 0, 0], amount: 1.0, offset_x: 0.0, offset_y: 0.0, softness: 0.0, highlight: false });
+        g.set_kind(n, tone.clone()).unwrap();
+        assert_eq!(g.source(n, 1), None, "a Background is not a Map");
+        // matte tone → displace: Map to Map
+        g.link(CompLink { from: bg, to: n, input: 1 }).unwrap();
+        g.set_kind(n, effect(K::Displace { layer: 7, amount_x: 1.0, amount_y: 0.0, brightness: false })).unwrap();
+        assert_eq!(g.source(n, 1), Some(bg), "Map follows Map");
+        // an effect that reads a layer's map counts that picture in the memory budget
+        let (g, _) = chain(tone, &[]);
+        let one_less = (MAX_GRAPH_BYTES / 4 / 4) as u32; // four pictures of this many pixels fit
+        let size = (one_less, 1);
+        assert!(g.reachable().len() == 2 && g.layer_maps(g.reachable().keys().copied()) == 1);
+        assert!(g.fits(size), "layer + effect + map + the frame: four pictures");
+        assert!(!g.fits((one_less + 1, 1)), "one pixel more and the map no longer fits");
+    }
+
+    #[test]
+    fn graphs_saved_before_ports_and_new_nodes_still_load() {
+        // a pass-3 graph: a mask with only `invert`, an effect with one input, no transform keys
+        let json = r#"{"enabled":true,"nodes":[
+            {"id":1,"kind":{"type":"layer","layer":1},"pos":[0,0]},
+            {"id":2,"kind":{"type":"effect","effect":{"kind":{"type":"blur","radius":1.0}}},"pos":[0,0]},
+            {"id":3,"kind":{"type":"mask","invert":true}},
+            {"id":4,"kind":{"type":"output"}}],
+            "links":[{"from":1,"to":2,"input":0},{"from":2,"to":3,"input":0},{"from":3,"to":4,"input":0}]}"#;
+        let g: CompGraph = serde_json::from_str::<CompGraph>(json).unwrap().sanitized();
+        assert_eq!(g.node(3).map(|n| &n.kind), Some(&NodeKind::Mask { invert: true, luma: false }));
+        assert_eq!(g.links.len(), 3);
+        assert!(g.active());
+        // no matte linked, inverted: everything is kept
+        let img = g.render(0, (4, 4), &|_| Some(picture([255, 0, 0, 255]))).unwrap();
+        assert_eq!(img.pixel(1, 1)[3], 255);
     }
 
     #[test]
