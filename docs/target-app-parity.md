@@ -161,7 +161,7 @@ Weight: 9
 | Animated brushes (a tip that changes per dab or per frame) | TV CS | D | M | An image tip of several cells side by side (`tip_cells`), shown in turn, at random or by timeline frame (`tip_order`) |
 | Brush blend modes (paint as multiply, behind, and so on) | TV CS PD | D | S | Behind, only on paint, multiply, screen, overlay, darken, lighten and add |
 | Brushes at large sizes stay real time | all | P | M | Every brush up to 1000 px stamps big dabs on several threads: dry, wet (watercolour, smudge, blur) and dual tips, and the watercolour edges at pen-up. Dry brushes stay inside a 60 Hz frame per dab (airbrush 1000 px 5.7 ms, chalk 1000 px 8.6 ms, lightly loaded machine). Wet brushes are measured only on a saturated machine so far (load 30–34 on 24 threads: watercolour 600 px 19.9 ms and 1000 px 36.0 ms a dab, blur 600 px 30.1 ms, watercolour pen-up 50–68 ms); an idle-machine run must show them inside 16.7 ms before this is D ([performance.md](performance.md)) |
-| Brush rendering on the GPU | TV CS PD | M | L | **Ours:** a craft-gpu dab path (RFC-0022) with the CPU path kept as the test oracle |
+| Brush rendering on the GPU | TV CS PD | P | L | **Ours:** a craft-gpu dab path (RFC-0022) with the CPU path kept as the test oracle. `tooncraft-gpu-brush` stamps round dry dabs (hardness, roundness, angle; paint, erase, build-up) in a wgpu compute pass through craft-gpu's job envelope and matches the CPU brush within one level (tested on a real adapter, skipped without one). Missing: the app does not use it for strokes yet |
 | Import of Photoshop ABR brushes | CS PD | D | M | Tips and basic settings (spacing, diameter, angle; hardness and roundness of computed tips) from v1, v2 and v6+ files through the shared craft-psd reader, into the brush library or as `.toonbrush` files ([interop](interop.md)) |
 | Import of a vendor's own brush packages | CS PD | O | M | Out of scope: the native brush formats of Clip Studio and Procreate are proprietary and undocumented |
 
@@ -249,7 +249,7 @@ Weight: 7
 | Lock transparency (paint only where there is paint) | all | D | S | Per layer; brushes (also wet ones) only recolour paint, fills are refused |
 | Paint behind existing paint | TV CS | D | S | Brush option "Behind" (not for wet brushes); the fill already paints under |
 | Recolour line art across drawings | TV TB CS | D | M | Recolour Layer: one colour becomes another in every drawing of the layer, edges keep their softness, one undo step |
-| Colour management: working space, profiles, soft proof | TV CS | M | M | |
+| Colour management: working space, profiles, soft proof | TV CS | D | M | Scene ▸ Colour Management: the shot's working space (sRGB, Display P3, wide RGB, Rec. 2020, ROMM RGB, linear sRGB or an ICC file kept with the shot), assigned or converted (drawings, vector lines, swatches, paper; one undo step); the canvas through the display profile (a preference, built in or an ICC file); View ▸ Soft Proof through a press, grey or RGB profile or an ICC file, with rendering intent, black point compensation, paper white and a gamut warning; PNG, TIFF, JPEG and WebP stills and sequences carry the working space's profile (APNG, animated WebP, ORA and EXR are written untagged), imported images are converted from an RGB profile of theirs (`set_working_space`, `set_proof_setup`; craft-cms). Tiles are converted one by one on screen, so the soft proof of semi-transparent overlaps is close, not exact |
 | 16-bit colour drawings | TV CS | M | L | |
 
 ## Layers
@@ -583,7 +583,7 @@ Weight: 4
 | Large shots stay real time (4K, 240 drawings) | TV TB | D | S | Measured: 24.1 fps, 0 dropped |
 | Fast open and save of large shots | all | D | S | 4K 240-drawing shot loads in 0.12 s |
 | Memory bounded on very long shots | TV TB | D | M | Drawings page to disk past a memory budget (1 GB by default); 2000-frame 4K shot scrubs at 317 MB peak ([performance.md](performance.md)) |
-| Effects rendered on the GPU | TV TB PD | M | L | **Ours:** craft-gpu (RFC-0022) with the CPU path as the oracle |
+| Effects rendered on the GPU | TV TB PD | M | L | **Ours:** craft-gpu (RFC-0022) with the CPU path as the oracle. The seam is in place (`tooncraft_fx::accel`): blurs and lookup tables run on an installed accelerator, which is installed only when it matches the CPU on a check set. Nothing runs on the GPU yet: it waits for storytold/craft-libs#3384, whose blur is a true Gaussian and needs a three-box mode to match ToonCraft's blur |
 
 ## Revision history
 
