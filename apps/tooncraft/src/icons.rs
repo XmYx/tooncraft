@@ -123,7 +123,7 @@ pub enum Icon {
 
 #[allow(dead_code, reason = "the shared icon family: the UI-pass shell, canvas and menu code draws from all of it; the tests paint every glyph")]
 impl Icon {
-    pub const ALL: [Icon; 96] = [
+    pub const ALL: [Icon; 97] = [
         Icon::Pencil,
         Icon::Ink,
         Icon::Airbrush,
