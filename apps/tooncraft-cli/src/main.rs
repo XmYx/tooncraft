@@ -83,6 +83,7 @@ impl Args {
                         | "psd"
                         | "levels"
                         | "layers"
+                        | "scene"
                         | "prores"
                         | "webp"
                         | "webp-frame"
