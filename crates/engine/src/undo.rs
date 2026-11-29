@@ -51,6 +51,8 @@ pub(crate) enum Part {
     Poses(Vec<tooncraft_doc::pose::Pose>),
     /// The shot's drawing library (its items, not their drawings).
     Library(Vec<tooncraft_doc::library::Item>),
+    /// Comments and drawn review notes.
+    Review(Box<tooncraft_doc::review::Review>),
     /// The compositing graph.
     Comp(Box<tooncraft_doc::comp::CompGraph>),
 }
@@ -72,6 +74,7 @@ impl Entry {
                 Part::Whole(p) => p.memory_bytes(),
                 // the links in palettes snapshots count too, so the budget sees them
                 Part::Palettes(v) => (tooncraft_doc::palette::link_runs(v) * 12) as u64,
+                Part::Review(r) => r.memory_bytes(),
                 Part::SwatchLinks(_, _, l) => (l.iter().map(|l| l.runs.len()).sum::<usize>() * 12) as u64,
                 _ => 0,
             })
@@ -118,6 +121,7 @@ impl Entry {
                     None => Part::SwatchLinks(pi, si, l),
                 },
                 Part::Poses(v) => Part::Poses(std::mem::replace(&mut p.poses, v)),
+                Part::Review(r) => Part::Review(Box::new(std::mem::replace(&mut p.review, *r))),
                 Part::Comp(g) => Part::Comp(Box::new(std::mem::replace(&mut p.comp, *g))),
                 Part::Library(l) => Part::Library(std::mem::replace(&mut p.library, l)),
                 Part::Pegs(g) => Part::Pegs(std::mem::replace(&mut p.pegs, g)),
