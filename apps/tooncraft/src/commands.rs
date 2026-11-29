@@ -254,6 +254,7 @@ pub static ALL: &[Cmd] = &[
     cmd("flip.prev", tlm!("Flip to the previous chosen frame"), None, G::Frame, Remap("Ctrl+Alt+Left"), |a, _, _| a.flip_step(false)),
     cmd("frame.prev_key", tlm!("Previous key drawing"), Some(Icon::MarkKey), G::Frame, Remap("Ctrl+Shift+Left"), |a, _, _| a.step_key(false)),
     cmd("frame.next_key", tlm!("Next key drawing"), Some(Icon::MarkKey), G::Frame, Remap("Ctrl+Shift+Right"), |a, _, _| a.step_key(true)),
+    cmd("layer.clean_scans", tlm!("Clean Up Scans…"), Some(Icon::Drawings), G::Layer, NoKey, |a, _, _| a.scan_ui.open = true),
     cmd("layer.prev", tlm!("Layer below"), None, G::Layer, Remap("Ctrl+Down"), |a, _, _| a.step_layer(false)),
     cmd("layer.next", tlm!("Layer above"), None, G::Layer, Remap("Ctrl+Up"), |a, _, _| a.step_layer(true)),
     cmd("frame.first", tlm!("First frame"), Some(Icon::First), G::Frame, Remap("Home"), |a, _, _| a.frame = 0),
@@ -355,6 +356,10 @@ pub static ALL: &[Cmd] = &[
     cmd("marker.toggle", tlm!("Add or remove a marker on this frame"), Some(Icon::Label), G::Timeline, Remap("Shift+M"), |a, _, _| {
         crate::timeline_extras::toggle_here(a)
     }),
+    toggle(cmd("review.pen", tlm!("Review Pen"), Some(Icon::Label), G::Timeline, NoKey, |a, _, _| a.review.pen = !a.review.pen), |a| a.review.pen),
+    toggle(cmd("review.show_notes", tlm!("Show Review Notes"), None, G::View, NoKey, |a, _, _| a.review.show = !a.review.show), |a| a.review.show),
+    cmd("review.next_comment", tlm!("Next open comment"), None, G::Timeline, NoKey, |a, _, _| crate::review_ui::jump(a, true)),
+    cmd("review.prev_comment", tlm!("Previous open comment"), None, G::Timeline, NoKey, |a, _, _| crate::review_ui::jump(a, false)),
     cmd("marker.next", tlm!("Next marker"), None, G::Timeline, Remap("Alt+."), |a, _, _| crate::timeline_extras::jump(a, true)),
     cmd("marker.prev", tlm!("Previous marker"), None, G::Timeline, Remap("Alt+,"), |a, _, _| crate::timeline_extras::jump(a, false)),
     cmd("timeline.zoom_in", tlm!("Zoom the timeline in"), None, G::Timeline, Remap("Alt+="), |a, _, _| a.tl.zoom_by(1.25)),
@@ -536,6 +541,11 @@ pub static ALL: &[Cmd] = &[
     when(cmd("cell.hold_8", tlm!("8 frames"), None, G::Frame, NoKey, mc::run_hold), mc::has_drawing),
     toggle(when(cmd("cell.mark_key", tlm!("Key"), Some(Icon::MarkKey), G::Frame, NoKey, mc::run_mark), mc::has_drawing), mc::is_key),
     toggle(when(cmd("cell.mark_breakdown", tlm!("Breakdown"), Some(Icon::MarkBreakdown), G::Frame, NoKey, mc::run_mark), mc::has_drawing), mc::is_breakdown),
+    when(cmd("frame.add_inbetweens", tlm!("Add Inbetweens"), None, G::Frame, NoKey, |a, _, _| crate::timing_panel::add_inbetweens(a)), mc::has_drawing),
+    when(
+        cmd("frame.generate_inbetweens", tlm!("Generate Inbetweens"), None, G::Frame, NoKey, |a, _, _| crate::timing_panel::generate_inbetweens(a)),
+        mc::has_drawing,
+    ),
     toggle(when(cmd("cell.mark_inbetween", tlm!("In-between"), Some(Icon::MarkInbetween), G::Frame, NoKey, mc::run_mark), mc::has_drawing), mc::is_inbetween),
     toggle(when(cmd("cell.mark_none", tlm!("No Mark"), None, G::Frame, NoKey, mc::run_mark), mc::has_drawing), mc::is_unmarked),
     cmd("cell.copy", tlm!("Copy Frames"), Some(Icon::Copy), G::Frame, NoKey, mc::run_cells),
@@ -586,6 +596,7 @@ pub static ALL: &[Cmd] = &[
     when(cmd("shot.move_down", tlm!("Move Shot Down"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::move_shot(a, 1)), crate::shots_panel::has_next),
     when(cmd("shot.remove", tlm!("Remove Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::remove_shot(a)), crate::shots_panel::has_others),
     toggle(cmd("layer.reference", tlm!("Reference Layer"), None, G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::is_reference),
+    toggle(cmd("layer.guide", tlm!("Guide Layer"), None, G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::is_guide),
     toggle(cmd("layer.adjustment", tlm!("Adjustment Layer"), Some(Icon::Effects), G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::is_adjustment),
     when(cmd("layer.mask_add", tlm!("Add Layer Mask"), None, G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::no_mask),
     toggle(
@@ -601,6 +612,16 @@ pub static ALL: &[Cmd] = &[
         crate::layer_fx::is_inverted,
     ),
     when(cmd("layer.mask_remove", tlm!("Remove Layer Mask"), None, G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::has_mask),
+    // the compositing graph (the Compositing panel; node commands act on the node last clicked)
+    cmd("comp.add_node", tlm!("Add Compositing Node…"), Some(Icon::Nodes), G::Layer, NoKey, crate::comp_panel::run),
+    when(cmd("comp.from_layers", tlm!("Build Compositing Graph From Layers"), Some(Icon::Nodes), G::Layer, NoKey, crate::comp_panel::run), not_stroking),
+    toggle(
+        when(cmd("comp.enabled", tlm!("Use the Compositing Graph"), None, G::Layer, NoKey, crate::comp_panel::run), crate::comp_panel::has_nodes),
+        crate::comp_panel::is_enabled,
+    ),
+    when(cmd("comp.view_node", tlm!("View Node"), None, G::Layer, NoKey, crate::comp_panel::run), crate::comp_panel::has_target),
+    when(cmd("comp.disconnect_node", tlm!("Disconnect Node"), None, G::Layer, NoKey, crate::comp_panel::run), crate::comp_panel::target_linked),
+    when(cmd("comp.delete_node", tlm!("Delete Node"), Some(Icon::Delete), G::Layer, NoKey, crate::comp_panel::run), crate::comp_panel::has_target),
     toggle(cmd("layer.label_red", tlm!("Red"), Some(Icon::Label), G::Layer, NoKey, mc::run_label), mc::label_red),
     toggle(cmd("layer.label_orange", tlm!("Orange"), Some(Icon::Label), G::Layer, NoKey, mc::run_label), mc::label_orange),
     toggle(cmd("layer.label_yellow", tlm!("Yellow"), Some(Icon::Label), G::Layer, NoKey, mc::run_label), mc::label_yellow),

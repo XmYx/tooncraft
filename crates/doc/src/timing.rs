@@ -234,6 +234,7 @@ mod tests {
             adjustment: false,
             reference: false,
             sequence: None,
+            guide: false,
             cells,
         }
     }

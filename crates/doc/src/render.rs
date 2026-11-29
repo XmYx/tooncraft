@@ -28,11 +28,26 @@ pub struct RenderOptions {
     /// A map applied to the whole canvas before compositing (canvas pixels → output pixels);
     /// the fill uses it to see the picture in a pegged layer's own space.
     pub space: Option<Affine>,
+    /// Composite with 16 bits per channel (exports of a 16-bit shot; see `tooncraft_raster::deep`).
+    pub deep: bool,
+    /// Draw guide layers ([`crate::Layer::guide`]): on for the screen, off (the default) for
+    /// every export, so a forgotten export path still leaves them out.
+    pub guides: bool,
 }
 
 impl Default for RenderOptions {
     fn default() -> Self {
-        Self { paper: true, onion_layer: None, light_table: false, only_layer: None, references_with: None, space: None, effects: true }
+        Self {
+            paper: true,
+            onion_layer: None,
+            light_table: false,
+            only_layer: None,
+            references_with: None,
+            space: None,
+            effects: true,
+            deep: false,
+            guides: false,
+        }
     }
 }
 
@@ -42,7 +57,15 @@ pub fn render_frame(p: &Project, frame: u32, o: RenderOptions) -> RgbaImage {
     render_region(p, frame, (0, 0, p.width(), p.height()), o)
 }
 
-fn background(p: &Project, origin: (u32, u32), w: u32, h: u32, paper: bool) -> RgbaImage {
+fn background(p: &Project, origin: (u32, u32), w: u32, h: u32, paper: bool, deep: bool) -> RgbaImage {
+    let mut img = background8(p, origin, w, h, paper);
+    if deep {
+        img.make_deep();
+    }
+    img
+}
+
+fn background8(p: &Project, origin: (u32, u32), w: u32, h: u32, paper: bool) -> RgbaImage {
     if !paper {
         return RgbaImage::transparent(w, h);
     }
@@ -94,7 +117,7 @@ pub fn render_region(p: &Project, frame: u32, rect: (u32, u32, u32, u32), o: Ren
     if o.effects && (x, y, w, h) != (0, 0, p.width(), p.height()) && (uses_effects(p, frame, o) || uses_graph(p, o)) {
         return render_region(p, frame, (0, 0, p.width(), p.height()), o).crop(x, y, w, h);
     }
-    let mut img = background(p, (x, y), w, h, o.paper);
+    let mut img = background(p, (x, y), w, h, o.paper, o.deep);
     let space = o.space.unwrap_or(Affine::IDENTITY);
     let map = |li: usize, f: u32| non_identity(p.layer_transform(li, f).then(&space));
     if o.light_table && p.light_table.enabled {
@@ -171,6 +194,10 @@ fn layers(p: &Project, frame: u32, img: &mut RgbaImage, origin: (u32, u32), o: R
     let mut li = 0;
     while li < n {
         let Some(layer) = p.layers.get(li) else { break };
+        if layer.guide && !o.guides {
+            li += 1;
+            continue;
+        }
         if let Some(cur) = o.references_with
             && li != cur
             && !layer.reference
@@ -181,7 +208,7 @@ fn layers(p: &Project, frame: u32, img: &mut RgbaImage, origin: (u32, u32), o: R
         let (visible, opacity) = p.effective_at(layer, frame);
         if let Some(only) = only {
             if only == li {
-                let mut out = RgbaImage::transparent(w, h);
+                let mut out = RgbaImage::transparent_like(img);
                 draw_layer(p, li, frame, &mut out, origin, o, BlendMode::Normal, opacity, &map);
                 if let Some(m) = owners.get(li).copied().flatten() {
                     apply_matte(p, m, frame, &mut out, origin, o, &map);
@@ -302,7 +329,7 @@ fn draw_layer(
     {
         draw(s, dst, origin, t.as_ref(), opacity, None);
     } else if let Some(s) = drawing {
-        let mut top = RgbaImage::transparent(dst.width, dst.height);
+        let mut top = RgbaImage::transparent_like(dst);
         draw(s, &mut top, origin, t.as_ref(), opacity, None);
         dst.blend_image(&top, mode);
     }
@@ -527,6 +554,16 @@ fn apply_matte(
     }
 }
 
+/// One compositing-graph node's picture at `frame` (see [`crate::comp::CompGraph::render_node`]),
+/// each layer as the graph sees it, for the node viewer. `None`: no such node, or over the
+/// graph's memory budget.
+pub fn render_comp_node(p: &Project, node: u64, frame: u32) -> Option<RgbaImage> {
+    let o = RenderOptions::default();
+    let full = (0, 0, p.width(), p.height());
+    let layer = |id: u64| p.layer_index(crate::LayerId(id)).map(|li| render_region(p, frame, full, layer_alone(o, li)));
+    p.comp.render_node(node, frame, (p.width(), p.height()), &layer)
+}
+
 /// Does the compositing graph build this picture? Only for a whole composite with effects on:
 /// a single layer, the fill's reference pictures and effect-free renders use the layer stack.
 fn uses_graph(p: &Project, o: RenderOptions) -> bool {
@@ -567,7 +604,7 @@ pub fn render_camera(p: &Project, frame: u32, o: RenderOptions) -> RgbaImage {
         return render_frame(p, frame, o);
     }
     let (w, h) = (p.width(), p.height());
-    let mut out = background(p, (0, 0), w, h, o.paper);
+    let mut out = background(p, (0, 0), w, h, o.paper, o.deep);
     if uses_graph(p, o) {
         // the compositing graph builds the frame from each layer filmed on its own
         let layer = |id: u64| p.layer_index(crate::LayerId(id)).map(|li| render_camera(p, frame, layer_alone(o, li)));
@@ -760,6 +797,23 @@ mod tests {
             e.enabled = false;
         }
         assert_eq!(render_frame(&p, 0, RenderOptions::default()), plain);
+    }
+
+    #[test]
+    fn guide_layers_show_on_screen_and_stay_out_of_renders() {
+        let mut p = Project::new("t", 8, 8, 24, 1).unwrap();
+        let red = p.add_drawing(None).unwrap();
+        p.drawing_mut(red).unwrap().tile_mut(0).unwrap().bytes_mut()[0..4].copy_from_slice(&[255, 0, 0, 255]);
+        p.layers[0].cells = vec![Cell::Key(red)];
+        p.layers[0].guide = true;
+        let export = RenderOptions { paper: false, ..Default::default() };
+        let screen = RenderOptions { guides: true, ..export };
+        assert_eq!(render_frame(&p, 0, export).pixel(0, 0)[3], 0, "left out by default");
+        assert_eq!(render_frame(&p, 0, RenderOptions { only_layer: Some(0), ..export }).pixel(0, 0)[3], 0, "and from per-layer renders");
+        assert_eq!(render_camera(&p, 0, export).pixel(0, 0)[3], 0, "and from the camera");
+        assert_eq!(render_frame(&p, 0, screen).pixel(0, 0), [255, 0, 0, 255], "shown on screen");
+        p.layers[0].guide = false;
+        assert_eq!(render_frame(&p, 0, export).pixel(0, 0), [255, 0, 0, 255]);
     }
 
     #[test]

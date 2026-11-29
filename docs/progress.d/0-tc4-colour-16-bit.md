@@ -1,0 +1,1 @@
+- 2026-11-29: 16-bit colour drawings. A shot can keep 16 bits per channel (Scene ▸ Colour Management, `set_bit_depth`): drawings store a residual plane beside their 8-bit pixels, the dry brushes paint at 16 bits so faint glazes add up, 16-bit PNG and TIFF import keeps 16 bits and PNG and TIFF exports are written at 16 bits.
