@@ -455,6 +455,15 @@ pub static ALL: &[Cmd] = &[
     ),
     cmd("view.reset_panels", tlm!("Reset Panels"), None, G::View, NoKey, |a, _, _| a.workspace = crate::dock::Workspace::default()),
     // ── help ──
+    // ── scripts (the Script panel) ──
+    cmd("script.run", tlm!("Run Script"), Some(Icon::Script), G::Edit, Remap("F5"), |a, _, _| {
+        a.workspace.raise(Pane::Script);
+        crate::script_panel::run_editor(a)
+    }),
+    cmd("script.new", tlm!("New Script"), None, G::File, NoKey, |a, _, _| crate::script_panel::new_or_open(a, crate::script_panel::Discard::New)),
+    cmd("script.open", tlm!("Open Script…"), None, G::File, NoKey, |a, _, _| crate::script_panel::new_or_open(a, crate::script_panel::Discard::Open)),
+    cmd("script.save", tlm!("Save Script"), None, G::File, NoKey, |a, _, _| crate::script_panel::save(a)),
+    cmd("script.save_as", tlm!("Save Script As…"), None, G::File, NoKey, |a, _, _| crate::script_panel::save_as(a)),
     cmd("help.shortcuts", tlm!("Keyboard Shortcuts"), None, G::Help, NoKey, |a, _, _| a.show_shortcuts = true),
     cmd("help.icons", tlm!("Icon Reference"), Some(Icon::Palettes), G::Help, NoKey, |a, _, _| a.show_icons = true),
     cmd("help.about", tlm!("About ToonCraft"), None, G::Help, NoKey, |a, _, _| a.show_about = true),
@@ -502,8 +511,11 @@ pub static ALL: &[Cmd] = &[
     toggle(when(cmd("layer.clip", tlm!("Clip to Layer Below"), None, G::Layer, NoKey, mc::run_layer_flag), mc::not_bottom), mc::is_clipped),
     cmd("layer.rename", tlm!("Rename Layer…"), Some(Icon::Rename), G::Layer, NoKey, mc::run_layer),
     cmd("layer.add_above", tlm!("Add Layer Above"), Some(Icon::Add), G::Layer, NoKey, mc::run_layer),
-    cmd("layer.add_figure", tlm!("Add Posable Figure"), None, G::Layer, NoKey, crate::model_ui::run),
-    cmd("layer.add_model", tlm!("Add 3D Model…"), None, G::Layer, NoKey, crate::model_ui::run),
+    cmd("layer.add_figure", tlm!("Add Posable Figure"), Some(Icon::Add), G::Layer, NoKey, crate::model_ui::run),
+    cmd("layer.add_model", tlm!("Add 3D Model…"), Some(Icon::Add), G::Layer, NoKey, crate::model_ui::run),
+    cmd("camera.set_turn_key", tlm!("Set Camera Turn Key"), Some(Icon::Camera), G::View, NoKey, crate::views::run_space),
+    cmd("view.space_reset", tlm!("Reset Space View"), Some(Icon::SecondView), G::View, NoKey, crate::views::run_space),
+    cmd("view.space_film", tlm!("Film from Here"), Some(Icon::Camera), G::View, NoKey, crate::views::run_space),
     cmd("layer.duplicate", tlm!("Duplicate Layer"), Some(Icon::Duplicate), G::Layer, NoKey, mc::run_layer),
     when(cmd("layer.delete", tlm!("Delete Layer"), Some(Icon::Delete), G::Layer, NoKey, mc::run_layer), mc::not_last),
     when(cmd("layer.merge_down", tlm!("Merge Down"), Some(Icon::MergeDown), G::Layer, NoKey, mc::run_layer), mc::not_bottom),
@@ -706,8 +718,8 @@ mod tests {
         ] {
             assert!(get(id).is_some_and(|c| matches!(c.key, Key::Remap(_))), "{id}");
         }
-        // 51, then the zoom and rotate-view tools, then the radial menu, then the clone stamp, then quick mask, then liquify, then the contour tool
-        assert_eq!(remappable().count(), 58);
+        // 51, then the zoom and rotate-view tools, then the radial menu, then the clone stamp, then quick mask, then liquify, then the contour tool, then Run Script
+        assert_eq!(remappable().count(), 59);
     }
 
     #[test]

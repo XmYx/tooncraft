@@ -26,8 +26,25 @@ fn refuse(why: impl Into<String>) -> EngineError {
 
 /// A layer next to `layer` with everything of it: its look, and a private copy of every drawing
 /// it exposes. The copy goes just above the original.
+/// Triangles of all the meshes on model layers in the shot (they share
+/// [`tooncraft_doc::model3d::MAX_SHOT_MODEL_TRIANGLES`]).
+pub(crate) fn model_triangles(p: &tooncraft_doc::Project) -> usize {
+    p.layers
+        .iter()
+        .filter_map(|l| match l.model.as_ref().map(|m| &m.source) {
+            Some(tooncraft_doc::model3d::ModelSource::Mesh(m)) => Some(m.triangles.len()),
+            _ => None,
+        })
+        .sum()
+}
+
 pub(crate) fn duplicate(e: &mut Engine, layer: usize) -> Result<()> {
     let src = e.project.layer(layer)?.clone();
+    if let Some(tooncraft_doc::model3d::ModelSource::Mesh(m)) = src.model.as_ref().map(|m| &m.source)
+        && model_triangles(&e.project) + m.triangles.len() > tooncraft_doc::model3d::MAX_SHOT_MODEL_TRIANGLES
+    {
+        return Err(crate::EngineError::ModelsTooLarge);
+    }
     let before = Part::Layers(e.project.layers.clone());
     let mut made = Vec::new();
     match build_copy(e, layer, &src, &mut made) {

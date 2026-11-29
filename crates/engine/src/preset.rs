@@ -1,5 +1,5 @@
 //! Brush presets (`.toonbrush`): a ZIP with `brush.json` (every setting), and for image tips
-//! `tip.png`, for a grain image `grain.png` — portable between shots and machines. The format is
+//! `tip.png`, for a grain image `grain.png`, for a dual tip's second image `dual.png` — portable between shots and machines. The format is
 //! documented in `docs/toonbrush-format.md`.
 
 use std::path::Path;
@@ -24,6 +24,8 @@ struct PresetJson {
     tip_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     grain_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dual_name: Option<String>,
 }
 
 /// A brush with its name and the images it needs.
@@ -36,6 +38,8 @@ pub struct Preset {
     pub tip: Option<Tip>,
     /// A grain image: the value is the height, light is a peak.
     pub grain: Option<Tip>,
+    /// The dual tip's second image (the brush's `dual.tip` is `None` here, like `tip`).
+    pub dual: Option<Tip>,
 }
 
 /// A tip from an image file (any format craft-image-codecs reads), scaled down to fit 1024 px.
@@ -82,7 +86,13 @@ pub fn grain_from_image(path: &str) -> Result<Tip, String> {
 
 impl Preset {
     pub fn new(name: &str, brush: &Brush, tip: Option<&Tip>, grain: Option<&Tip>) -> Self {
-        Preset { name: name.chars().take(200).collect(), brush: Brush { tip: None, grain_image: None, ..*brush }, tip: tip.cloned(), grain: grain.cloned() }
+        Preset { name: name.chars().take(200).collect(), brush: strip_ids(brush), tip: tip.cloned(), grain: grain.cloned(), dual: None }
+    }
+
+    /// The preset with the dual tip's second image.
+    pub fn with_dual(mut self, dual: Option<&Tip>) -> Self {
+        self.dual = dual.cloned();
+        self
     }
 
     /// The file's bytes.
@@ -94,19 +104,21 @@ impl Preset {
             brush: self.brush,
             tip_name: self.tip.as_ref().map(|t| t.name.clone()),
             grain_name: self.grain.as_ref().map(|t| t.name.clone()),
+            dual_name: self.dual.as_ref().map(|t| t.name.clone()),
         };
         let mut zip = craft_zip::Writer::new();
         let z = |e: craft_zip::Error| e.to_string();
         zip.add("mimetype", MIMETYPE.as_bytes(), craft_zip::Compression::Stored).map_err(z)?;
         zip.add("brush.json", &serde_json::to_vec_pretty(&json).map_err(|e| e.to_string())?, craft_zip::Compression::Deflated).map_err(z)?;
-        if let Some(t) = &self.tip {
+        for (entry, tip) in [("tip.png", &self.tip), ("dual.png", &self.dual)] {
+            let Some(t) = tip else { continue };
             // black ink with the tip's coverage as alpha
             let mut img = tooncraft_raster::RgbaImage::transparent(t.width, t.height);
             for (i, a) in t.alpha.iter().enumerate() {
                 img.set_pixel(i as u32 % t.width, i as u32 / t.width, [0, 0, 0, *a]);
             }
             let png = tooncraft_format::encode_png(&img).map_err(|e| e.to_string())?;
-            zip.add("tip.png", &png, craft_zip::Compression::Stored).map_err(z)?;
+            zip.add(entry, &png, craft_zip::Compression::Stored).map_err(z)?;
         }
         if let Some(g) = &self.grain {
             // an opaque grey image: the height as the brightness
@@ -139,11 +151,15 @@ impl Preset {
             Some(png) => Some(grain_from_bytes(&png, p.grain_name.as_deref().unwrap_or("grain"))?),
             None => None,
         };
-        let mut brush = Brush { tip: None, grain_image: None, ..p.brush }.sanitized();
+        let dual = match zip.read("dual.png", 64 << 20).map_err(|e| e.to_string())? {
+            Some(png) => Some(tip_from_bytes(&png, p.dual_name.as_deref().unwrap_or("dual"))?),
+            None => None,
+        };
+        let mut brush = strip_ids(&p.brush).sanitized();
         if brush.grain_kind == GrainKind::Image && grain.is_none() {
             brush.grain_kind = GrainKind::Paper;
         }
-        Ok(Preset { name: p.name.chars().take(200).collect(), brush, tip, grain })
+        Ok(Preset { name: p.name.chars().take(200).collect(), brush, tip, grain, dual })
     }
 
     /// Write the preset to `path` (atomically).
@@ -159,6 +175,11 @@ impl Preset {
         }
         Preset::from_bytes(&std::fs::read(path).map_err(|e| e.to_string())?)
     }
+}
+
+/// The brush without its ids into a shot's tip table (they mean nothing outside that shot).
+fn strip_ids(brush: &Brush) -> Brush {
+    Brush { tip: None, grain_image: None, dual: brush.dual.map(|d| tooncraft_brush::Dual { tip: None, ..d }), ..*brush }
 }
 
 /// Write a preset file with a tip and no grain image.
@@ -241,6 +262,20 @@ mod tests {
         assert_eq!(back.name, "Wash");
         assert_eq!(back.grain.map(|g| g.alpha), Some(grain.alpha));
         assert!(back.tip.is_none());
+    }
+
+    #[test]
+    fn a_dual_tip_and_its_image_survive_a_round_trip() {
+        let dual = tooncraft_brush::Dual { tip: Some(42), size: 0.6, mode: tooncraft_brush::DualMode::Subtract, ..Default::default() };
+        let brush = Brush { dual: Some(dual), ..Brush::preset(BrushKind::Ink) };
+        let image = Tip::new("sponge", 2, 2, vec![255, 0, 0, 255]).unwrap();
+        let back = Preset::from_bytes(&Preset::new("Sponge", &brush, None, None).with_dual(Some(&image)).to_bytes().unwrap()).unwrap();
+        // the shot's tip id means nothing outside the shot: the image travels beside the brush
+        assert_eq!(back.brush.dual, Some(tooncraft_brush::Dual { tip: None, ..dual }));
+        assert_eq!(back.dual.map(|t| (t.name, t.alpha)), Some(("sponge".to_string(), image.alpha)));
+        // without the image, the second tip is round
+        let plain = Preset::from_bytes(&Preset::new("Round", &brush, None, None).to_bytes().unwrap()).unwrap();
+        assert_eq!((plain.dual, plain.brush.dual.and_then(|d| d.tip)), (None, None));
     }
 
     #[test]

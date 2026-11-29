@@ -107,9 +107,16 @@ pub fn section(app: &mut ToonApp, ui: &mut egui::Ui) {
     let mut k = model.key_at(frame);
     let mut changed = false;
     egui::Grid::new("model-place-grid").num_columns(4).spacing(vec2(8.0, 5.0)).show(ui, |ui| {
+        // each field commits once, when its drag ends or it loses focus: one undo step an edit
         let mut field = |ui: &mut egui::Ui, label: &str, v: &mut f32, speed: f64, suffix: &str| {
             let l = ui.label(label);
-            changed |= ui.add(egui::DragValue::new(v).speed(speed).suffix(suffix).max_decimals(2)).labelled_by(l.id).changed();
+            let id = ui.make_persistent_id(("model-place", label));
+            let mut held = crate::panels::held_value(ui, id, *v);
+            let r = ui.add(egui::DragValue::new(&mut held).speed(speed).suffix(suffix).max_decimals(2)).labelled_by(l.id);
+            if let Some(nv) = crate::panels::held_commit(ui, id, &r, held, *v) {
+                *v = nv;
+                changed = true;
+            }
         };
         field(ui, tl!("Model X"), &mut k.x, 1.0, "");
         field(ui, tl!("Model Y"), &mut k.y, 1.0, "");
@@ -162,8 +169,14 @@ pub fn section(app: &mut ToonApp, ui: &mut egui::Ui) {
         {
             let l = ui.label(label);
             if let Some(v) = t.get_mut(i) {
-                posed |=
-                    ui.add(egui::DragValue::new(v).speed(0.5).range(-720.0..=720.0).suffix("°").max_decimals(1)).labelled_by(l.id).on_hover_text(tip).changed();
+                let id = ui.make_persistent_id(("model-joint-turn", joint, i));
+                let mut held = crate::panels::held_value(ui, id, *v);
+                let r =
+                    ui.add(egui::DragValue::new(&mut held).speed(0.5).range(-720.0..=720.0).suffix("°").max_decimals(1)).labelled_by(l.id).on_hover_text(tip);
+                if let Some(nv) = crate::panels::held_commit(ui, id, &r, held, *v) {
+                    *v = nv;
+                    posed = true;
+                }
             }
             ui.end_row();
         }

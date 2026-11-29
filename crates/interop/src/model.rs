@@ -157,5 +157,8 @@ f 1 2 3 4\nf 5 8 7 6\nf 1 5 6 2\nf 2 6 7 3\nf 3 7 8 4\nf 5 1 4 8\n";
         // faces naming points that are not there are left out, not followed
         assert!(read_model(b"v 0 0 0\nf 1 2 3\n", "x.obj").is_err());
         assert!(read_model_file(Path::new("/nonexistent/model.glb")).is_err());
+        // a glTF whose buffer is another file is refused (nothing outside the file is opened)
+        let external = br#"{"asset":{"version":"2.0"},"buffers":[{"uri":"mesh.bin","byteLength":36}],"bufferViews":[{"buffer":0,"byteLength":36}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}],"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"nodes":[{"mesh":0}],"scenes":[{"nodes":[0]}],"scene":0}"#;
+        assert!(read_model(external, "x.gltf").is_err());
     }
 }

@@ -26,6 +26,9 @@ pub const MAX_SHOT_MODEL_TRIANGLES: usize = 250_000;
 pub const MAX_MODEL_VERTICES: usize = 300_000;
 /// Most pixels one model picture may have.
 pub const MAX_MODEL_PIXELS: u64 = 4096 * 4096;
+/// Most pixel tests one model picture may take, as a multiple of its area (triangles' boxes
+/// added up): what is left of a model past it is not drawn.
+pub const MODEL_FILL_BUDGET: u64 = 32;
 /// Most placement or pose keys on one model layer.
 pub const MAX_MODEL_KEYS: usize = 10_000;
 /// Smallest and largest model size on the drawing plane (canvas pixels).
@@ -604,9 +607,17 @@ fn norm(a: [f32; 3]) -> [f32; 3] {
 /// buffer keeps the nearest surface, and the look decides the shading. Outlines go where the
 /// depth jumps or the shape ends.
 pub fn render_model(model: &ModelLayer, frame: u32, view: &View3d, (w, h): (u32, u32)) -> RgbaImage {
+    render_model_counted(model, frame, view, (w, h)).0
+}
+
+/// [`render_model`], with the pixel tests it took (at most [`MODEL_FILL_BUDGET`] times the
+/// picture's area, so a hostile mesh of huge triangles cannot stall a render).
+pub fn render_model_counted(model: &ModelLayer, frame: u32, view: &View3d, (w, h): (u32, u32)) -> (RgbaImage, u64) {
     if w == 0 || h == 0 || w as u64 * h as u64 > MAX_MODEL_PIXELS {
-        return RgbaImage::transparent(w.min(1), h.min(1));
+        return (RgbaImage::transparent(w.min(1), h.min(1)), 0);
     }
+    let mut budget = MODEL_FILL_BUDGET.saturating_mul(w as u64 * h as u64);
+    let mut spent = 0u64;
     let mesh = model.mesh_at(frame);
     let place = model.placement(frame, view);
     let (wu, hu) = (w as usize, h as usize);
@@ -646,7 +657,12 @@ pub fn render_model(model: &ModelLayer, frame: u32, view: &View3d, (w, h): (u32,
                 c.map(|v| (v as f32 * shade).round().clamp(0.0, 255.0) as u8)
             }
         };
-        fill_triangle([a, b, cc], (wu, hu), &mut depth, &mut colour, px);
+        let cost = fill_triangle([a, b, cc], (wu, hu), &mut depth, &mut colour, px, budget);
+        spent += cost;
+        budget = budget.saturating_sub(cost);
+        if budget == 0 {
+            break;
+        }
     }
     let mut out = RgbaImage::transparent(w, h);
     let ink = [40u8, 36, 34, 255];
@@ -670,20 +686,26 @@ pub fn render_model(model: &ModelLayer, frame: u32, view: &View3d, (w, h): (u32,
             out.set_pixel(x as u32, y as u32, if line { ink } else { [c[0], c[1], c[2], 255] });
         }
     }
-    out
+    (out, spent)
 }
 
 /// Fill one screen triangle (x, y in pixels, z the distance) into the depth and colour buffers.
-fn fill_triangle(t: [(f32, f32, f32); 3], (w, h): (usize, usize), depth: &mut [f32], colour: &mut [[u8; 3]], px: [u8; 3]) {
+/// Returns the pixels it tested; a triangle whose box is larger than `budget` is not drawn and
+/// costs the whole budget.
+fn fill_triangle(t: [(f32, f32, f32); 3], (w, h): (usize, usize), depth: &mut [f32], colour: &mut [[u8; 3]], px: [u8; 3], budget: u64) -> u64 {
     let [a, b, c] = t;
     let area = (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
     if area.is_nan() || area.abs() <= 1e-6 {
-        return;
+        return 0;
     }
     let x0 = a.0.min(b.0).min(c.0).floor().max(0.0) as usize;
     let y0 = a.1.min(b.1).min(c.1).floor().max(0.0) as usize;
     let x1 = (a.0.max(b.0).max(c.0).ceil().max(0.0) as usize).min(w);
     let y1 = (a.1.max(b.1).max(c.1).ceil().max(0.0) as usize).min(h);
+    let cost = (x1.saturating_sub(x0) as u64) * (y1.saturating_sub(y0) as u64);
+    if cost > budget {
+        return budget;
+    }
     // 1 / z interpolates linearly on the screen
     let (ia, ib, ic) = (1.0 / a.2, 1.0 / b.2, 1.0 / c.2);
     for y in y0..y1 {
@@ -710,6 +732,7 @@ fn fill_triangle(t: [(f32, f32, f32); 3], (w, h): (usize, usize), depth: &mut [f
             }
         }
     }
+    cost
 }
 
 #[cfg(test)]
@@ -840,6 +863,46 @@ mod tests {
         let mut cam = Camera::default();
         cam.set(crate::CameraKey { frame: 0, x: 50.0, y: 50.0, zoom: 50.0, angle: 0.0 });
         assert_eq!(ink(&render_model(&behind, 0, &cam.view3d(0, 100, 100), (100, 100))), 0);
+    }
+
+    #[test]
+    fn huge_triangles_cannot_stall_a_render() {
+        // many triangles each covering the whole picture
+        let n = 5_000;
+        let mut mesh = Mesh3d::default();
+        for i in 0..n {
+            let z = i as f32 * 1e-4;
+            let b = mesh.positions.len() as u32;
+            mesh.positions.extend([[-5.0, -5.0, z], [5.0, -5.0, z], [0.0, 5.0, z]]);
+            mesh.triangles.push([b, b + 1, b + 2]);
+            mesh.colours.push([1, 2, 3]);
+        }
+        let m = ModelLayer::new(ModelSource::Mesh(Arc::new(mesh)), 64, 64);
+        let (img, spent) = render_model_counted(&m, 0, &rest(64, 64), (64, 64));
+        assert!(spent <= MODEL_FILL_BUDGET * 64 * 64, "{spent}");
+        assert!(ink(&img) > 0, "what fits the budget is drawn");
+    }
+
+    #[test]
+    fn a_shot_loads_with_its_meshes_within_the_shared_budget() {
+        let big = Arc::new(Mesh3d {
+            positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            triangles: vec![[0, 1, 2]; MAX_MODEL_TRIANGLES],
+            colours: vec![[9, 9, 9]; MAX_MODEL_TRIANGLES],
+        });
+        let p = crate::Project::new("m", 64, 64, 24, 2).unwrap();
+        let mut layers = Vec::new();
+        for _ in 0..4 {
+            let mut l = p.layers[0].clone();
+            l.model = Some(ModelLayer::new(ModelSource::Mesh(big.clone()), 64, 64));
+            layers.push(l);
+        }
+        let loaded =
+            crate::Project::from_parts("m".into(), (64, 64), 24, 2, p.paper.clone(), layers, Default::default(), p.onion.clone(), p.light_table.clone())
+                .unwrap();
+        let meshes = loaded.layers.iter().filter(|l| matches!(l.model.as_ref().map(|m| &m.source), Some(ModelSource::Mesh(_)))).count();
+        assert_eq!(meshes, MAX_SHOT_MODEL_TRIANGLES / MAX_MODEL_TRIANGLES, "the meshes past the shot's budget are dropped");
+        assert_eq!(loaded.layers.len(), 4, "their layers stay");
     }
 
     #[test]

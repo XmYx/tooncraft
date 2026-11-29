@@ -30,6 +30,7 @@ are due in the pull request that proposes ToonCraft. Until then every label is p
 | Mirror view | Descriptive | Use |
 | Purge unused drawings | Our wording | Use |
 | Paper, Paper grain | Descriptive | Use |
+| Script panel, Script workspace, Run, Go to Line, Functions and objects | Generic words for editing and running a script; used descriptively by many apps | Use (common) |
 | Save New Version | Descriptive; common phrase | Use |
 | Paste as New Drawings, Paste Frames Moving Later Frames | Our wording | Use |
 | Reverse Selected Frames, Repeat Selected Frames | Descriptive (instead of vendor terms for cycles) | Use |
@@ -58,6 +59,7 @@ are due in the pull request that proposes ToonCraft. Until then every label is p
 | Drawing Library (panel), Add Frames to Library, Insert Item, Insert Item Linked, Remove from Library | Generic library words and our wording | Use (common) |
 | Animated WebP (lossless or lossy), WebP Image, TGA Sequence, TIFF Sequence, Layered PSD / PSB, All Frames | Format names (rule 3: formats we support) and our wording | Use |
 | Dynamics, Curve, Scatter, Jitter, Tip shape, Roundness, Tip angle | Generic brush words; our wording for the per-input response curves | Use |
+| Dual tip, Second tip; masking "Both tips", "The fainter tip", "Cut out by the second tip" | Plain words for a second tip masking the first; avoids the reference apps' names for it | Use |
 | Grain texture, Grain from Image, Canvas weave, Speckle, Clouds | Descriptive | Use |
 | Wet mixing, Colour pickup, Watercolour, Smudge, Smear fade | Generic painting words | Use (common) |
 | Undo History, Step, Recent colours, Blur, Fine blur | Generic words | Use (common) |

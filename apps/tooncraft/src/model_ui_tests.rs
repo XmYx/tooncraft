@@ -73,6 +73,29 @@ fn a_posable_figure_is_added_shown_placed_and_posed_from_the_panel() {
 }
 
 #[test]
+fn dragging_a_model_field_is_one_undo_step() {
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    crate::commands::run(h.state_mut(), &ctx, "layer.add_figure");
+    h.run();
+    h.run();
+    let undo = h.state().engine.undo_len();
+    let at = h.get_by_label("Model pan").rect().center();
+    h.drag_at(at);
+    h.run();
+    for i in 1..=8 {
+        h.hover_at(at + vec2(6.0 * i as f32, 0.0));
+        h.run();
+    }
+    assert_eq!(h.state().engine.undo_len(), undo, "nothing is committed while the drag goes on");
+    h.drop_at(at + vec2(48.0, 0.0));
+    h.run();
+    h.run();
+    assert_eq!(h.state().engine.undo_len(), undo + 1, "one step for the whole drag");
+    assert!(model(&h).keys[0].pan > 1.0);
+}
+
+#[test]
 fn the_look_is_picked_and_drawing_layers_have_no_3d_section() {
     let mut h = harness();
     // a drawing layer shows no 3D section

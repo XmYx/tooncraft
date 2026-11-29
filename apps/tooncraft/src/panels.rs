@@ -259,7 +259,15 @@ pub(crate) fn use_preset(app: &mut ToonApp, path: &std::path::Path) {
 }
 
 pub(crate) fn apply_preset(app: &mut ToonApp, preset: tooncraft_engine::preset::Preset) {
-    let tooncraft_engine::preset::Preset { name, mut brush, tip, grain } = preset;
+    let tooncraft_engine::preset::Preset { name, mut brush, tip, grain, dual } = preset;
+    if let Some(t) = dual {
+        let id = next_tip_id(app);
+        if app.run(tooncraft_engine::Command::AddTip { id, name: t.name, width: t.width, height: t.height, alpha: t.alpha })
+            && let Some(d) = brush.dual.as_mut()
+        {
+            d.tip = Some(id);
+        }
+    }
     if let Some(t) = tip {
         let id = next_tip_id(app);
         if app.run(tooncraft_engine::Command::AddTip { id, name: t.name, width: t.width, height: t.height, alpha: t.alpha }) {
@@ -319,6 +327,7 @@ fn tips_and_presets(app: &mut ToonApp, ui: &mut egui::Ui, kind: BrushKind) {
             let brush = tooncraft_brush::Brush { color: app.color, ..app.brushes[BrushKind::ALL.iter().position(|k| *k == kind).unwrap_or(0)] };
             let tip = brush.tip.and_then(|i| app.engine.project.tips.get(&i)).map(|t| (**t).clone());
             let grain = brush.grain_image.and_then(|i| app.engine.project.tips.get(&i)).map(|t| (**t).clone());
+            let dual = brush.dual.and_then(|d| d.tip).and_then(|i| app.engine.project.tips.get(&i)).map(|t| (**t).clone());
             let dir = preset_dir();
             if let Some(d) = &dir {
                 let _ = std::fs::create_dir_all(d);
@@ -331,7 +340,7 @@ fn tips_and_presets(app: &mut ToonApp, ui: &mut egui::Ui, kind: BrushKind) {
             }
             if let Some(f) = dialog.save_file() {
                 let n = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-                match tooncraft_engine::preset::Preset::new(&n, &brush, tip.as_ref(), grain.as_ref()).save(&f) {
+                match tooncraft_engine::preset::Preset::new(&n, &brush, tip.as_ref(), grain.as_ref()).with_dual(dual.as_ref()).save(&f) {
                     Ok(()) => app.set_status(tlf!("Saved brush {name}", name = n)),
                     Err(e) => app.set_status(e),
                 }
@@ -765,10 +774,28 @@ pub fn camera(app: &mut ToonApp, ui: &mut egui::Ui) {
     });
 }
 
+/// The value a held field shows: what is being dragged or typed in it, or `current`.
+pub fn held_value(ui: &egui::Ui, id: egui::Id, current: f32) -> f32 {
+    ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(current)
+}
+
+/// Commit a held field's edit once: a drag is kept until it ends, typing or arrow keys until the
+/// field loses focus (Enter); then the new value, if it changed. One undo step per edit, however
+/// many frames the drag took.
+pub fn held_commit(ui: &egui::Ui, id: egui::Id, r: &egui::Response, value: f32, current: f32) -> Option<f32> {
+    let busy = (r.dragged() || r.has_focus()) && !r.drag_stopped() && !r.lost_focus();
+    if busy {
+        ui.data_mut(|d| d.insert_temp(id, value));
+        return None;
+    }
+    ui.data_mut(|d| d.remove::<f32>(id));
+    (value.is_finite() && value != current).then_some(value)
+}
+
 /// The camera's 3D turn at the current frame: pan, tilt and lens, typed, keyed apart from the
 /// centre and zoom keys (a turned camera films each layer as a card at its depth).
 fn turn(app: &mut ToonApp, ui: &mut egui::Ui, index: usize) {
-    use tooncraft_doc::camera::{DEFAULT_FOV, MAX_FOV, MAX_TILT, MIN_FOV};
+    use tooncraft_doc::camera::{MAX_FOV, MAX_TILT, MIN_FOV};
     let frame = app.frame;
     let cam = crate::camera_path::edited(app);
     let here = cam.turns.iter().any(|k| k.frame == frame);
@@ -778,27 +805,21 @@ fn turn(app: &mut ToonApp, ui: &mut egui::Ui, index: usize) {
     ui.label(egui::RichText::new(tl!("3D turn")).strong()).on_hover_text(tip);
     let mut changed = false;
     egui::Grid::new("camera-turn-grid").num_columns(2).spacing(vec2(8.0, 5.0)).show(ui, |ui| {
-        let l = ui.label(tl!("Pan"));
-        changed |= ui
-            .add(egui::DragValue::new(&mut k.pan).speed(0.25).range(-3600.0..=3600.0).suffix("°").max_decimals(1))
-            .labelled_by(l.id)
-            .on_hover_text(tl!("Turn the camera right (negative: left)"))
-            .changed();
-        ui.end_row();
-        let l = ui.label(tl!("Tilt"));
-        changed |= ui
-            .add(egui::DragValue::new(&mut k.tilt).speed(0.25).range(-MAX_TILT..=MAX_TILT).suffix("°").max_decimals(1))
-            .labelled_by(l.id)
-            .on_hover_text(tl!("Turn the camera up (negative: down)"))
-            .changed();
-        ui.end_row();
-        let l = ui.label(tl!("Lens"));
-        changed |= ui
-            .add(egui::DragValue::new(&mut k.fov).speed(0.25).range(MIN_FOV..=MAX_FOV).suffix("°").max_decimals(1))
-            .labelled_by(l.id)
-            .on_hover_text(tlf!("Field of view across the frame; {fov}° films the flat camera's view", fov = format!("{DEFAULT_FOV:.1}")))
-            .changed();
-        ui.end_row();
+        for (name, tip, v, speed, range) in [
+            (tl!("Pan"), tl!("Turn the camera right (negative: left)"), &mut k.pan, 0.25, -3600.0..=3600.0),
+            (tl!("Tilt"), tl!("Turn the camera up (negative: down)"), &mut k.tilt, 0.25, -MAX_TILT..=MAX_TILT),
+            (tl!("Lens"), tl!("Field of view across the frame; 53.1° films the flat camera's view"), &mut k.fov, 0.25, MIN_FOV..=MAX_FOV),
+        ] {
+            let l = ui.label(name);
+            let id = ui.make_persistent_id(("camera-turn", name));
+            let mut held = held_value(ui, id, *v);
+            let r = ui.add(egui::DragValue::new(&mut held).speed(speed).range(range).suffix("°").max_decimals(1)).labelled_by(l.id).on_hover_text(tip);
+            if let Some(nv) = held_commit(ui, id, &r, held, *v) {
+                *v = nv;
+                changed = true;
+            }
+            ui.end_row();
+        }
     });
     if changed {
         app.run(Command::SetCameraTurn { frame, pan: k.pan, tilt: k.tilt, fov: k.fov, camera: index });
@@ -826,20 +847,20 @@ fn focus(app: &mut ToonApp, ui: &mut egui::Ui, index: usize) {
     ui.label(egui::RichText::new(tl!("Depth of field")).strong()).on_hover_text(tip);
     let mut changed = false;
     egui::Grid::new("camera-focus-grid").num_columns(2).spacing(vec2(8.0, 5.0)).show(ui, |ui| {
-        let l = ui.label(tl!("Focus depth"));
-        changed |= ui
-            .add(egui::DragValue::new(&mut k.depth).speed(0.02).range(MIN_DEPTH..=MAX_DEPTH).max_decimals(2))
-            .labelled_by(l.id)
-            .on_hover_text(tl!("The layer depth that is sharp (0 is the drawing plane)"))
-            .changed();
-        ui.end_row();
-        let l = ui.label(tl!("Blur"));
-        changed |= ui
-            .add(egui::DragValue::new(&mut k.blur).speed(0.1).range(0.0..=MAX_FOCUS_BLUR).suffix(" px").max_decimals(1))
-            .labelled_by(l.id)
-            .on_hover_text(tl!("How soft the far distance gets; 0 keeps everything sharp"))
-            .changed();
-        ui.end_row();
+        for (name, tip, v, speed, range, suffix) in [
+            (tl!("Focus depth"), tl!("The layer depth that is sharp (0 is the drawing plane)"), &mut k.depth, 0.02, MIN_DEPTH..=MAX_DEPTH, ""),
+            (tl!("Blur"), tl!("How soft the far distance gets; 0 keeps everything sharp"), &mut k.blur, 0.1, 0.0..=MAX_FOCUS_BLUR, " px"),
+        ] {
+            let l = ui.label(name);
+            let id = ui.make_persistent_id(("camera-focus", name));
+            let mut held = held_value(ui, id, *v);
+            let r = ui.add(egui::DragValue::new(&mut held).speed(speed).range(range).suffix(suffix).max_decimals(2)).labelled_by(l.id).on_hover_text(tip);
+            if let Some(nv) = held_commit(ui, id, &r, held, *v) {
+                *v = nv;
+                changed = true;
+            }
+            ui.end_row();
+        }
     });
     if changed {
         app.run(Command::SetCameraFocus { frame, depth: k.depth, blur: k.blur, camera: index });

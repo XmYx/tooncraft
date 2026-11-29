@@ -520,16 +520,19 @@ impl Camera {
         Some(Defocus { view: self.view3d(frame, w, h), focus })
     }
 
-    /// Add or replace the focus key at its frame.
-    pub fn set_focus(&mut self, key: FocusKey) {
+    /// Add or replace the focus key at its frame; `false` (and no change) when a new key would
+    /// pass [`MAX_FOCUS_KEYS`].
+    pub fn set_focus(&mut self, key: FocusKey) -> bool {
         match self.focus.binary_search_by_key(&key.frame, |k| k.frame) {
             Ok(i) => self.focus[i] = key,
             Err(i) => {
-                if self.focus.len() < MAX_FOCUS_KEYS {
-                    self.focus.insert(i, key);
+                if self.focus.len() >= MAX_FOCUS_KEYS {
+                    return false;
                 }
+                self.focus.insert(i, key);
             }
         }
+        true
     }
 
     pub fn remove_focus(&mut self, frame: u32) -> bool {
@@ -542,16 +545,19 @@ impl Camera {
         }
     }
 
-    /// Add or replace the turn key at its frame.
-    pub fn set_turn(&mut self, key: TurnKey) {
+    /// Add or replace the turn key at its frame; `false` (and no change) when a new key would
+    /// pass [`MAX_TURN_KEYS`].
+    pub fn set_turn(&mut self, key: TurnKey) -> bool {
         match self.turns.binary_search_by_key(&key.frame, |k| k.frame) {
             Ok(i) => self.turns[i] = key,
             Err(i) => {
-                if self.turns.len() < MAX_TURN_KEYS {
-                    self.turns.insert(i, key);
+                if self.turns.len() >= MAX_TURN_KEYS {
+                    return false;
                 }
+                self.turns.insert(i, key);
             }
         }
+        true
     }
 
     pub fn remove_turn(&mut self, frame: u32) -> bool {

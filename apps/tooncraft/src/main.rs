@@ -77,6 +77,7 @@ mod keyboard_reach_ui_tests;
 mod keys;
 #[cfg(test)]
 mod language_ui_tests;
+mod latency;
 mod layer_fx;
 mod layer_ops;
 mod layer_tree;
@@ -134,6 +135,9 @@ mod scene_menus;
 mod scene_presets;
 #[cfg(test)]
 mod scene_ui_tests;
+mod script_panel;
+#[cfg(test)]
+mod script_ui_tests;
 mod selection_tools;
 #[cfg(test)]
 mod selection_ui_tests;
