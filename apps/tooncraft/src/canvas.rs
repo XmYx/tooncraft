@@ -1110,7 +1110,7 @@ fn paint_layers(app: &mut ToonApp, ctx: &egui::Context, c: &Ctx, only: Option<us
     let corners = [c.screen(0.0, 0.0), c.screen(size.x, 0.0), c.screen(size.x, size.y), c.screen(0.0, size.y)];
     let shadow: Vec<Pos2> = corners.iter().map(|p| *p + vec2(3.0, 4.0)).collect();
     c.painter.add(Shape::convex_polygon(shadow, Color32::from_black_alpha(90), Stroke::NONE));
-    let pc = app.engine.project.paper.color;
+    let pc = crate::colour_manage::shown_rgb(app, app.engine.project.paper.color);
     c.painter.add(Shape::convex_polygon(corners.to_vec(), Color32::from_rgb(pc[0], pc[1], pc[2]), Stroke::NONE));
     // the paper's texture, one repeating tile stretched over the paper with wrapping UVs
     if let Some(tex) = app.textures.paper(ctx, &app.engine.project) {

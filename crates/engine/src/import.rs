@@ -1,5 +1,6 @@
 //! Image-sequence import (roughs, reference, BoardCraft stills): each image becomes a drawing.
 
+use tooncraft_doc::colour::{Converter, ProfileChoice, RenderIntent};
 use tooncraft_doc::{Cell, DocError};
 use tooncraft_raster::{RgbaImage, Surface, premultiply};
 
@@ -53,7 +54,9 @@ struct ImportFailure {
     reason: String,
 }
 
-pub(crate) fn decode(path: &str, max_side: u32, premultiplied: bool) -> std::result::Result<RgbaImage, String> {
+/// Decode one image file. Its colours are converted into the shot's working space: from the
+/// file's embedded ICC profile, or from sRGB when it has none (what untagged files mean).
+pub(crate) fn decode(path: &str, max_side: u32, premultiplied: bool, working: &ProfileChoice) -> std::result::Result<RgbaImage, String> {
     let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
     if meta.len() > 512 << 20 {
         return Err("the file is larger than 512 MB".into());
@@ -65,7 +68,15 @@ pub(crate) fn decode(path: &str, max_side: u32, premultiplied: bool) -> std::res
     }
     let img = craft_image_codecs::decode(&bytes).map_err(|e| e.to_string())?;
     let (w, h) = (img.width(), img.height());
-    let rgba = img.to_rgba8();
+    let mut rgba = img.to_rgba8();
+    // a profile that does not parse is ignored: the colours are taken as sRGB
+    // grey and press (CMYK) profiles describe a file the decoder already turned into RGB, so
+    // only an RGB profile is converted from
+    let source = img.icc.clone().and_then(|b| ProfileChoice::loaded(b).ok()).filter(|p| p.check_working().is_ok()).unwrap_or_default();
+    if !premultiplied && !source.same_as(working) {
+        let c = Converter::new(&source, working, RenderIntent::Relative, true).map_err(|e| e.to_string())?;
+        c.straight_rgba(&mut rgba);
+    }
     let mut out = RgbaImage::transparent(w, h);
     for (i, p) in rgba.as_chunks::<4>().0.iter().enumerate() {
         let px = if premultiplied { [p[0].min(p[3]), p[1].min(p[3]), p[2].min(p[3]), p[3]] } else { premultiply(*p) };
@@ -137,11 +148,13 @@ pub(crate) fn images(e: &mut Engine, paths: &[String], frame: u32, hold: u32, na
         return Err(DocError::TooManyLayers.into());
     }
     // Decode everything first: a bad file changes nothing.
+    let working = e.project.colour.working.clone();
     let mut decoded: Vec<(String, Vec<Surface>)> = Vec::with_capacity(groups.len());
     for (key, files) in &groups {
         let mut surfaces = Vec::with_capacity(files.len());
         for p in files {
-            let img = decode(p, w.max(h), o.premultiplied).map_err(|reason| EngineError::Import(ImportFailure { file: (*p).clone(), reason }.to_string()))?;
+            let img = decode(p, w.max(h), o.premultiplied, &working)
+                .map_err(|reason| EngineError::Import(ImportFailure { file: (*p).clone(), reason }.to_string()))?;
             let mut s = Surface::new(w, h)?;
             s.load_image(&place(&img, w, h, o.placement))?;
             surfaces.push(s);
