@@ -1,0 +1,1 @@
+- 2026-11-29: Record Voice: a take from the microphone starts at the current frame, can play the shot along, is kept as a WAV beside the shot and added as a sound clip.

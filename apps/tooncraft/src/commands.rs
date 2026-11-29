@@ -192,6 +192,29 @@ macro_rules! tool {
 }
 
 /// Every command. Order is the order Find Command lists them in.
+fn slot_ready<const N: usize>(a: &ToonApp) -> Result<(), Reason> {
+    match crate::plugins_ui::slot_tool(a, N) {
+        Some(_) => Ok(()),
+        None => Err(tlf!("Slot {n} is empty: put a tool script in it from the Script panel's Tools and plugins list", n = N).to_string()),
+    }
+}
+
+fn slot_label<const N: usize>(a: &ToonApp) -> Option<String> {
+    crate::plugins_ui::slot_tool(a, N).map(|t| tlf!("Tool Script {n}: {tool}", n = N, tool = t.label).to_string())
+}
+
+macro_rules! slot {
+    ($n:literal, $label:literal, $key:literal) => {
+        named(
+            when(
+                cmd(concat!("script.slot_", $n), tlm!($label), Some(Icon::Script), G::Edit, Remap($key), |a, _, _| crate::plugins_ui::run_slot(a, $n)),
+                slot_ready::<$n>,
+            ),
+            slot_label::<$n>,
+        )
+    };
+}
+
 pub static ALL: &[Cmd] = &[
     // ── tools ──
     tool!("tool.pencil", "Pencil", Pencil, "P"),
@@ -332,6 +355,10 @@ pub static ALL: &[Cmd] = &[
     cmd("marker.toggle", tlm!("Add or remove a marker on this frame"), Some(Icon::Label), G::Timeline, Remap("Shift+M"), |a, _, _| {
         crate::timeline_extras::toggle_here(a)
     }),
+    toggle(cmd("review.pen", tlm!("Review Pen"), Some(Icon::Label), G::Timeline, NoKey, |a, _, _| a.review.pen = !a.review.pen), |a| a.review.pen),
+    toggle(cmd("review.show_notes", tlm!("Show Review Notes"), None, G::View, NoKey, |a, _, _| a.review.show = !a.review.show), |a| a.review.show),
+    cmd("review.next_comment", tlm!("Next open comment"), None, G::Timeline, NoKey, |a, _, _| crate::review_ui::jump(a, true)),
+    cmd("review.prev_comment", tlm!("Previous open comment"), None, G::Timeline, NoKey, |a, _, _| crate::review_ui::jump(a, false)),
     cmd("marker.next", tlm!("Next marker"), None, G::Timeline, Remap("Alt+."), |a, _, _| crate::timeline_extras::jump(a, true)),
     cmd("marker.prev", tlm!("Previous marker"), None, G::Timeline, Remap("Alt+,"), |a, _, _| crate::timeline_extras::jump(a, false)),
     cmd("timeline.zoom_in", tlm!("Zoom the timeline in"), None, G::Timeline, Remap("Alt+="), |a, _, _| a.tl.zoom_by(1.25)),
@@ -349,6 +376,7 @@ pub static ALL: &[Cmd] = &[
     cmd("file.import_images", tlm!("Import Image Sequence…"), None, G::File, NoKey, |a, _, _| a.import_images()),
     cmd("file.import_video", tlm!("Import Video…"), None, G::File, NoKey, |a, _, _| crate::video_dialog::open(a)),
     cmd("file.import_sound", tlm!("Import Sound…"), Some(Icon::Sound), G::File, NoKey, |a, _, _| a.import_sound()),
+    toggle(cmd("file.record_voice", tlm!("Record Voice"), Some(Icon::Sound), G::File, NoKey, |a, _, _| crate::mic::toggle(a)), |a| a.mic.recording()),
     when(
         cmd("file.remove_sound", tlm!("Remove Sound"), None, G::File, NoKey, |a, _, _| {
             a.run(Command::SetSound { path: None, offset: 0 });
@@ -476,6 +504,16 @@ pub static ALL: &[Cmd] = &[
     cmd("script.open", tlm!("Open Script…"), None, G::File, NoKey, |a, _, _| crate::script_panel::new_or_open(a, crate::script_panel::Discard::Open)),
     cmd("script.save", tlm!("Save Script"), None, G::File, NoKey, |a, _, _| crate::script_panel::save(a)),
     cmd("script.save_as", tlm!("Save Script As…"), None, G::File, NoKey, |a, _, _| crate::script_panel::save_as(a)),
+    // tool scripts by slot: the Script panel's Tools list puts a script in a slot
+    slot!(1, "Tool Script 1", "Alt+1"),
+    slot!(2, "Tool Script 2", "Alt+2"),
+    slot!(3, "Tool Script 3", "Alt+3"),
+    slot!(4, "Tool Script 4", "Alt+4"),
+    slot!(5, "Tool Script 5", "Alt+5"),
+    slot!(6, "Tool Script 6", "Alt+6"),
+    slot!(7, "Tool Script 7", "Alt+7"),
+    slot!(8, "Tool Script 8", "Alt+8"),
+    slot!(9, "Tool Script 9", "Alt+9"),
     cmd("help.shortcuts", tlm!("Keyboard Shortcuts"), None, G::Help, NoKey, |a, _, _| a.show_shortcuts = true),
     cmd("help.icons", tlm!("Icon Reference"), Some(Icon::Palettes), G::Help, NoKey, |a, _, _| a.show_icons = true),
     cmd("help.about", tlm!("About ToonCraft"), None, G::Help, NoKey, |a, _, _| a.show_about = true),
@@ -726,8 +764,8 @@ mod tests {
         ] {
             assert!(get(id).is_some_and(|c| matches!(c.key, Key::Remap(_))), "{id}");
         }
-        // 51, then the zoom and rotate-view tools, then the radial menu, then the clone stamp, then quick mask, then liquify, then the contour tool, then Run Script
-        assert_eq!(remappable().count(), 59);
+        // 51, then the zoom and rotate-view tools, then the radial menu, then the clone stamp, then quick mask, then liquify, then the contour tool, then Run Script, then the nine tool script slots
+        assert_eq!(remappable().count(), 68);
     }
 
     #[test]

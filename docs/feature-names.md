@@ -27,6 +27,7 @@ are due in the pull request that proposes ToonCraft. Until then every label is p
 | Mirror view | Descriptive | Use |
 | Purge unused drawings | Our wording | Use |
 | Paper, Paper grain | Descriptive | Use |
+| Tools and plugins, tool script, plugin, Add to Palette | Generic words used by many apps | Use (common) |
 | Script panel, Script workspace, Run, Go to Line, Functions and objects | Generic words for editing and running a script; used descriptively by many apps | Use (common) |
 | Save New Version | Descriptive; common phrase | Use |
 | Paste as New Drawings, Paste Frames Moving Later Frames | Our wording | Use |
@@ -98,3 +99,5 @@ are due in the pull request that proposes ToonCraft. Until then every label is p
 | Line of dialogue, Mouths from the Typed Line | Descriptive | Use |
 | Record Macro, Stop Recording and Save Macro, Play Macro | Descriptive (generic automation term) | Use (common) |
 | Exposure Sheet to Print (PDF), Frames to Print (PDF), Frames per page | Descriptive | Use |
+| Review Pen, Review Notes, Comment, Reply, Resolved | Descriptive (generic review words) | Use (common) |
+| Record Voice | Descriptive | Use |

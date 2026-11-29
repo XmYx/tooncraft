@@ -101,6 +101,9 @@ mod menus;
 mod menus_ui_tests;
 #[cfg(test)]
 mod mesh_warp_ui_tests;
+mod mic;
+#[cfg(test)]
+mod mic_ui_tests;
 mod motion_record;
 #[cfg(test)]
 mod motion_record_ui_tests;
@@ -119,6 +122,9 @@ mod pegs;
 #[cfg(test)]
 mod pen_ui_tests;
 mod pipeline;
+mod plugins_ui;
+#[cfg(test)]
+mod plugins_ui_tests;
 #[cfg(test)]
 mod poses_ui_tests;
 mod preferences;
@@ -128,6 +134,9 @@ mod quick_mask_ui_tests;
 mod reference_viewer;
 #[cfg(test)]
 mod reference_viewer_ui_tests;
+mod review_ui;
+#[cfg(test)]
+mod review_ui_tests;
 mod rulers_ui;
 #[cfg(test)]
 mod rulers_ui_tests;

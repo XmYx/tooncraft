@@ -401,7 +401,7 @@ Weight: 4
 | Mute and solo tracks | TB PD | D | S | |
 | Export the sound mix | TV TB | D | S | WAV; MP4 carries the same mix as AAC |
 | Split and duplicate clips | TB CS PD | D | S | Split a clip at the current frame, or copy it to start there; one undo step each |
-| Record a voice track from the microphone | TB CS PD | M | M | craft-audio has no capture yet |
+| Record a voice track from the microphone | TB CS PD | D | M | Sound panel ▸ Record Voice (also File ▸ Record Voice): a take from the chosen microphone (cpal input) starts at the current frame, optionally with the shot playing, is kept as a WAV beside the shot (`<shot> takes/`) and added as a clip on the next free track, one undo step; a level meter while recording; Escape or Cancel Take drops a take; a take stops itself at ten minutes (at the device's rate) or when the device fails, keeping what was recorded; nothing but silence warns about the microphone permission (macOS asks through the bundle's microphone usage text); a take whose clip is refused is deleted, while undoing a clip leaves its take in the folder |
 | Mouth-chart lip-sync detection | TB | P | M | Offline, model-free rules on linear-prediction formants, scaled by the voice's pitch so higher voices get the same mouths; checked on synthetic vowels at three voice heights, with noise and in glides, not yet on recorded speech |
 | Lip-sync from the typed line of dialogue | TB | D | M | Lip Sync panel ▸ Line of dialogue and Mouths from the Typed Line (`lip_sync_text`): spelling rules give the mouths, spread in order over the voiced frames of the sound, resting in silence, or held a set number of frames without sound; one undo step, edited in the sheet like any timing |
 | Lip-sync result as editable exposure keys | TB | D | S | |
@@ -437,7 +437,7 @@ Weight: 7
 | Storyboard or animatic as the starting layout | TB | D | S | BoardCraft panels with timings and camera moves ([interop.md](interop.md)) |
 | Scanned paper: peg-hole registration and clean-up | TV TB | M | L | |
 | Camera capture for stop motion and pencil tests | TV | M | M | |
-| Scene export for compositing apps (layers, camera, timing) | TV TB | M | M | |
+| Scene export for compositing apps (layers, camera, timing) | TV TB | D | M | Export ▸ Scene for Compositing (`tooncraft-cli export --scene <dir>`): a PNG sequence per visible layer, the sound files, an OpenTimelineIO `scene.otio` (image-sequence clips per layer, sound clips, markers; checked with an OTIO reader) and `scene.json` with the frame rate and size, the layer order, blend modes and depths, the timing (each layer's exposures by drawing), the camera on every frame and each layer's per-frame 2D transform through it, the sound clips' starts and the markers ([scene export](scene-export.md)); it says what it leaves out (a compositing graph, adjustment layers' effect, mattes and clipping) |
 | Printed exposure sheets and frames (PDF) | TV TB | D | S | Export ▸ Exposure Sheet to Print (PDF): frame, notes and a column per layer, drawing numbers where they start and hold lines, whole seconds to a page; Frames to Print (PDF): 1 to 12 frames to a page through the camera; A4 or US Letter; `tooncraft-cli export --sheet-pdf` and `--frames-pdf`; through craft-pdf |
 | Shot list and edit decisions out (EDL or OTIO) | TB | D | S | OpenTimelineIO: a track per layer, a clip per exposure, gaps and markers |
 | Asset library shared between shots | TB CS | P | M | Drawings with their timing, through My Drawings (`.toondrawings` files in the user's folder, or anywhere); no shared sounds, templates or rigs |
@@ -454,8 +454,8 @@ Weight: 4
 | Batch processing of many shots | TV TB | D | S | `tooncraft-cli batch-script <script> <shots…> [--out-dir]` runs a script on every shot, reports each, carries on past a failing shot and fails the batch at the end; tested |
 | Embedded scripting language with an object API | TV TB | D | L | Rhai in `tooncraft-script`: commands through `run(#{cmd: …})` and an object API (the shot, layers and pegs as live handles whose property setters are commands), starting on the user's frame and layer, sandboxed with limits, one undo step per run and a full rollback on failure; run from the Script panel in the app and from `tooncraft-cli run-script` ([scripting.md](scripting.md)) |
 | Control from other programs over a socket | TB | M | M | **Ours:** planned on craft-control with an MCP server for agents |
-| Custom tool buttons that run scripts | TV TB | M | S | |
-| Plugin interface for effects and tools | TV TB CS | M | L | |
+| Custom tool buttons that run scripts | TV TB | D | S | Every `.rhai` in the scripts folder, and every tool of an enabled plugin, is a button in the Script panel's Tools and plugins list; Add to Palette puts it in a tool palette (`script:` ids, kept through the preferences; a missing script leaves a disabled button); one undo step per run (`plugins_ui_tests`) |
+| Plugin interface for effects and tools | TV TB CS | D | L | `plugins/<name>/plugin.json`: tools are sandboxed scripts in the plugin's folder, effects are stacks of the built-in effects as data; off until enabled, checked as hostile input (size, counts, ids, paths inside the folder, effect types); never native code ([scripting.md](scripting.md), `examples/plugins/glow-helpers`). Effects written as new pixel code are not offered: that would need native or GPU plugins, a user decision |
 
 ## UI and workspace
 
@@ -562,8 +562,8 @@ Weight: 2
 | Feature | Refs | Status | Size | Notes |
 |---|---|---|---|---|
 | Save new versions | TV TB | D | S | shot_v002, shot_v003 … next to the file |
-| Review notes drawn over frames, kept out of exports | TV TB | M | S | |
-| Comments on frames | TB PD | M | M | |
+| Review notes drawn over frames, kept out of exports | TV TB | D | S | Review panel ▸ Review Pen (or `review.pen`): drag on the canvas to draw a note over the current frame, click for a dot, in a chosen colour and width; notes show over the canvas only and are never rendered, exported or thumbnailed; Show Review Notes hides them; clear one frame's or every note; one undo step each (`add_review_note`, `clear_review_notes`); saved with the shot |
+| Comments on frames | TB PD | D | M | Review panel: comment on the current frame under your name (Preferences ▸ General ▸ Your name), reply, mark resolved, remove; this frame's or every frame's comments, resolved ones on request; a dot on the timeline ruler on frames with open comments, Next and Previous open comment commands; one undo step each (`add_comment`, `reply_to_comment`, `edit_comment`, `resolve_comment`, `remove_comment`); saved with the shot |
 | Review movie with burn-ins (shot, frame, timecode) | TV TB | D | S | An Export dialog option for every frame format and MP4: shot name, frame of total and timecode in a bar along the bottom |
 | Check-out and check-in of shots for several artists | TB | M | L | |
 | Vendor cloud sharing and production-tracking services | TB CS PD | O | L | Out of scope: tied to the vendors' own cloud services |
