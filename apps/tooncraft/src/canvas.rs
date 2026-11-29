@@ -337,6 +337,10 @@ fn handle_input(app: &mut ToonApp, ui: &egui::Ui, rect: Rect, resp: &egui::Respo
             let reach = 10.0 / app.view.zoom.max(0.01);
             crate::contour_tool::input(app, at, hover, resp, mods.shift, reach);
         }
+        Tool::Morph => {
+            let at = resp.interact_pointer_pos().map(|p| to_canvas(app, rect, p)).map(|c| (c.x, c.y));
+            crate::morph_tool::input(app, at, resp);
+        }
         Tool::Rig => {
             let at = resp.interact_pointer_pos().map(|p| to_canvas(app, rect, p)).map(|c| (c.x, c.y));
             let reach = 10.0 / app.view.zoom.max(0.01);
@@ -1020,6 +1024,9 @@ pub fn show_as(app: &mut ToonApp, ui: &mut egui::Ui, id: egui::Id, main: bool, o
     crate::contour_tool::lines_overlay(&painter, app, &|x, y| c.screen(x, y), pal.accent);
     if app.tool == Tool::Contour {
         crate::contour_tool::overlay(&painter, app, &|x, y| c.screen(x, y), pal.accent);
+    }
+    if app.tool == Tool::Morph {
+        crate::morph_tool::overlay(&painter, app, &|x, y| c.screen(x, y), pal.accent);
     }
     if app.tool == Tool::Rig {
         crate::rig_tool::overlay(&painter, app, &|x, y| c.screen(x, y), pal.accent);

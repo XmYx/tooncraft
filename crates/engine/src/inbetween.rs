@@ -111,6 +111,22 @@ fn generated(e: &Engine, d: DrawingId) -> bool {
     e.project.vectors.get(&d).is_some_and(|v| v.generated)
 }
 
+/// The two keys [`generate`] morphs between for `frame` on `layer`: the key at or before the
+/// frame (past generated drawings) and the next key after it, as (frame, drawing) pairs. `None`
+/// when there are not two such keys.
+pub fn key_pair(p: &tooncraft_doc::Project, layer: usize, frame: u32) -> Option<((u32, DrawingId), (u32, DrawingId))> {
+    let l = p.layers.get(layer)?;
+    let key_at = |f: u32| match l.cells.get(f as usize) {
+        Some(Cell::Key(d)) if !p.vectors.get(d).is_some_and(|v| v.generated) => Some(*d),
+        _ => None,
+    };
+    // a blank frame between keys looks back from itself
+    let start = l.exposure_start(frame).unwrap_or(frame.min((l.cells.len() as u32).saturating_sub(1)));
+    let a = (0..=start).rev().find(|f| key_at(*f).is_some())?;
+    let b = (a + 1..l.cells.len() as u32).find(|f| key_at(*f).is_some())?;
+    Some(((a, key_at(a)?), (b, key_at(b)?)))
+}
+
 /// Fill `count` new drawings between the key drawing at or before `frame` and the next key with
 /// lines morphed from the two, placed (and posed) along the spacing chart for `ease`. Generated
 /// inbetweens are not keys: they are skipped when looking for the keys, and a new run replaces
@@ -189,5 +205,30 @@ mod tests {
         assert_eq!(frames(0, 3, 3, Ease::Linear), None);
         let slow = frames(0, 12, 3, Ease::Out).unwrap();
         assert!(slow[2] >= 10 && slow.windows(2).all(|w| w[1] > w[0]), "{slow:?}");
+    }
+}
+
+#[cfg(test)]
+mod key_pair_tests {
+    use super::*;
+    use crate::Command;
+    use tooncraft_vector::VPoint;
+
+    #[test]
+    fn the_key_pair_skips_generated_drawings_and_needs_two_keys() {
+        let mut e = Engine::new(tooncraft_doc::Project::new("K", 100, 100, 24, 12).unwrap());
+        e.apply(Command::SetLayerVector { layer: 0, vector: true }).unwrap();
+        for (frame, y) in [(0u32, 20.0f32), (8, 80.0)] {
+            let points = vec![VPoint::new(10.0, y, 3.0), VPoint::new(90.0, y, 3.0)];
+            e.apply(Command::NewDrawing { layer: 0, frame }).unwrap();
+            e.apply(Command::VectorStroke { layer: 0, frame, color: [0, 0, 0, 255], points, tolerance: 0.0, style: Default::default() }).unwrap();
+        }
+        let p = &e.project;
+        let (a, b) = (p.drawing_at(0, 0).unwrap(), p.drawing_at(0, 8).unwrap());
+        assert_eq!(key_pair(p, 0, 3), Some(((0, a), (8, b))));
+        assert_eq!(key_pair(p, 0, 8), None, "nothing after the last key");
+        e.apply(Command::GenerateInbetweens { layer: 0, frame: 0, count: 3, ease: Ease::Linear }).unwrap();
+        assert_eq!(key_pair(&e.project, 0, 5), Some(((0, a), (8, b))), "generated drawings are not keys");
+        assert_eq!(key_pair(&e.project, 9, 0), None);
     }
 }

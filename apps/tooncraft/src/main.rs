@@ -106,6 +106,9 @@ mod mesh_warp_ui_tests;
 mod mic;
 #[cfg(test)]
 mod mic_ui_tests;
+mod morph_tool;
+#[cfg(test)]
+mod morph_ui_tests;
 mod motion_record;
 #[cfg(test)]
 mod motion_record_ui_tests;

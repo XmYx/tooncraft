@@ -30,6 +30,7 @@ tooncraft	A copy of the clip starting at the current frame
 tooncraft	A cut-out swap: the layer's next drawing shows from this frame on	
 tooncraft	A deformer could not bend this drawing (its points are too far out): it is shown straight	
 tooncraft	A layer below for colour that follows this layer's drawings and timing	
+tooncraft	A line with no partner in the other key shrinks away or grows in	
 tooncraft	A new camera, starting as a copy of the one being edited	
 tooncraft	A new layer	
 tooncraft	A new peg; with a peg selected, the new one hangs from it	
@@ -158,6 +159,7 @@ tooncraft	Before
 tooncraft	Before, step {n}	
 tooncraft	Behind	
 tooncraft	Beside {panel}	
+tooncraft	Between frames {a} and {b}	
 tooncraft	Bicubic (sharp)	
 tooncraft	Bigger brush	
 tooncraft	Bilinear (smooth)	
@@ -967,6 +969,7 @@ tooncraft	Mix of the next frame
 tooncraft	More	
 tooncraft	More Onion Settings…	
 tooncraft	More than one, with position jitter, makes a spray	
+tooncraft	Morph	
 tooncraft	Motion blur	
 tooncraft	Motion blur from movement	
 tooncraft	Motion path	
@@ -1014,6 +1017,7 @@ tooncraft	New Palette
 tooncraft	New Script	
 tooncraft	New Shot…	
 tooncraft	New drawing	
+tooncraft	New drawings between the two keys, morphed from their lines	
 tooncraft	New drawings between this drawing and the next, placed along the spacing	
 tooncraft	New drawings between this drawing and the next, their lines morphed from the two and placed along the spacing	
 tooncraft	New grain every frame	
@@ -1121,6 +1125,7 @@ tooncraft	Offset Y
 tooncraft	Offset {n} is out of range: use −{max} to +{max}, not 0	
 tooncraft	Offsets	
 tooncraft	On	
+tooncraft	On a vector layer, go between two keys to morph between them	
 tooncraft	On fours	
 tooncraft	On ones	
 tooncraft	On the current layer at the current frame, as new drawings	
@@ -1316,6 +1321,7 @@ tooncraft	Pressure
 tooncraft	Pressure curve	
 tooncraft	Pressure curve for every brush (pen and touch; the mouse uses its own setting)	
 tooncraft	Pressure used when drawing with a mouse	
+tooncraft	Preview	
 tooncraft	Previous / next frame	
 tooncraft	Previous / next frame (timeline: move)	
 tooncraft	Previous Drawing	
@@ -1818,6 +1824,7 @@ tooncraft	The microphone gives an unsupported sample format ({format})
 tooncraft	The microphone gives only silence: check it is on, and that ToonCraft may use it (on macOS: System Settings, Privacy & Security, Microphone)	
 tooncraft	The microphone stopped: {error}	
 tooncraft	The microphone {name} is not connected	
+tooncraft	The morph tool works between two vector keys on a vector layer (Layers: Vector lines)	
 tooncraft	The other tools of this group	
 tooncraft	The paint stands up from the paper, thicker where it is laid over and over, and is lit from one side when the stroke ends	
 tooncraft	The painted area is too detailed to make a selection from	
@@ -2039,6 +2046,7 @@ tooncraft	the file is too large
 tooncraft	to	
 tooncraft	x {x}  y {y}	
 tooncraft	{at} · {name}	
+tooncraft	{both} lines pair, {leaving} leave, {arriving} arrive	
 tooncraft	{command}: {reason}	
 tooncraft	{done} steps, {undone} to redo	
 tooncraft	{drawings} drawings ({unused} not exposed)	
