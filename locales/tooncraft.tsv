@@ -202,6 +202,12 @@ tooncraft	Chalk
 tooncraft	Chalks	
 tooncraft	Change every frame	
 tooncraft	Change {what}	
+tooncraft	Check In	
+tooncraft	Check Out	
+tooncraft	Check-out released without saving	
+tooncraft	Checked in; this version is also kept as {file}	
+tooncraft	Checked out by {artist} on {machine} since {time}	
+tooncraft	Checked out: the shot is yours until you check it in	
 tooncraft	Choose Change, then press the new key. Escape cancels.	
 tooncraft	Choose a brush tool first	
 tooncraft	Choose a brush tool to change its settings.	
@@ -407,6 +413,7 @@ tooncraft	Edit
 tooncraft	Edit Decisions (OpenTimelineIO)…	
 tooncraft	Edit Stops	
 tooncraft	Edit Swatch…	
+tooncraft	Edit a copy that is saved somewhere else	
 tooncraft	Edit palette	
 tooncraft	Edit swatch	
 tooncraft	Edit the curve of {source}	
@@ -959,10 +966,17 @@ tooncraft	No sound in this shot.
 tooncraft	No such layer	
 tooncraft	No symmetry	
 tooncraft	No video chosen	
+tooncraft	Nobody else has the shot checked out	
 tooncraft	None	
 tooncraft	Normal	
 tooncraft	Normals	
 tooncraft	Not a matte	
+tooncraft	Not checked in: {error}	
+tooncraft	Not checked in: {error}. Use Save As to keep your work.	
+tooncraft	Not checked out: {error}	
+tooncraft	Not released: {error}	
+tooncraft	Not saved: {who}. Use Save As to keep your work.	
+tooncraft	Not taken over: {error}	
 tooncraft	Note for frame {n}	
 tooncraft	Notes	
 tooncraft	Nothing copied yet	
@@ -987,6 +1001,7 @@ tooncraft	On the current layer at the current frame, as new drawings
 tooncraft	On threes	
 tooncraft	On top	
 tooncraft	On twos	
+tooncraft	On your comments	
 tooncraft	Once per stroke	
 tooncraft	One colour change for the whole stroke instead of one per dab	
 tooncraft	One layer per file name	
@@ -1014,6 +1029,7 @@ tooncraft	Open Image…
 tooncraft	Open Palette…	
 tooncraft	Open Recent	
 tooncraft	Open Stack…	
+tooncraft	Open a Copy	
 tooncraft	Open a picture to draw from	
 tooncraft	Open the Demo Shot	
 tooncraft	Open the menu on a brush	
@@ -1244,6 +1260,7 @@ tooncraft	Reference layer
 tooncraft	Reference layers	
 tooncraft	Reference picture {name}: click, or arrows and Enter, to pick a colour	
 tooncraft	Reference {name} open: click it to pick a colour	
+tooncraft	Release Check-Out	
 tooncraft	Reload	
 tooncraft	Reload Library	
 tooncraft	Remove	
@@ -1338,6 +1355,8 @@ tooncraft	Save Workspace As…
 tooncraft	Save as Preset	
 tooncraft	Save new version	
 tooncraft	Save the shot before quitting?	
+tooncraft	Save the shot first	
+tooncraft	Save the shot first: a check-out needs its file	
 tooncraft	Save this layer's effects to a file (.toonfx)	
 tooncraft	Save to Library	
 tooncraft	Saved brush {name}	
@@ -1466,6 +1485,7 @@ tooncraft	Soft pencil
 tooncraft	Soft smudge	
 tooncraft	Softness	
 tooncraft	Solo {track}	
+tooncraft	Someone else has the shot checked out	
 tooncraft	Sound	
 tooncraft	Sound {file} added	
 tooncraft	Sound {name}, starts at frame {frame}	
@@ -1534,8 +1554,12 @@ tooncraft	TGA Sequence
 tooncraft	TGA Sequence…	
 tooncraft	TIFF Sequence	
 tooncraft	TIFF Sequence…	
+tooncraft	Take Over	
+tooncraft	Take Over Check-Out	
 tooncraft	Take dropped	
 tooncraft	Take every	
+tooncraft	Take the check-out, for example after a crash; the other artist's lock is recorded	
+tooncraft	Taken over: the shot is checked out to you	
 tooncraft	Teeth on lip (F V)	
 tooncraft	Text	
 tooncraft	Text dropped	
@@ -1576,8 +1600,13 @@ tooncraft	The painted area is too detailed to make a selection from
 tooncraft	The picker in a window of its own	
 tooncraft	The radial menu's palette is empty: add commands to it in the Tool Palette panel	
 tooncraft	The selection is too detailed to keep; nothing changed	
+tooncraft	The shot changed on disk since you opened it: reload it before checking it out	
 tooncraft	The shot has as many palettes as it can hold	
 tooncraft	The shot has no sound	
+tooncraft	The shot is checked out to you	
+tooncraft	The shot is not checked out to you	
+tooncraft	The shot was checked in elsewhere: reload it to see the new version and edit it	
+tooncraft	The shot's lock file is damaged, so it is read-only	
 tooncraft	The size changes around the centre; Canvas Size… keeps another part in place. Each change is one undo step.	
 tooncraft	The tool has no brush	
 tooncraft	The whole picture in the second view	
@@ -1723,6 +1752,7 @@ tooncraft	Window
 tooncraft	Window puts it back	
 tooncraft	Wipe	
 tooncraft	With its opacity, to the palette shown (on Basic, a new shot palette)	
+tooncraft	Working on a copy: use Save As to keep it	
 tooncraft	Workspace	
 tooncraft	Wrote {file}	
 tooncraft	X	
@@ -1730,6 +1760,9 @@ tooncraft	XDTS Exposure Sheet with Drawings
 tooncraft	XDTS Exposure Sheet with Drawings…	
 tooncraft	Y	
 tooncraft	Yellow	
+tooncraft	Your check-out is gone: the lock file was removed	
+tooncraft	Your check-out was taken over: {who}	
+tooncraft	Your name	
 tooncraft	Zoom	
 tooncraft	Zoom In	
 tooncraft	Zoom Out	

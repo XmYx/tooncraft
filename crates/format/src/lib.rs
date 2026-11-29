@@ -22,6 +22,7 @@
 #![forbid(unsafe_code)]
 
 pub mod autosave;
+pub mod lock;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

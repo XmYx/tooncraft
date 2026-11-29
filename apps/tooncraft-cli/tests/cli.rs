@@ -387,3 +387,38 @@ fn scripts_run_and_batch() {
     let (ok, out) = cli(&["batch-script", &ex("mark_seconds.rhai"), missing.to_str().unwrap(), b]);
     assert!(!ok && out.contains("1 of 2 shots failed"), "{out}");
 }
+
+#[test]
+fn check_out_and_in_from_the_command_line() {
+    struct Rm(std::path::PathBuf);
+    impl Drop for Rm {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let dir = Rm(std::env::temp_dir().join(format!("tooncraft-cli-lock-{}", std::process::id())));
+    std::fs::create_dir_all(&dir.0).unwrap();
+    let shot = dir.0.join("sc020.toon");
+    let s = shot.to_str().unwrap();
+    let as_artist = |who: &str, args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_tooncraft-cli")).env("TOONCRAFT_ARTIST", who).args(args).output().unwrap();
+        (out.status.success(), format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
+    };
+    assert!(as_artist("Ann", &["new", s, "--size", "64x48", "--frames", "4"]).0);
+    let (ok, out) = as_artist("Ann", &["checkout", s]);
+    assert!(ok && out.contains("checked out"), "{out}");
+    let (_, out) = as_artist("Bo", &["lock-status", s]);
+    assert!(out.contains("checked out by Ann"), "{out}");
+    let cmds = dir.0.join("c.jsonl");
+    std::fs::write(&cmds, r#"{"cmd":"new_drawing","layer":0,"frame":1}"#).unwrap();
+    let (ok, out) = as_artist("Bo", &["run", s, cmds.to_str().unwrap()]);
+    assert!(!ok && out.contains("checked out by Ann"), "someone else's shot is not written: {out}");
+    assert!(!as_artist("Bo", &["checkin", s]).0, "only the holder checks in");
+    let (ok, out) = as_artist("Ann", &["run", s, cmds.to_str().unwrap()]);
+    assert!(ok, "{out}");
+    let (ok, out) = as_artist("Ann", &["checkin", s]);
+    assert!(ok && out.contains("checked in"), "{out}");
+    assert!(dir.0.join("sc020_v002.toon").is_file());
+    let (_, out) = as_artist("Bo", &["lock-status", s]);
+    assert!(out.contains("not checked out"), "{out}");
+}

@@ -565,7 +565,7 @@ Weight: 2
 | Review notes drawn over frames, kept out of exports | TV TB | M | S | |
 | Comments on frames | TB PD | M | M | |
 | Review movie with burn-ins (shot, frame, timecode) | TV TB | D | S | An Export dialog option for every frame format and MP4: shot name, frame of total and timecode in a bar along the bottom |
-| Check-out and check-in of shots for several artists | TB | M | L | |
+| Check-out and check-in of shots for several artists | TB | D | L | File-based, no server ([check-out](checkout.md)): File ▸ Check Out writes a lock beside the shot (create-new, so one artist gets it) with the artist, machine, time, a token and the shot's fingerprint; someone else's shot opens read-only with a bar (who and since when, Open a Copy, Take Over); Check In saves, keeps a numbered copy and removes the lock, refused when the lock was taken or the file changed; Release; the lock is read again before every save and every half minute; `tooncraft-cli checkout`, `checkin`, `release`, `lock-status`, and the command line will not write someone else's shot |
 | Vendor cloud sharing and production-tracking services | TB CS PD | O | L | Out of scope: tied to the vendors' own cloud services |
 
 ## Stability and performance

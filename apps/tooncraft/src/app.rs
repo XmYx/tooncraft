@@ -349,6 +349,8 @@ pub struct ToonApp {
     pub shape_drag: Option<((f32, f32), (f32, f32))>,
     /// Shape modes, lasso fill, gradient, symmetry, hold to straighten, grid snapping.
     pub aids: crate::draw_aids::DrawAids,
+    /// The open shot's check-out (see [`crate::checkout`]).
+    pub checkout: crate::checkout::Checkout,
     /// Paint-bucket clicks fill the point in every drawing of the layer.
     pub fill_every_frame: bool,
     /// Bigger timeline cells with drawing thumbnails.
@@ -509,6 +511,7 @@ impl ToonApp {
             shape: tooncraft_engine::shapes::ShapeKind::Line,
             shape_drag: None,
             aids: crate::draw_aids::DrawAids::default(),
+            checkout: crate::checkout::Checkout::default(),
             fill_every_frame: false,
             thumbnails: false,
             thumbs: std::collections::HashMap::new(),
@@ -586,6 +589,8 @@ impl ToonApp {
         {
             app.workspace.raise(Pane::from_name(name));
         }
+        // a shot opened at launch: someone else's check-out makes it read-only
+        crate::checkout::opened(&mut app);
         if cli.poses {
             let layer = app.layer;
             app.run(Command::AddPegForLayer { layer, name: tl!("Body").to_owned() });
@@ -1137,6 +1142,7 @@ impl ToonApp {
         self.view_fitted = false;
         self.playback.stop();
         self.autosaved_changes = 0;
+        crate::checkout::opened(self);
     }
 
     pub fn save(&mut self) -> bool {
@@ -1158,11 +1164,15 @@ impl ToonApp {
     }
 
     pub fn save_to(&mut self, p: &Path) -> bool {
+        if !crate::checkout::may_save(self, p) {
+            return false;
+        }
         let old_key = self.autosave_key();
         match tooncraft_format::save(p, &self.engine.project) {
             Ok(r) => {
                 self.engine.mark_saved();
                 self.path = Some(p.to_path_buf());
+                crate::checkout::saved(self);
                 crate::start_screen::note(self, p);
                 if let Some(dir) = &self.autosave_dir {
                     tooncraft_format::autosave::discard(dir, &old_key);
@@ -1415,6 +1425,7 @@ impl ToonApp {
         crate::motion_record::tick(self, ctx);
         crate::camera_path::settle(self);
         self.autosave_tick();
+        crate::checkout::tick(self);
         // Sound: decode when the soundtrack changed, follow playback, scrub on frame changes.
         self.sound.sync(&self.engine.project);
         let (offset, fps) = (self.sound_offset(), self.engine.project.fps());
