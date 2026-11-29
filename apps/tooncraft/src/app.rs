@@ -266,6 +266,14 @@ pub struct ToonApp {
     pub recent_files: crate::start_screen::Recent,
     /// The Script panel: the editor, its arguments and the log.
     pub script: crate::script_panel::State,
+    /// The control channel, while other programs may control ToonCraft.
+    pub control: Option<crate::control::Channel>,
+    /// What the channel was last started for (`None`: off).
+    pub control_wanted: Option<craft_control::auth::Listen>,
+    /// `--control`: a port, or 0 for the usual one.
+    pub control_port: Option<u16>,
+    /// Tool scripts and plugins from the user's folders.
+    pub plugins: crate::plugins_ui::State,
     pub start: crate::start_screen::Start,
     /// The Scene Settings window, while open.
     pub scene_form: Option<crate::scene_menus::SceneForm>,
@@ -318,6 +326,8 @@ pub struct ToonApp {
     pub timeline_scroll: egui::Vec2,
     /// Timeline zoom, timecode switch and the marker note being typed.
     pub tl: crate::timeline_extras::State,
+    /// The Compositing panel's viewer.
+    pub comp_ui: crate::comp_panel::CompUi,
     /// The other corner of the exposure-sheet selection (layer, frame); the current cell is the
     /// first corner. `None`: just the current cell.
     pub sel_anchor: Option<(usize, u32)>,
@@ -337,6 +347,8 @@ pub struct ToonApp {
     /// Copied pixels: straight RGBA, size, and where they came from.
     pub pixel_clipboard: Option<(Vec<u8>, u32, u32, (f32, f32))>,
     pub sound: crate::sound::Sound,
+    /// Voice takes from the microphone.
+    pub mic: crate::mic::Mic,
     pub keys: crate::keys::Keys,
     /// Show the camera frame on the canvas.
     pub show_camera: bool,
@@ -361,6 +373,12 @@ pub struct ToonApp {
     pub shape_drag: Option<((f32, f32), (f32, f32))>,
     /// Shape modes, lasso fill, gradient, symmetry, hold to straighten, grid snapping.
     pub aids: crate::draw_aids::DrawAids,
+    /// The Clean Up Scans window.
+    pub scan_ui: crate::scan_ui::ScanUi,
+    /// The review pen and the Review panel's state.
+    pub review: crate::review_ui::ReviewUi,
+    /// The Asset Library panel's state.
+    pub assets: crate::asset_library::Assets,
     /// Colour management on the canvas: the display profile, soft proofing.
     pub colour_view: crate::colour_manage::ColourView,
     /// Paint-bucket clicks fill the point in every drawing of the layer.
@@ -482,6 +500,11 @@ impl ToonApp {
             export_memory: Default::default(),
             find: Default::default(),
             script: Default::default(),
+            control: None,
+            control_wanted: None,
+            control_port: cli.control,
+            // screenshots read the folders only from a settings folder given on purpose
+            plugins: crate::plugins_ui::State::new(!cfg!(test) && (cli.screenshot.is_none() || std::env::var_os("TOONCRAFT_CONFIG_DIR").is_some())),
             import_dialog: None,
             video_dialog: None,
             scene_presets: crate::scene_presets::State::new(!cfg!(test) && cli.screenshot.is_none()),
@@ -510,10 +533,12 @@ impl ToonApp {
             canvas_focus_request: false,
             timeline_scroll: egui::Vec2::ZERO,
             tl: Default::default(),
+            comp_ui: Default::default(),
             sel_anchor: None,
             cell_clipboard: None,
             last_stroke_end: None,
             sound: crate::sound::Sound::default(),
+            mic: crate::mic::Mic::default(),
             keys: crate::keys::Keys::new(!cfg!(test) && cli.screenshot.is_none()),
             show_camera: true,
             camera_drag: None,
@@ -530,6 +555,9 @@ impl ToonApp {
             shape: tooncraft_engine::shapes::ShapeKind::Line,
             shape_drag: None,
             aids: crate::draw_aids::DrawAids::default(),
+            scan_ui: Default::default(),
+            review: crate::review_ui::ReviewUi::default(),
+            assets: crate::asset_library::Assets::default(),
             colour_view: Default::default(),
             fill_every_frame: false,
             thumbnails: false,
@@ -558,6 +586,7 @@ impl ToonApp {
         }
         match cli.open.as_deref() {
             Some("preferences") => app.preferences.open = true,
+            Some("scans") => app.scan_ui.open = true,
             Some("colour") => app.colour_view.open = true,
             Some("pen") => {
                 app.preferences.open = true;
@@ -565,6 +594,10 @@ impl ToonApp {
             }
             Some("export") => crate::export_dialog::open(&mut app, "mp4"),
             Some("print-frames") => crate::export_dialog::open(&mut app, "frames-pdf"),
+            Some("script-tools") => {
+                app.workspace.raise(Pane::Script);
+                app.plugins.open_at_start = true;
+            }
             Some("shortcuts") => app.show_shortcuts = true,
             Some("find") => app.find.open = true,
             Some("new-shot") => app.new_shot = Some(app.new_shot_defaults()),
@@ -608,6 +641,28 @@ impl ToonApp {
             && let Some(name) = &cli.panel
         {
             app.workspace.raise(Pane::from_name(name));
+        }
+        if cli.review {
+            let f = app.frame;
+            let (w, h) = (app.engine.project.width() as f32, app.engine.project.height() as f32);
+            let ring: Vec<(f32, f32)> = (0..=40)
+                .map(|i| {
+                    let a = i as f32 / 40.0 * std::f32::consts::TAU;
+                    (w * 0.5 + a.cos() * w * 0.12, h * 0.45 + a.sin() * h * 0.16)
+                })
+                .collect();
+            app.run(Command::AddReviewNote { frame: f, points: ring, colour: [235, 40, 60, 255], width: 4.0 });
+            app.run(Command::AddReviewNote { frame: f, points: vec![(w * 0.62, h * 0.3), (w * 0.75, h * 0.2)], colour: [235, 40, 60, 255], width: 4.0 });
+            app.run(Command::AddComment {
+                frame: f,
+                author: tl!("Director").to_owned(),
+                text: tl!("Hold the blink two frames longer, and open the eyes wider here.").to_owned(),
+            });
+            if let Some(id) = app.engine.project.review.comments.last().map(|c| c.id) {
+                app.run(Command::ReplyToComment { id, author: tl!("Animator").to_owned(), text: tl!("Done in the next take.").to_owned() });
+            }
+            app.run(Command::AddComment { frame: f, author: tl!("Lead").to_owned(), text: tl!("The arc of the hand looks good.").to_owned() });
+            app.workspace.raise(Pane::Review);
         }
         if cli.poses {
             let layer = app.layer;
@@ -718,6 +773,9 @@ impl ToonApp {
         }
         if !cli.fx.is_empty() {
             crate::effects_panel::launch(&mut app, &cli.fx);
+        }
+        if let Some(ids) = &cli.comp {
+            crate::comp_panel::launch(&mut app, ids);
         }
         if let Some(target) = cli.context_menu.as_deref() {
             crate::context_menus::prepare_launch(&mut app, target);
@@ -1226,6 +1284,17 @@ impl ToonApp {
         }
     }
 
+    /// Open a copy of the shot at `p` as a new shot that has not been saved anywhere yet.
+    pub fn open_template(&mut self, p: &Path) {
+        match open_checked(p) {
+            Ok(e) => {
+                self.replace_engine(e, None);
+                self.set_status(tlf!("New shot from {file}", file = p.display()));
+            }
+            Err(e) => self.set_status(e),
+        }
+    }
+
     pub fn open(&mut self, p: &Path) {
         match open_checked(p) {
             Ok(e) => {
@@ -1364,6 +1433,11 @@ impl ToonApp {
                     .map(|f| tlf!("Exported {count} files to {folder}", count = f.len(), folder = d.display()))
                     .map_err(|e| e.to_string())
             }),
+            "scene" => rfd::FileDialog::new().set_title(tl!("Folder for the scene")).pick_folder().map(|d| {
+                tooncraft_interop::scene::export(&self.engine.project, &d, o.start, o.end, |_| {})
+                    .map(|f| tlf!("Exported the scene, {count} files, to {folder}", count = f.len(), folder = d.display()))
+                    .map_err(|e| e.to_string())
+            }),
             "levels" => rfd::FileDialog::new().set_title(tl!("Folder for the exposure sheet and drawings")).pick_folder().map(|d| {
                 tooncraft_interop::levels::export(&self.engine.project, &d)
                     .map(|f| tlf!("Exported {count} files to {folder}", count = f.len(), folder = d.display()))
@@ -1421,6 +1495,8 @@ impl ToonApp {
 
     /// Per-frame logic outside drawing: playback clock, autosave.
     pub fn tick(&mut self, ctx: &egui::Context) {
+        crate::control::sync(self, ctx);
+        crate::control::serve(self, ctx);
         // WinTab's queued pen packets (Windows, WinTab mode); nothing elsewhere
         let focused = ctx.input(|i| i.focused);
         self.tablet.poll(focused);
@@ -1458,6 +1534,7 @@ impl ToonApp {
         crate::camera_path::settle(self);
         self.autosave_tick();
         // Sound: decode when the soundtrack changed, follow playback, scrub on frame changes.
+        crate::mic::tick(self, ctx);
         self.sound.sync(&self.engine.project);
         let (offset, fps) = (self.sound_offset(), self.engine.project.fps());
         if self.playback.playing {
@@ -1660,6 +1737,9 @@ impl ToonApp {
                     }
                     if ui.button(tl!("PNG Sequence per Layer…")).clicked() {
                         crate::export_dialog::open(self, "layers");
+                    }
+                    if ui.button(tl!("Scene for Compositing…")).clicked() {
+                        crate::export_dialog::open(self, "scene");
                     }
                     if ui.button(tl!("Layered PSD, Current Frame…")).clicked() {
                         crate::export_dialog::open(self, "psd");
@@ -2016,6 +2096,7 @@ impl ToonApp {
         crate::scene_menus::window(self, ctx);
         crate::unsaved::window(self, ctx);
         crate::canvas_tools::dialog(self, ctx);
+        crate::scan_ui::window(self, ctx);
         crate::colour_manage::window(self, ctx);
         crate::tool_palettes::radial(self, ctx);
         if let Some(offer) = &self.recovery {

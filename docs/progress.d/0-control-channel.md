@@ -1,0 +1,1 @@
+- 2026-11-29: Other programs can drive an open window over a loopback control channel (off until allowed, a per-launch token only the user can read): commands, scripts, undo and save, with `tooncraft-cli control` as the client.

@@ -21,6 +21,8 @@ craft-zip = { workspace = true }
 craft-ora = { workspace = true }
 craft-gif = { workspace = true, features = ["frames"] }
 craft-atomic = { workspace = true }
+craft-control = { workspace = true }
+chrono = { workspace = true }
 craft-image-codecs = { workspace = true }
 craft-video = { workspace = true }
 craft-media = { workspace = true }
@@ -30,6 +32,7 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+craft-timeline = { workspace = true }
 # Ubuntu Light for the sheet PDF tests (Ubuntu font licence)
 epaint_default_fonts = "0.37"
 proptest = { workspace = true }

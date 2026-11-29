@@ -10,19 +10,22 @@ Options:
   --screenshot <PNG>         render the window once to PNG and quit
   --panel <NAME>             bring a panel to the front (timeline, layers, brush, colour, onion, camera,
                              pegs, library, effects, sound, lipsync, timing, history, drawings,
-                             curves, palette, view2, navigator, tool-properties, script)
+                             curves, palette, view2, navigator, tool-properties, script, review, assets,
+                             compositing)
   --open <NAME>              open a window: preferences, export, shortcuts, find, new-shot, canvas-size,
-                             start, scene, colour-picker, colour, reference, icons, radial, import-video, pen,
-                             print-frames
+                             start, scene, colour-picker, colour, scans, reference, icons, radial, import-video,
+                             pen, print-frames, script-tools
   --second-view <LOOK>       show the second view in a look: shot, drawing, camera, side
-  --layout <NAME>            start in a layout: drawing, timing, ink-paint, sheet, scripting
+  --layout <NAME>            start in a layout: drawing, timing, ink-paint, sheet, scripting, compositing
   --vertical                 show the exposure sheet down the page
+  --control <PORT|auto>      let other programs control this window over 127.0.0.1 (docs/control-protocol.md)
   --tool <NAME>              start with a tool (pencil, ink, fill, gradient, select, shape …)
   --bench-playback <SECONDS> play the shot for SECONDS, print frame timing and quit
   --bench-latency <SECONDS>  draw a stroke for SECONDS, one sample a frame, print the time from each
                              sample to the GPU finishing the frame that shows it, and quit
   --select <A..B>            start with frames A to B (1-based) of the top layer selected
   --loop <A..B>              start with the loop range on frames A to B (1-based)
+  --review                   comments with a reply and review notes on the current frame, the Review panel raised
   --poses                    a peg rig with two saved poses, the Pegs panel raised (the pose library)
   --record-motion            hang the layer from a peg, pick the Transform tool and arm record motion
   --ik                       an arm of three pegs, the layer on the hand, Transform with IK on
@@ -40,6 +43,9 @@ Options:
   --light                    light theme
   --fx <IDS>                 add effects to the current layer (comma-separated ids such as lens_flare,
                              drawn_mask, displace; see Effects ▸ Add effect)
+  --comp <IDS>               build the compositing graph from the layers, then put these nodes before
+                             its output and view the last (comma-separated catalogue ids such as
+                             effect:glow, transform, mask-luma; see Compositing ▸ Add node)
   --context-menu <TARGET>    open a right-click menu (for screenshots): canvas, selection, cell, ruler,
                              layer, tool, tab, swatch, brush, library, onion
   -h, --help                 print this help
@@ -63,6 +69,7 @@ pub struct Cli {
     pub camera_curves: bool,
     pub cameras: bool,
     pub poses: bool,
+    pub review: bool,
     pub record_motion: bool,
     pub camera_path: bool,
     pub shift_trace: bool,
@@ -81,14 +88,18 @@ pub struct Cli {
     pub impasto: bool,
     /// Effect ids added to the current layer at launch (screenshots).
     pub fx: Vec<String>,
+    /// Compositing nodes chained before the output at launch (screenshots); empty: no graph.
+    pub comp: Option<Vec<String>>,
     /// A right-click menu to open at start (for screenshots of the menus).
     pub context_menu: Option<String>,
     /// The loop (in and out) range, 0-based, for screenshots of the ruler.
     pub loop_range: Option<(u32, u32)>,
+    /// `--control <PORT|auto>`: let other programs control this window (0: the usual port).
+    pub control: Option<u16>,
 }
 
 /// The windows `--open` knows.
-pub const OPEN_NAMES: [&str; 16] = [
+pub const OPEN_NAMES: [&str; 18] = [
     "preferences",
     "export",
     "shortcuts",
@@ -98,6 +109,7 @@ pub const OPEN_NAMES: [&str; 16] = [
     "start",
     "scene",
     "colour-picker",
+    "scans",
     "colour",
     "reference",
     "icons",
@@ -105,11 +117,12 @@ pub const OPEN_NAMES: [&str; 16] = [
     "import-video",
     "pen",
     "print-frames",
+    "script-tools",
 ];
 /// The right-click menus `--context-menu` knows.
 pub const CONTEXT_MENU_NAMES: [&str; 11] = ["canvas", "selection", "cell", "ruler", "layer", "tool", "tab", "swatch", "brush", "library", "onion"];
 /// The layouts `--layout` knows.
-pub const LAYOUT_NAMES: [&str; 5] = ["drawing", "timing", "ink-paint", "sheet", "scripting"];
+pub const LAYOUT_NAMES: [&str; 6] = ["drawing", "timing", "ink-paint", "sheet", "scripting", "compositing"];
 
 #[derive(Debug, PartialEq)]
 pub enum Launch {
@@ -145,6 +158,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Launch, String> {
             "--camera-curves" => cli.camera_curves = true,
             "--cameras" => cli.cameras = true,
             "--poses" => cli.poses = true,
+            "--review" => cli.review = true,
             "--record-motion" => cli.record_motion = true,
             "--camera-path" => cli.camera_path = true,
             "--shift-trace" => (cli.light_table, cli.shift_trace) = (true, true),
@@ -197,6 +211,11 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Launch, String> {
                 cli.layout = Some(v);
             }
             "--vertical" => cli.vertical = true,
+            "--control" => {
+                let v = it.next().ok_or("--control needs a port or auto")?;
+                cli.control = Some(if v == "auto" { 0 } else { v.parse().map_err(|_| format!("--control: {v} is not a port or auto"))? });
+            }
+            "--comp" => cli.comp = Some(it.next().ok_or("--comp needs node ids")?.split(',').map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).collect()),
             "--fx" => cli.fx.extend(it.next().ok_or("--fx needs effect ids")?.split(',').map(|v| v.trim().to_string()).filter(|v| !v.is_empty())),
             "--context-menu" => {
                 let v = it.next().ok_or("--context-menu needs a target")?;
@@ -258,5 +277,10 @@ mod tests {
             Ok(Launch::Run(Box::new(Cli { fx: vec!["lens_flare".into(), "drawn_mask".into()], ..Default::default() })))
         );
         assert!(s(&["--fx"]).is_err());
+        assert_eq!(
+            s(&["--comp", "effect:glow, transform"]),
+            Ok(Launch::Run(Box::new(Cli { comp: Some(vec!["effect:glow".into(), "transform".into()]), ..Default::default() })))
+        );
+        assert!(s(&["--comp"]).is_err());
     }
 }

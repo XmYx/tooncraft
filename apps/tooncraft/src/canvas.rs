@@ -305,6 +305,12 @@ fn handle_input(app: &mut ToonApp, ui: &egui::Ui, rect: Rect, resp: &egui::Respo
         app.set_status(tlf!("Point to track: {x}, {y}", x = c.x.round(), y = c.y.round()));
         return;
     }
+    // the review pen draws notes over the frame, whatever the tool
+    if app.review.pen {
+        let at = resp.interact_pointer_pos().map(|p| to_canvas(app, rect, p)).map(|c| (c.x, c.y));
+        crate::review_ui::input(app, at, resp);
+        return;
+    }
     let (layer, frame) = (app.layer, app.frame);
     match app.tool {
         Tool::Fill if app.aids.lasso_fill => {
@@ -1032,6 +1038,7 @@ pub fn show_as(app: &mut ToonApp, ui: &mut egui::Ui, id: egui::Id, main: bool, o
     }
     crate::rulers_ui::overlay(&painter, app, &|x, y| c.screen(x, y));
     crate::text_tool::overlay(&painter, app, &|x, y| c.screen(x, y), pal.accent);
+    crate::review_ui::overlay(&painter, app, &|x, y| c.screen(x, y));
     // the bucket's gap-closing reach, as a ring around the pointer
     if app.tool == Tool::Fill
         && !app.aids.lasso_fill

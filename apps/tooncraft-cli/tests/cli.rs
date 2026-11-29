@@ -182,6 +182,10 @@ fn export_webp_tga_tiff_and_layered_frames() {
     let (ok, out) = cli(&["export", s, "--exr-layers", &d("exr"), "--range", "2..3"]);
     assert!(ok && out.contains("2 layered OpenEXR files"), "{out}");
     assert_eq!(&std::fs::read(dir.join("exr/frame_0003.exr")).unwrap()[..4], &[0x76, 0x2F, 0x31, 0x01]);
+    let (ok, out) = cli(&["export", s, "--scene", &d("scene"), "--range", "2..3"]);
+    assert!(ok && out.contains("scene for compositing"), "{out}");
+    let scene: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("scene/scene.json")).unwrap()).unwrap();
+    assert_eq!((scene["format"].as_str(), scene["start"].as_u64(), scene["frames"].as_u64()), (Some("tooncraft-scene"), Some(2), Some(2)));
     let (ok, out) = cli(&["export", s, "--psd-frames", &d("all.psd"), "--range", "1..3"]);
     assert!(ok && out.contains("3 frames"), "{out}");
     let psd = std::fs::read(dir.join("all.psd")).unwrap();
@@ -386,4 +390,116 @@ fn scripts_run_and_batch() {
     let missing = dir.join("missing.toon");
     let (ok, out) = cli(&["batch-script", &ex("mark_seconds.rhai"), missing.to_str().unwrap(), b]);
     assert!(!ok && out.contains("1 of 2 shots failed"), "{out}");
+}
+
+#[test]
+fn control_without_a_window_says_so() {
+    // a port nothing listens on: bind one, then let it go
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let dir = std::env::temp_dir().join(format!("tooncraft-cli-control-none-{}", std::process::id()));
+    let out = Command::new(env!("CARGO_BIN_EXE_tooncraft-cli"))
+        .args(["control", "shot.info", "--port", &port.to_string()])
+        // never the user's settings folder
+        .env("TOONCRAFT_CONFIG_DIR", &dir)
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(!out.status.success(), "{text}");
+    assert!(text.contains("ToonCraft"), "the message names the app to start: {text}");
+}
+
+/// A stand-in window: craft-control's server on a loopback port, answering `shot.info` and
+/// refusing everything else, so the CLI's whole round trip runs (token, request, reply, exit code).
+#[test]
+fn control_round_trip_with_a_listening_window() {
+    use craft_control::server::{Hub, Protocol, Summary};
+    use serde_json::{Value, json};
+    struct Fake;
+    impl Protocol for Fake {
+        fn summary(&self, method: &str, _: &Value) -> Summary {
+            Summary { what: method.to_string(), effect: craft_control::Effect::ReadsOnly, command: None, steps: None, long: false }
+        }
+        fn document(&self) -> &'static str {
+            "shot"
+        }
+        fn change_event(&self) -> &'static str {
+            "shot.changed"
+        }
+        fn revision_method(&self) -> &'static str {
+            "shot.revision"
+        }
+        fn docs(&self) -> &'static str {
+            "docs/control-protocol.md"
+        }
+        fn capabilities(&self) -> Value {
+            json!({})
+        }
+    }
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let token = "ab".repeat(32);
+    let (tx, rx) = std::sync::mpsc::channel::<craft_control::ControlRequest>();
+    let hub = std::sync::Arc::new(Hub::new(Fake, || {}, 1 << 20));
+    let stop = hub.listen_stoppable(listener, token.clone(), tx, false).unwrap();
+    std::thread::spawn(move || {
+        for req in rx {
+            let reply = if req.method == "shot.info" {
+                json!({"ok": true, "result": {"name": "Fake", "params": req.params}})
+            } else {
+                json!({"ok": false, "error": format!("unknown method {}", req.method)})
+            };
+            let _ = req.reply.send(reply);
+        }
+    });
+    let dir = std::env::temp_dir().join(format!("tooncraft-cli-control-trip-{}", std::process::id()));
+    let run = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_tooncraft-cli"))
+            .args(args)
+            .env("TOONCRAFT_CONFIG_DIR", &dir)
+            .env("TOONCRAFT_CONTROL_TOKEN", &token)
+            .output()
+            .unwrap();
+        (out.status.success(), format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
+    };
+    let p = port.to_string();
+    let (ok, out) = run(&["control", "shot.info", r#"{"x": 1}"#, "--port", &p]);
+    assert!(ok && out.contains("\"Fake\"") && out.contains("\"x\": 1"), "{out}");
+    let (ok, out) = run(&["control", "no.such", "--port", &p]);
+    assert!(!ok && out.contains("unknown method"), "{out}");
+    stop.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn exported_frames_leave_review_notes_out() {
+    struct Rm(std::path::PathBuf);
+    impl Drop for Rm {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let dir = Rm(std::env::temp_dir().join(format!("tooncraft-cli-review-{}", std::process::id())));
+    std::fs::create_dir_all(&dir.0).unwrap();
+    let d = |n: &str| dir.0.join(n).to_string_lossy().into_owned();
+    for name in ["plain.toon", "noted.toon"] {
+        assert!(cli(&["demo", &d(name), "--size", "160x120"]).0);
+    }
+    std::fs::write(
+        dir.0.join("notes.jsonl"),
+        "{\"cmd\":\"add_review_note\",\"frame\":0,\"points\":[[0,0],[159,119]],\"colour\":[255,0,0,255],\"width\":30}\n{\"cmd\":\"add_comment\",\"frame\":0,\"author\":\"Lead\",\"text\":\"Hold longer\"}\n",
+    )
+    .unwrap();
+    let (ok, out) = cli(&["run", &d("noted.toon"), &d("notes.jsonl")]);
+    assert!(ok, "{out}");
+    for (shot, out_dir) in [("plain.toon", "plain"), ("noted.toon", "noted")] {
+        let (ok, out) = cli(&["export", &d(shot), "--png", &d(out_dir), "--range", "1..3"]);
+        assert!(ok, "{out}");
+    }
+    let mut files: Vec<_> = std::fs::read_dir(dir.0.join("plain")).unwrap().filter_map(|e| e.ok().map(|e| e.file_name())).collect();
+    files.sort();
+    assert_eq!(files.len(), 3);
+    for f in files {
+        assert_eq!(std::fs::read(dir.0.join("plain").join(&f)).unwrap(), std::fs::read(dir.0.join("noted").join(&f)).unwrap(), "{f:?}");
+    }
 }
