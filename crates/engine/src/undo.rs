@@ -1,7 +1,7 @@
 //! Undo entries: lists of self-inverse swaps.
 
 use tooncraft_doc::{DrawingId, Layer, Project};
-use tooncraft_raster::{Surface, TILE_BYTES, TileSnapshot};
+use tooncraft_raster::{Surface, TileSnapshot};
 
 pub(crate) enum Part {
     /// Tiles of one drawing.
