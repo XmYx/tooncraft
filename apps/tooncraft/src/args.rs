@@ -12,7 +12,8 @@ Options:
                              pegs, library, effects, sound, lipsync, timing, history, drawings,
                              curves, palette, view2, navigator, tool-properties, script)
   --open <NAME>              open a window: preferences, export, shortcuts, find, new-shot, canvas-size,
-                             start, scene, colour-picker, reference, icons, radial, import-video, pen, print-frames
+                             start, scene, colour-picker, colour, reference, icons, radial, import-video, pen,
+                             print-frames
   --second-view <LOOK>       show the second view in a look: shot, drawing, camera, side
   --layout <NAME>            start in a layout: drawing, timing, ink-paint, sheet, scripting
   --vertical                 show the exposure sheet down the page
@@ -31,6 +32,7 @@ Options:
   --shift-trace              as --light-table, with the pin shifted and turned (shift and trace)
   --rulers                   start with a straight ruler and two-point perspective rulers on
   --vector-lines             show View ▸ Vector Lines (the centre lines of vector drawings)
+  --soft-proof               soft proofing on the canvas with the gamut warning (View ▸ Soft Proof)
   --dual-tip                 give the chalk a dual tip and open the brush editor's Dual tip section
   --impasto                  give the ink thick paint, draw three strokes with it and open its section
   --thumbnails               start with drawing thumbnails in the timeline
@@ -72,6 +74,7 @@ pub struct Cli {
     pub tool: Option<String>,
     pub rulers: bool,
     pub vector_lines: bool,
+    pub soft_proof: bool,
     pub dual_tip: bool,
     pub impasto: bool,
     /// Effect ids added to the current layer at launch (screenshots).
@@ -83,7 +86,7 @@ pub struct Cli {
 }
 
 /// The windows `--open` knows.
-pub const OPEN_NAMES: [&str; 15] = [
+pub const OPEN_NAMES: [&str; 16] = [
     "preferences",
     "export",
     "shortcuts",
@@ -93,6 +96,7 @@ pub const OPEN_NAMES: [&str; 15] = [
     "start",
     "scene",
     "colour-picker",
+    "colour",
     "reference",
     "icons",
     "radial",
@@ -143,6 +147,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Launch, String> {
             "--shift-trace" => (cli.light_table, cli.shift_trace) = (true, true),
             "--rulers" => cli.rulers = true,
             "--vector-lines" => cli.vector_lines = true,
+            "--soft-proof" => cli.soft_proof = true,
             "--dual-tip" => cli.dual_tip = true,
             "--impasto" => cli.impasto = true,
             "--thumbnails" => cli.thumbnails = true,
