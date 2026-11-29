@@ -53,7 +53,7 @@ struct ImportFailure {
     reason: String,
 }
 
-fn decode(path: &str, max_side: u32, premultiplied: bool) -> std::result::Result<RgbaImage, String> {
+pub(crate) fn decode(path: &str, max_side: u32, premultiplied: bool) -> std::result::Result<RgbaImage, String> {
     let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
     if meta.len() > 512 << 20 {
         return Err("the file is larger than 512 MB".into());

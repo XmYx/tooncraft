@@ -288,6 +288,10 @@ pub static ALL: &[Cmd] = &[
         }),
         |a| a.engine.project.onion.enabled,
     ),
+    cmd("camera.open", tlm!("Camera Capture…"), None, G::File, NoKey, |a, _, _| a.camera.open = true),
+    when(cmd("camera.capture", tlm!("Capture Frame"), None, G::File, NoKey, |a, _, _| crate::camera_capture::capture(a)), |a| {
+        if a.camera.live.is_some() { Ok(()) } else { Err(tl!("Start a camera or a watched folder first").to_string()) }
+    }),
     toggle(cmd("view.vector_lines", tlm!("Vector Lines"), None, G::View, NoKey, |a, _, _| a.aids.vector_lines = !a.aids.vector_lines), |a| a.aids.vector_lines),
     toggle(cmd("view.mirror", tlm!("Mirror view"), Some(Icon::Mirror), G::View, Remap("M"), |a, _, _| a.view.flip = !a.view.flip), |a| a.view.flip),
     cmd("view.pin", tlm!("Pin frame to the light table"), Some(Icon::LightTable), G::View, Remap("Shift+L"), |a, _, _| {

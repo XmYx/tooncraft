@@ -176,6 +176,8 @@ tooncraft	By timeline frame
 tooncraft	Calibrate: draw a few strokes in the box below as you normally do.	
 tooncraft	Calibration pad	
 tooncraft	Camera	
+tooncraft	Camera Capture	
+tooncraft	Camera Capture…	
 tooncraft	Camera key at frame {frame} moved	
 tooncraft	Camera look	
 tooncraft	Camera move cancelled	
@@ -192,6 +194,10 @@ tooncraft	Canvas menu
 tooncraft	Canvas weave	
 tooncraft	Canvas zoom	
 tooncraft	Canvas: {layer}, frame {frame}	
+tooncraft	Capture	
+tooncraft	Capture Frame	
+tooncraft	Captured frame {frame}	
+tooncraft	Captures are saved in {folder}	
 tooncraft	Category	
 tooncraft	Cell order	
 tooncraft	Cells along each side of the mesh	
@@ -278,12 +284,14 @@ tooncraft	Copy the layer with its drawings, just above it
 tooncraft	Corners	
 tooncraft	Could not add to the palette: it is full	
 tooncraft	Could not keep the workspace: {error}	
+tooncraft	Could not make the captures folder: {error}	
 tooncraft	Could not make the folder {dir}: {error}	
 tooncraft	Could not open the effects: {error}	
 tooncraft	Could not open the palette: {error}	
 tooncraft	Could not open the reference: {error}	
 tooncraft	Could not open {file}: {error}	
 tooncraft	Could not play {name}: {error}	
+tooncraft	Could not save the capture: {error}	
 tooncraft	Could not save the effects: {error}	
 tooncraft	Could not save the macro: {error}	
 tooncraft	Could not save the palette: {error}	
@@ -393,7 +401,9 @@ tooncraft	Duration
 tooncraft	Dust	
 tooncraft	Dynamics	
 tooncraft	Dynamics for {target}	
+tooncraft	Each capture holds	
 tooncraft	Each drawing on {n}s	
+tooncraft	Each new picture a tethered camera saves there becomes a frame	
 tooncraft	Earlier	
 tooncraft	Ease curve	
 tooncraft	Ease for {n} chosen keys	
@@ -799,6 +809,7 @@ tooncraft	Lip Sync
 tooncraft	Lip sync	
 tooncraft	Liquify	
 tooncraft	Liquify mode	
+tooncraft	Live view	
 tooncraft	Load Preset…	
 tooncraft	Lock	
 tooncraft	Lock Layer	
@@ -922,6 +933,7 @@ tooncraft	Next marker
 tooncraft	Next panel	
 tooncraft	No Colour	
 tooncraft	No Mark	
+tooncraft	No camera found (cameras are read on Linux).	
 tooncraft	No command matches	
 tooncraft	No cuts: the main camera films the whole shot	
 tooncraft	No drawing files yet: save an item here to use it in other shots.	
@@ -947,6 +959,8 @@ tooncraft	No other key drawing on this layer; mark keys from a cell's right-clic
 tooncraft	No pegs yet. Add one in the Pegs panel to see its keys here.	
 tooncraft	No pegs yet. Add one, then hang the current layer from it.	
 tooncraft	No pen readings yet (a mouse gives none).	
+tooncraft	No picture from the camera yet	
+tooncraft	No picture yet	
 tooncraft	No pixels of that colour on the layer	
 tooncraft	No pixels of this colour in the drawing	
 tooncraft	No poses yet: pose the pegs, then Save Pose	
@@ -1125,6 +1139,7 @@ tooncraft	Pixels
 tooncraft	Place Text	
 tooncraft	Place as New Layer	
 tooncraft	Place as new layer	
+tooncraft	Place each new picture from a watched folder	
 tooncraft	Place in Cell	
 tooncraft	Placement	
 tooncraft	Play	
@@ -1172,6 +1187,7 @@ tooncraft	Previous Marker
 tooncraft	Previous colour #{hex}	
 tooncraft	Previous drawing	
 tooncraft	Previous frame	
+tooncraft	Previous frame over the live view	
 tooncraft	Previous key drawing	
 tooncraft	Previous marker	
 tooncraft	ProRes 422 HQ (MOV)	
@@ -1470,6 +1486,7 @@ tooncraft	Sound
 tooncraft	Sound {file} added	
 tooncraft	Sound {name}, starts at frame {frame}	
 tooncraft	Sound…	
+tooncraft	Source: {source}	
 tooncraft	Spacing	
 tooncraft	Spacing chart: no next drawing	
 tooncraft	Spacing chart: {n} drawings between frames {a} and {b}	
@@ -1491,6 +1508,7 @@ tooncraft	Standard definition, 30 fps
 tooncraft	Start	
 tooncraft	Start (now)	
 tooncraft	Start Sound Here	
+tooncraft	Start a camera or a watched folder first	
 tooncraft	Start at	
 tooncraft	Start at frame	
 tooncraft	Starts at frame	
@@ -1687,6 +1705,7 @@ tooncraft	Use for This Shot
 tooncraft	Use for {mouth}	
 tooncraft	Use in the radial menu	
 tooncraft	Use the Selection as the Shape	
+tooncraft	Use {camera}	
 tooncraft	Vector Lines	
 tooncraft	Vector lines	
 tooncraft	Vertical	
@@ -1704,6 +1723,7 @@ tooncraft	Vignette
 tooncraft	Violet	
 tooncraft	Vivid light	
 tooncraft	Volume	
+tooncraft	Watch a Folder…	
 tooncraft	Water	
 tooncraft	Watercolour	
 tooncraft	Watercolours	

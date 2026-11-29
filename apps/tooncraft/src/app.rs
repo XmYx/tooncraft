@@ -349,6 +349,8 @@ pub struct ToonApp {
     pub shape_drag: Option<((f32, f32), (f32, f32))>,
     /// Shape modes, lasso fill, gradient, symmetry, hold to straighten, grid snapping.
     pub aids: crate::draw_aids::DrawAids,
+    /// The Camera Capture window and its live source.
+    pub camera: crate::camera_capture::CameraUi,
     /// Paint-bucket clicks fill the point in every drawing of the layer.
     pub fill_every_frame: bool,
     /// Bigger timeline cells with drawing thumbnails.
@@ -509,6 +511,7 @@ impl ToonApp {
             shape: tooncraft_engine::shapes::ShapeKind::Line,
             shape_drag: None,
             aids: crate::draw_aids::DrawAids::default(),
+            camera: Default::default(),
             fill_every_frame: false,
             thumbnails: false,
             thumbs: std::collections::HashMap::new(),
@@ -536,6 +539,7 @@ impl ToonApp {
         }
         match cli.open.as_deref() {
             Some("preferences") => app.preferences.open = true,
+            Some("camera") => app.camera.open = true,
             Some("pen") => {
                 app.preferences.open = true;
                 app.preferences.tab = crate::preferences::Tab::Pen;
@@ -1511,7 +1515,7 @@ impl ToonApp {
                 crate::menus::context(
                     ui,
                     self,
-                    &["file.save", "file.save_as", "file.save_version", crate::menus::SEP, "file.import_images", "file.import_video"],
+                    &["file.save", "file.save_as", "file.save_version", crate::menus::SEP, "file.import_images", "file.import_video", "camera.open"],
                 );
                 ui.menu_button(tl!("Import from Other Apps"), |ui| {
                     if ui.button(tl!("Layers from PSD or OpenRaster…")).clicked()
@@ -1923,6 +1927,7 @@ impl ToonApp {
         crate::scene_menus::window(self, ctx);
         crate::unsaved::window(self, ctx);
         crate::canvas_tools::dialog(self, ctx);
+        crate::camera_capture::window(self, ctx);
         crate::tool_palettes::radial(self, ctx);
         if let Some(offer) = &self.recovery {
             let (path, when) = (offer.path.clone(), offer.when.clone());
