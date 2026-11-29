@@ -196,6 +196,13 @@ fn writable(path: &Path) -> Result<(), String> {
 fn save(path: &Path, e: &Engine) -> Result<(), String> {
     writable(path)?;
     let r = tooncraft_format::save(path, &e.project).map_err(|e| e.to_string())?;
+    // the holder's lock records the file as saved, so a later check-in from the app still works
+    if let Ok(Some(l)) = tooncraft_format::lock::read(path)
+        && l.artist == artist().trim()
+        && l.machine == tooncraft_format::lock::machine_name()
+    {
+        tooncraft_format::lock::note_save(path, &l.token).map_err(|e| e.to_string())?;
+    }
     println!("saved {} ({} bytes)", path.display(), r.bytes);
     Ok(())
 }

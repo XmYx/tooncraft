@@ -126,3 +126,19 @@ fn save_as_over_someone_elses_shot_is_refused_and_a_new_version_gives_the_lock_b
     assert!(lock::read(&path).unwrap().is_none(), "the old shot's lock was given back");
     assert!(h.state().checkout.held.is_none());
 }
+
+#[test]
+fn take_over_asks_about_unsaved_edits_first() {
+    let (_dir, path) = shot("dirty");
+    let mut h = harness();
+    h.state_mut().open(&path);
+    // edits made before someone else checked the shot out
+    assert!(h.state_mut().run(Command::NewDrawing { layer: 0, frame: 1 }));
+    lock::check_out(&path, "Ann", "studio-7").unwrap();
+    crate::checkout::refresh(h.state_mut());
+    crate::checkout::take_over(h.state_mut());
+    h.run();
+    assert!(h.state().pending_replace.is_some(), "the unsaved edits are asked about");
+    assert_eq!(lock::read(&path).unwrap().unwrap().artist, "Ann", "nothing taken yet");
+    assert!(h.state().engine.project.layers[0].drawing_at(1).is_some(), "the edits are still there");
+}

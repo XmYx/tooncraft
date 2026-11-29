@@ -231,10 +231,17 @@ pub fn ask_take_over(app: &mut ToonApp) {
 }
 
 /// Take the check-out over, then open the shot again from disk, so this session edits the last
-/// version saved (never an older copy it had open).
+/// version saved (never an older copy it had open). Edits not saved here are asked about first
+/// (Save, Discard or Cancel), like any other way of replacing the open shot.
 pub fn take_over(app: &mut ToonApp) {
     app.checkout.confirm_take_over = false;
     let Some(path) = shot_path(app) else { return };
+    crate::unsaved::request(app, crate::unsaved::Replace::TakeOver(path));
+}
+
+/// [`take_over`] once unsaved edits were dealt with.
+pub fn take_over_now(app: &mut ToonApp, path: &Path) {
+    let path = path.to_path_buf();
     match lock::take_over(&path, &artist(app), &lock::machine_name()) {
         Ok(_) => {
             app.open(&path);

@@ -416,6 +416,9 @@ fn check_out_and_in_from_the_command_line() {
     assert!(!as_artist("Bo", &["checkin", s]).0, "only the holder checks in");
     let (ok, out) = as_artist("Ann", &["run", s, cmds.to_str().unwrap()]);
     assert!(ok, "{out}");
+    // the holder's save updated the lock's record of the file
+    let lock: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.0.join("sc020.toon.lock")).unwrap()).unwrap();
+    assert_eq!(lock["size"].as_u64(), Some(std::fs::metadata(&shot).unwrap().len()));
     let (ok, out) = as_artist("Ann", &["checkin", s]);
     assert!(ok && out.contains("checked in"), "{out}");
     assert!(dir.0.join("sc020_v002.toon").is_file());
