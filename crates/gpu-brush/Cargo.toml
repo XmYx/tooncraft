@@ -1,0 +1,28 @@
+[package]
+name = "tooncraft-gpu-brush"
+description = "ToonCraft's brush dabs on the GPU: a craft-gpu job for round dry dabs, a wgpu compute path and the CPU path it must match"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+craft-gpu = { workspace = true }
+tooncraft-raster = { workspace = true }
+
+# The compute pass waits for the device, which a wasm32 build cannot do, so wgpu is native only.
+# No backend is turned on here: the app's device (eframe's) brings its own.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
+pollster = "0.4"
+
+[dev-dependencies]
+tooncraft-brush = { workspace = true }
+
+# The oracle tests open a real adapter when the machine has one.
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+wgpu = { version = "30", features = ["vulkan", "metal", "dx12"] }

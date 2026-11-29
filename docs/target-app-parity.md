@@ -154,14 +154,14 @@ Weight: 9
 | Watercolour edges: darkening and bleeding | TV CS PD | D | M | Edge pooling and bleeding into the paper, worked out at the end of the stroke from its footprint, in the same undo step; on by default in the watercolour brush |
 | Smudge brush | all | D | M | Drags the layer's colour along the stroke; one undo step |
 | Blur and soften brush | TV CS PD | D | S | The Blur and Fine blur brushes (the smudge brush at full pickup): each pixel moves towards its neighbourhood's mean |
-| Thick paint with depth and lighting (impasto) | TV CS PD | M | L | |
+| Thick paint with depth and lighting (impasto) | TV CS PD | P | L | Brush editor ▸ Thick paint: every dab builds the paint's thickness (more where it is laid over, shaped by grain and dual tips) and the stroke is lit from one side when it ends, with depth, light direction and shine; in `.toonbrush` files (`impasto`, [format](toonbrush-format.md)). Missing: the relief is baked into each stroke at pen-up, so later strokes paint over it instead of building on it; that needs a saved, budgeted height plane per drawing |
 | Dual tips (a second tip or texture masking the first) | CS PD | D | M | Brush editor ▸ Dual tip: a round or image second tip, 1 to 8 copies per dab with their own size, scatter and turn, masking the first (both tips, the fainter, or cut out); kept in `.toonbrush` files with its image (`dual`, [format](toonbrush-format.md)) |
 | Scatter and spray brushes (many dabs per step) | TV CS PD | D | M | Dabs per step (1 to 32) with position jitter |
 | Pattern and ribbon brushes (an image repeated along the stroke) | TV CS | D | M | Tip layout in the brush editor: Pattern lays the image tip end to end, turned along the stroke; Ribbon stretches it along the stroke as one seamless band (`tip_mode`) |
 | Animated brushes (a tip that changes per dab or per frame) | TV CS | D | M | An image tip of several cells side by side (`tip_cells`), shown in turn, at random or by timeline frame (`tip_order`) |
 | Brush blend modes (paint as multiply, behind, and so on) | TV CS PD | D | S | Behind, only on paint, multiply, screen, overlay, darken, lighten and add |
 | Brushes at large sizes stay real time | all | P | M | Every brush up to 1000 px stamps big dabs on several threads: dry, wet (watercolour, smudge, blur) and dual tips, and the watercolour edges at pen-up. Dry brushes stay inside a 60 Hz frame per dab (airbrush 1000 px 5.7 ms, chalk 1000 px 8.6 ms, lightly loaded machine). Wet brushes are measured only on a saturated machine so far (load 30–34 on 24 threads: watercolour 600 px 19.9 ms and 1000 px 36.0 ms a dab, blur 600 px 30.1 ms, watercolour pen-up 50–68 ms); an idle-machine run must show them inside 16.7 ms before this is D ([performance.md](performance.md)) |
-| Brush rendering on the GPU | TV CS PD | M | L | **Ours:** a craft-gpu dab path (RFC-0022) with the CPU path kept as the test oracle |
+| Brush rendering on the GPU | TV CS PD | P | L | **Ours:** a craft-gpu dab path (RFC-0022) with the CPU path kept as the test oracle. `tooncraft-gpu-brush` stamps round dry dabs (hardness, roundness, angle; paint, erase, build-up) in a wgpu compute pass through craft-gpu's job envelope and matches the CPU brush within one level (tested on a real adapter, skipped without one). Missing: the app does not use it for strokes yet |
 | Import of Photoshop ABR brushes | CS PD | D | M | Tips and basic settings (spacing, diameter, angle; hardness and roundness of computed tips) from v1, v2 and v6+ files through the shared craft-psd reader, into the brush library or as `.toonbrush` files ([interop](interop.md)) |
 | Import of a vendor's own brush packages | CS PD | O | M | Out of scope: the native brush formats of Clip Studio and Procreate are proprietary and undocumented |
 
@@ -452,7 +452,7 @@ Weight: 4
 | Headless command line: create, script, export, check | TV TB | D | M | `tooncraft-cli`; every action is an engine command |
 | Replay recorded actions (macros) | TV CS | D | M | Edit ▸ Record Macro keeps every command and stroke (undo takes a step out, redo puts it back) up to 256 steps, saved as a JSON-lines command file; Edit ▸ Play Macro… plays one back as a single undo step that changes nothing when a step fails; the same files run with `tooncraft-cli run` |
 | Batch processing of many shots | TV TB | D | S | `tooncraft-cli batch-script <script> <shots…> [--out-dir]` runs a script on every shot, reports each, carries on past a failing shot and fails the batch at the end; tested |
-| Embedded scripting language with an object API | TV TB | P | L | Rhai in `tooncraft-script`: commands through `run(#{cmd: …})` and an object API (the shot, layers and pegs as live handles whose property setters are commands), the current frame and layer, sandboxed with limits, one undo step per run and a full rollback on failure (`tooncraft-cli run-script`, [scripting.md](scripting.md)); not yet run from the app |
+| Embedded scripting language with an object API | TV TB | D | L | Rhai in `tooncraft-script`: commands through `run(#{cmd: …})` and an object API (the shot, layers and pegs as live handles whose property setters are commands), starting on the user's frame and layer, sandboxed with limits, one undo step per run and a full rollback on failure; run from the Script panel in the app and from `tooncraft-cli run-script` ([scripting.md](scripting.md)) |
 | Control from other programs over a socket | TB | M | M | **Ours:** planned on craft-control with an MCP server for agents |
 | Custom tool buttons that run scripts | TV TB | M | S | |
 | Plugin interface for effects and tools | TV TB CS | M | L | |
@@ -492,9 +492,9 @@ exists. `cargo xtask parity` reports this area's row parity as the UI parity.
 |---|---|---|---|---|
 | Main window: tools left, canvas centre, sheet right, colour and properties at the side, timeline below | TB | D | M | Tools left, canvas centre, timeline below, colour and the Tool Properties panel at the side (`--panel tool-properties`: the current tool's settings, also kept in the bar above the canvas); the Sheet workspace puts the exposure sheet down the right (`tool_properties_ui_tests`) |
 | Start screen with recent shots and a new-shot form | TB | D | S | With no shot to open: a new-shot form with size presets, the recent shots (missing ones marked), Open… and the demo shot; waits for a recovery offer to be answered; turn it off in Preferences (`--open start` shows it) |
-| Named workspaces picked from a bar | TB | D | S | Segments in the top bar (Draw, Time, Ink & Paint, Sheet; right-click one to reset it or save it as a named workspace); the same and the saved ones in Window ▸ Workspace (`--layout`) |
+| Named workspaces picked from a bar | TB | D | S | Segments in the top bar (Draw, Time, Ink & Paint, Sheet, Script; right-click one to reset it or save it as a named workspace); the same and the saved ones in Window ▸ Workspace (`--layout`) |
 | Compositing workspace with a node view | TB | M | XL | No node view |
-| Scripting workspace with a script editor and log | TB | M | L | No scripting panels |
+| Scripting workspace with a script editor and log | TB | D | L | The Script workspace (`--layout scripting`): the canvas, the Script panel (editor, arguments, Run or Ctrl+Enter, the list of functions and objects, a log with Go to Line on errors, open and save `.rhai` files) and the undo history; `script_ui_tests` |
 | Panels that can be closed and added back | TB | D | S | Every panel but the canvas closes from its tab; the Window menu puts it back where it was (`panels_ui_tests`) |
 | Many tabs in one stack stay readable | TB | D | S | Every tab shows its panel's glyph and name; a stack narrower than 220 px, or too crowded for whole names, shows glyphs only, each naming its panel on hover and to screen readers |
 | Dark theme and a light theme | TB | D | S | Contrast tested |
@@ -550,9 +550,9 @@ Weight: 4
 | Pen eraser end switches tool | TV CS | D | S | |
 | Pen side buttons mapped to actions | TV CS | D | S | Preferences ▸ Pen: each side button (sent as a middle or right click on X11 and macOS, the barrel button through the pointer hooks on Windows) runs any command over the canvas while the pen is near, instead of panning or opening the menu |
 | Touch gestures: pinch zoom and twist, taps for undo and redo | CS PD | D | S | Pinch and twist; a two-finger tap undoes and a three-finger tap redoes (the stroke the first finger began is dropped) |
-| Palm rejection while the pen is near | CS PD | P | S | Touches are ignored while the pen is seen and for 1.2 s after; the pen is seen through the tablet reader (X11, Xwayland, macOS, Windows in WinTab mode). On a Wayland session the window opens through Xwayland when a pen is attached, so the pen is seen there too. Not yet with Windows Ink: the shared pointer hooks do not say which touch is the pen |
+| Palm rejection while the pen is near | CS PD | P | S | Touches are ignored while the pen is seen and for 1.2 s after; the pen is seen through the tablet reader (X11, Xwayland, macOS, Windows in WinTab mode). On a Wayland session the window opens through Xwayland when a pen is attached, so the pen is seen there too. With Windows Ink the pen arrives as a touch: while the pointer hooks see the pen, the touch with pen pressure is the pen and draws from its own events, every other touch is a palm (tested with simulated events; not yet run on Windows hardware, and a touch screen that reports finger pressure would defeat it: the shared hooks do not give the pen's pointer id) |
 | Global pressure curve and calibration | TV CS PD | D | S | Preferences ▸ Pen (`--open pen`): one curve for every brush, applied to pen and touch pressure (the mouse keeps its own setting); a calibration pad records test strokes and Fit Curve to My Hand makes the hardest press (95th percentile) full pressure |
-| End-to-end stroke latency measured | — | P | S | Engine latency per sample is measured; input-to-screen is not |
+| End-to-end stroke latency measured | — | D | S | From the input reaching the app to the GPU finishing the frame that shows it: live in the status bar while drawing, and `--bench-latency` (17 ms mean on a 60 Hz display: an upper bound, mostly the wait for the next refresh) ([performance.md](performance.md)); the display's scan-out and the compositor after that need a camera |
 | iPad and Android tablet builds | CS PD | O | XL | Out of scope: the suite targets desktop Linux, macOS and Windows |
 
 ## Collaboration and review
@@ -583,7 +583,7 @@ Weight: 4
 | Large shots stay real time (4K, 240 drawings) | TV TB | D | S | Measured: 24.1 fps, 0 dropped |
 | Fast open and save of large shots | all | D | S | 4K 240-drawing shot loads in 0.12 s |
 | Memory bounded on very long shots | TV TB | D | M | Drawings page to disk past a memory budget (1 GB by default); 2000-frame 4K shot scrubs at 317 MB peak ([performance.md](performance.md)) |
-| Effects rendered on the GPU | TV TB PD | M | L | **Ours:** craft-gpu (RFC-0022) with the CPU path as the oracle |
+| Effects rendered on the GPU | TV TB PD | M | L | **Ours:** craft-gpu (RFC-0022) with the CPU path as the oracle. The seam is in place (`tooncraft_fx::accel`): blurs and lookup tables run on an installed accelerator, which is installed only when it matches the CPU on a check set. Nothing runs on the GPU yet: it waits for storytold/craft-libs#3384, whose blur is a true Gaussian and needs a three-box mode to match ToonCraft's blur |
 
 ## Revision history
 

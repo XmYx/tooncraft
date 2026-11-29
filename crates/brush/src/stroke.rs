@@ -252,6 +252,9 @@ pub struct Images {
     pub dual: Option<Arc<crate::Tip>>,
 }
 
+/// One full coat of thick paint in the stroke's thickness buffer.
+const COAT: f32 = 4096.0;
+
 /// Largest stroke (in tiles, 64 px squares) whose watercolour edges are worked out at its end:
 /// 4096 tiles is a 4096 × 4096 px footprint. Bigger strokes keep plain edges, so a hostile or
 /// huge stroke cannot stall the app.
@@ -276,6 +279,10 @@ pub struct Stroke {
     load: Option<Load>,
     /// The wet glaze and the blur's, built once for the stroke (both depend only on the spacing).
     glazes: Option<Arc<(Glaze, Glaze)>>,
+    /// Thick paint: the paint's thickness per touched pixel (4096 is one full coat).
+    thick: HashMap<u32, Vec<u16>>,
+    /// The stroke outgrew the thickness budget: its buffers are freed and it keeps flat paint.
+    flat: bool,
 }
 
 impl Stroke {
@@ -314,6 +321,8 @@ impl Stroke {
             dabs: 0,
             wet,
             load: None,
+            thick: HashMap::new(),
+            flat: false,
             glazes: wet.then(|| {
                 let step = brush.spacing.clamp(0.02, 1.0);
                 Arc::new((Glaze::new(step), Glaze::new((step * 3.0).min(1.0))))
@@ -355,6 +364,7 @@ impl Stroke {
             return;
         }
         self.dabs += 1;
+        self.thicken(surface, dab, (x0, y0, x1, y1));
         if self.wet {
             self.add_wet(surface, dab, (x0, y0, x1, y1));
             return;
@@ -379,6 +389,113 @@ impl Stroke {
         stamp_tiles(surface, &mut self.coverage, bounds, Track::Always, skip_missing, ctx.deep, &|at, px, fine, cov, original| {
             ctx.stamp(dab, bounds, at, px, fine, cov, original)
         });
+    }
+
+    /// Thick paint: the dab adds its coverage to the paint's thickness (every brush width of
+    /// travel lays about two coats where the tip is full). Erasers and the smudge lay no paint.
+    fn thicken(&mut self, surface: &mut Surface, dab: &Dab, bounds: (i64, i64, i64, i64)) {
+        if self.flat || self.brush.impasto.is_none() || matches!(self.brush.kind, BrushKind::Eraser | BrushKind::Smudge) {
+            return;
+        }
+        // the budget: past it the stroke keeps flat paint, and its buffers (8 KB a tile) go now,
+        // before they can grow with the stroke
+        let t = TILE as i64;
+        let (x0, y0, x1, y1) = bounds;
+        let touches = ((x1 / t - x0 / t + 1) * (y1 / t - y0 / t + 1)).max(0) as usize;
+        if self.thick.len() + touches > relief_tiles() {
+            self.flat = true;
+            self.thick = HashMap::new();
+            return;
+        }
+        let per_dab = self.brush.spacing.clamp(0.02, 1.0) * 2.0 * COAT;
+        let (sin, cos) = dab.angle.sin_cos();
+        let shape = &self.shape;
+        stamp_tiles(surface, &mut self.thick, bounds, Track::WhereHit, false, &|(tx, ty), _px, cov, _| {
+            let t = TILE as i64;
+            let (bx, by) = (tx * t, ty * t);
+            let (x0, y0, x1, y1) = bounds;
+            for y in y0.max(by)..=y1.min(by + t - 1) {
+                for x in x0.max(bx)..=x1.min(bx + t - 1) {
+                    let a = dab.coverage(x, y, shape, cos, sin);
+                    if a <= 0.0 {
+                        continue;
+                    }
+                    if cov.is_empty() {
+                        cov.resize(TILE_PIXELS, 0);
+                    }
+                    if let Some(c) = cov.get_mut(((y - by) * t + (x - bx)) as usize) {
+                        *c = c.saturating_add((a * per_dab).round() as u16);
+                    }
+                }
+            }
+        });
+    }
+
+    /// Thick paint, when the stroke ends: the thickness becomes a height (`1 − e^(−coats)`, so
+    /// thick paint flattens out instead of growing without end) and the slope of that height along
+    /// the light's direction brightens the slopes that face it and darkens the others. Strokes over
+    /// [`MAX_EDGE_TILES`] tiles keep their flat paint.
+    fn finish_impasto(&self, surface: &mut Surface) {
+        let Some(imp) = self.brush.impasto else { return };
+        if self.flat || self.thick.is_empty() || imp.depth <= 0.0 {
+            return;
+        }
+        let cols = surface.width().div_ceil(TILE) as i64;
+        let rows = surface.height().div_ceil(TILE) as i64;
+        let t = TILE as i64;
+        let height = |x: i64, y: i64| -> f32 {
+            if x < 0 || y < 0 || x >= cols * t || y >= rows * t {
+                return 0.0;
+            }
+            let i = ((y / t) * cols + x / t) as u32;
+            let coats = self.thick.get(&i).and_then(|c| c.get(((y % t) * t + x % t) as usize)).map(|v| *v as f32 / COAT).unwrap_or(0.0);
+            1.0 - (-coats).exp()
+        };
+        let (ly, lx) = imp.light.to_radians().sin_cos();
+        // the slope of a pixel is a difference over two pixels: scaled so that paint of full depth
+        // rising over about 4 px turns a slope fully to or away from the light
+        let gain = imp.depth * 4.0;
+        let (lift, dim) = (0.25 + 0.5 * imp.shine, 0.45);
+        let todo: Vec<u32> = self.thick.keys().copied().collect();
+        let view: &Surface = surface;
+        let work = |index: u32| -> Option<(u32, Vec<u8>)> {
+            let tile = view.tile(index)?;
+            let (bx, by) = ((index as i64 % cols) * t, (index as i64 / cols) * t);
+            let mut px = tile.bytes().to_vec();
+            let mut changed = false;
+            for ly_ in 0..t {
+                for lx_ in 0..t {
+                    let (x, y) = (bx + lx_, by + ly_);
+                    let i = ((ly_ * t + lx_) * 4) as usize;
+                    let Some(p) = px.get_mut(i..i + 4) else { continue };
+                    if p[3] == 0 || height(x, y) <= 0.0 {
+                        continue;
+                    }
+                    let gx = height(x + 1, y) - height(x - 1, y);
+                    let gy = height(x, y + 1) - height(x, y - 1);
+                    // the surface's normal leans against the slope, (−∇h, 1): a slope that falls
+                    // away towards the light faces it
+                    let shade = (-(gx * lx + gy * ly) * gain).clamp(-1.0, 1.0);
+                    if shade.abs() < 1e-3 {
+                        continue;
+                    }
+                    let a = p[3] as f32;
+                    for c in p.iter_mut().take(3) {
+                        let v = *c as f32;
+                        let out = if shade > 0.0 { v + (a - v) * shade * lift } else { v * (1.0 + shade * dim) };
+                        *c = out.round().clamp(0.0, a) as u8;
+                    }
+                    changed = true;
+                }
+            }
+            changed.then_some((index, px))
+        };
+        let done = rework_tiles(&todo, &work);
+        for (index, px) in done {
+            if let Some(tile) = surface.tile_mut(index) {
+                tile.bytes_mut().copy_from_slice(&px);
+            }
+        }
     }
 
     /// One dab of a wet brush. The brush carries a load of paint. A painting brush starts with
@@ -632,39 +749,8 @@ impl Stroke {
             }
             Some((index, px))
         };
-        // the tiles are independent: on several threads when there are many (the same pixels
-        // as one thread, tested), here when there are few or no thread can be started
-        let threads =
-            if todo.len() < PARALLEL_TILES || serial() { 1 } else { std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).clamp(1, MAX_THREADS) };
-        let per = todo.len().div_ceil(threads).max(1);
-        let chunks: Vec<&[u32]> = todo.chunks(per).collect();
-        let mut done: Vec<Option<Vec<(u32, Vec<u8>)>>> = vec![None; chunks.len()];
-        if threads > 1 {
-            std::thread::scope(|scope| {
-                let handles: Vec<_> = chunks
-                    .iter()
-                    .map(|chunk| {
-                        let work = &work;
-                        if no_threads() {
-                            return None;
-                        }
-                        std::thread::Builder::new()
-                            .name("tooncraft-edges".into())
-                            .spawn_scoped(scope, move || chunk.iter().filter_map(|i| work(*i)).collect::<Vec<_>>())
-                            .ok()
-                    })
-                    .collect();
-                for (slot, h) in done.iter_mut().zip(handles) {
-                    *slot = h.and_then(|h| h.join().ok());
-                }
-            });
-        }
-        for (slot, chunk) in done.iter_mut().zip(&chunks) {
-            if slot.is_none() {
-                *slot = Some(chunk.iter().filter_map(|i| work(*i)).collect());
-            }
-        }
-        for (index, px) in done.into_iter().flatten().flatten() {
+        let done = rework_tiles(&todo, &work);
+        for (index, px) in done {
             if let Some(tile) = surface.tile_mut(index) {
                 tile.bytes_mut().copy_from_slice(&px);
             }
@@ -674,6 +760,7 @@ impl Stroke {
     /// Finish the stroke; returns the tiles as they were before it (the undo record).
     pub fn end(self, surface: &mut Surface) -> TileSnapshot {
         self.finish_edges(surface);
+        self.finish_impasto(surface);
         if self.brush.kind == BrushKind::Eraser || self.wet || self.brush.compose == Compose::KeepAlpha {
             surface.prune();
         }
@@ -721,13 +808,31 @@ const MAX_THREADS: usize = 8;
 #[cfg(test)]
 thread_local! {
     /// Tests: stamp every dab on one thread, to compare with the threaded path.
-    static SERIAL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(crate) static SERIAL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
 thread_local! {
     /// Tests: act as if the system could start no threads.
-    static NO_THREADS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(crate) static NO_THREADS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests: a smaller thickness budget than [`MAX_EDGE_TILES`].
+    pub(crate) static RELIEF_TILES: std::cell::Cell<usize> = const { std::cell::Cell::new(MAX_EDGE_TILES) };
+}
+
+/// Most tiles a stroke's thick paint may cover ([`MAX_EDGE_TILES`]: 32 MB of thickness buffers).
+fn relief_tiles() -> usize {
+    #[cfg(test)]
+    {
+        RELIEF_TILES.with(|s| s.get())
+    }
+    #[cfg(not(test))]
+    {
+        MAX_EDGE_TILES
+    }
 }
 
 fn no_threads() -> bool {
@@ -852,6 +957,45 @@ impl Dry<'_> {
             }
         }
     }
+}
+
+/// Work out new pixels for the tiles `todo` with `work` (`None`: leave that tile). The tiles are
+/// independent: on several threads when there are many (the same pixels as one thread, tested),
+/// here when there are few or no thread can be started.
+fn rework_tiles<W>(todo: &[u32], work: &W) -> Vec<(u32, Vec<u8>)>
+where
+    W: Fn(u32) -> Option<(u32, Vec<u8>)> + Sync,
+{
+    let threads =
+        if todo.len() < PARALLEL_TILES || serial() { 1 } else { std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).clamp(1, MAX_THREADS) };
+    let per = todo.len().div_ceil(threads).max(1);
+    let chunks: Vec<&[u32]> = todo.chunks(per).collect();
+    let mut done: Vec<Option<Vec<(u32, Vec<u8>)>>> = vec![None; chunks.len()];
+    if threads > 1 {
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = chunks
+                .iter()
+                .map(|chunk| {
+                    if no_threads() {
+                        return None;
+                    }
+                    std::thread::Builder::new()
+                        .name("tooncraft-tiles".into())
+                        .spawn_scoped(scope, move || chunk.iter().filter_map(|i| work(*i)).collect::<Vec<_>>())
+                        .ok()
+                })
+                .collect();
+            for (slot, h) in done.iter_mut().zip(handles) {
+                *slot = h.and_then(|h| h.join().ok());
+            }
+        });
+    }
+    for (slot, chunk) in done.iter_mut().zip(&chunks) {
+        if slot.is_none() {
+            *slot = Some(chunk.iter().filter_map(|i| work(*i)).collect());
+        }
+    }
+    done.into_iter().flatten().flatten().collect()
 }
 
 /// Whether a dab keeps the stroke's coverage of the tiles it touches.
