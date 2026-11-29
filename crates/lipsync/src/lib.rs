@@ -1,9 +1,10 @@
 //! Lip-sync assist: mouth shapes from a voice recording, with no network and no trained model.
 //!
 //! The signal is cut into one analysis window per animation frame. For each window we measure the
-//! loudness (RMS), the zero-crossing rate, how much energy sits above 3 kHz, and the first two
-//! vocal-tract resonances (formants F1 and F2) as the strongest peaks of a smoothed spectrum in
-//! their usual ranges. The shape follows from rules drawn from textbook phonetics (open vowels
+//! loudness (RMS), the zero-crossing rate, how much energy sits above 3 kHz, the pitch, and the
+//! first two vocal-tract resonances (formants F1 and F2) as the peaks of a linear-prediction
+//! envelope (see `lpc`; the strongest peaks of a smoothed spectrum when the fit fails). The
+//! formants are scaled by the voice's median pitch so a higher voice gets the same mouths. The shape follows from rules drawn from textbook phonetics (open vowels
 //! have a high F1, front vowels a high F2, rounded vowels a low F2; fricatives are noisy and
 //! bright; a short dip in loudness between voiced frames is a lip closure). The result is held
 //! for at least `min_hold` frames, the way mouths are animated on twos, and is meant as a first
@@ -14,6 +15,7 @@
 #![forbid(unsafe_code)]
 
 mod fft;
+mod lpc;
 pub mod sheet;
 pub mod text;
 
@@ -112,6 +114,8 @@ pub struct Features {
     pub bright: f32,
     pub f1: f32,
     pub f2: f32,
+    /// Pitch in Hz (0: not clearly voiced).
+    pub f0: f32,
 }
 
 /// Longest signal analysed: one hour at 48 kHz.
@@ -155,9 +159,14 @@ pub fn features(samples: &[f32], rate: u32, fps: u32) -> Vec<Features> {
             smooth.get(a..b).unwrap_or(&[]).iter().enumerate().fold((0usize, 0f32), |best, (i, v)| if *v > best.1 { (i, *v) } else { best }).0 as f32 * bin_hz
                 + lo
         };
-        let f1 = peak(250.0, 1000.0);
-        let f2 = peak((f1 + 350.0).max(800.0), 2900.0);
-        out.push(Features { rms, zcr, bright, f1, f2 });
+        // the all-pole envelope finds formants between harmonics; the smoothed spectrum is the
+        // fallback when the fit fails
+        let (f1, f2) = lpc::formants(&win, rate).unwrap_or_else(|| {
+            let f1 = peak(250.0, 1000.0);
+            (f1, peak((f1 + 350.0).max(800.0), 2900.0))
+        });
+        let f0 = lpc::pitch(&win, rate);
+        out.push(Features { rms, zcr, bright, f1, f2, f0 });
     }
     out
 }
@@ -183,12 +192,27 @@ pub fn classify(x: &Features, loud: f32, s: &Settings) -> Mouth {
     }
 }
 
+/// How much higher than a low (120 Hz) voice's this voice's formants are, from the median pitch
+/// of its loud voiced frames: (median / 120)^⅓, within 0.9…1.35.
+pub fn voice_scale(feats: &[Features], loud: f32, s: &Settings) -> f32 {
+    let mut p: Vec<f32> = feats.iter().filter(|f| f.f0 > 0.0 && f.rms >= loud * s.silence.max(0.05)).map(|f| f.f0).collect();
+    if p.is_empty() {
+        return 1.0;
+    }
+    p.sort_by(f32::total_cmp);
+    let median = p[p.len() / 2];
+    (median / 120.0).cbrt().clamp(0.9, 1.35)
+}
+
 /// Mouths for every frame of a voice recording.
 pub fn detect(samples: &[f32], rate: u32, fps: u32, s: Settings) -> Vec<Mouth> {
     let s = s.sanitized();
     let feats = features(samples, rate, fps);
     let loud = feats.iter().map(|f| f.rms).fold(0.0f32, f32::max);
-    let mut m: Vec<Mouth> = feats.iter().map(|f| classify(f, loud, &s)).collect();
+    // a higher voice has higher formants: the rules are for a low voice, so the formants are
+    // scaled by the cube root of the median pitch over 120 Hz
+    let k = voice_scale(&feats, loud, &s);
+    let mut m: Vec<Mouth> = feats.iter().map(|f| classify(&Features { f1: f.f1 / k, f2: f.f2 / k, ..*f }, loud, &s)).collect();
     // a short quiet dip between voiced frames is a lip closure: below the silence level, or
     // much quieter than both neighbours
     for i in 1..m.len().saturating_sub(1) {

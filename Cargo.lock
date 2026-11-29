@@ -4433,6 +4433,7 @@ dependencies = [
  "tooncraft-interop",
  "tooncraft-lipsync",
  "tooncraft-raster",
+ "tooncraft-script",
  "tooncraft-vector",
  "winit",
  "winresource",
