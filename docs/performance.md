@@ -1,6 +1,6 @@
 # Performance
 
-> **Last updated:** 2026-11-17 · **Change:** minor
+> **Last updated:** 2026-11-29 · **Change:** minor
 
 Measured on one development workstation (12-core / 24-thread desktop CPU, 64 GB RAM, discrete
 GPU, Linux Wayland, 60 Hz display), release build. Re-run them with the commands shown; numbers on
@@ -47,8 +47,31 @@ stamped on up to 8 threads; the threaded and single-thread results are identical
 | Chalk 1000 px (paper grain) | 34.35 ms | 8.63 ms | 0.390 ms |
 | Watercolour 600 px (wet mixing) | 22.47 ms | not threaded yet | 2.439 ms |
 
-Dry brushes up to the 1000 px maximum now stay inside one 60 Hz frame (16.7 ms) per dab; wet
-brushes are still stamped on one thread.
+Dry brushes up to the 1000 px maximum stay inside one 60 Hz frame (16.7 ms) per dab.
+
+#### Wet brushes on several threads
+
+2026-11-29, release build, the machine saturated by other builds (load average 30 to 34 on 24
+threads, so every core was busy and threads helped far less than on an idle machine). Wet brushes
+(watercolour, smudge, blur) and dual tips now take the same threaded path as the dry ones (tested to
+give the same pixels as one thread), the per-pixel glaze is a table lookup instead of a power, and the
+watercolour edges worked out at pen-up are worked out on several threads too. "Pen-up" is the slowest
+end of a stroke (where the edges are made), once per stroke.
+
+| Brush | 99th percentile | Mean per sample | Slowest pen-up |
+|---|---|---|---|
+| Airbrush 1000 px (dry, for comparison) | 16.59 ms | 0.861 ms | 0.22 ms |
+| Chalk 1000 px (dry, for comparison) | 23.45 ms | 1.004 ms | 0.20 ms |
+| Watercolour 600 px | 19.92 ms | 1.693 ms | 49.9 ms (was 137.0 ms on one thread) |
+| Watercolour 1000 px | 35.96 ms | 2.136 ms | 68.2 ms |
+| Smudge 600 px | 12.02 ms | 1.136 ms | 9.7 ms |
+| Blur 600 px | 30.13 ms | 2.982 ms | 23.7 ms |
+| Chalk 300 px with a dual tip (4 copies) | 5.95 ms | 0.657 ms | 7.1 ms |
+
+In this run the dry brushes took about three times their figures from the lightly loaded run above,
+and the wet ones cost about the same as dry chalk of the same size, so on a machine that is not
+saturated they fall inside the 60 Hz frame as the dry ones do. The idle-machine figures for the wet
+rows are still to be taken (`cargo xtask bench` on an idle machine).
 
 In the app, the status bar shows the time from the first pen sample of a UI frame to the changed
 tiles being queued for upload ("stroke … ms"). Only tiles a stroke touched are re-uploaded

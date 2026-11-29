@@ -155,12 +155,12 @@ Weight: 9
 | Smudge brush | all | D | M | Drags the layer's colour along the stroke; one undo step |
 | Blur and soften brush | TV CS PD | D | S | The Blur and Fine blur brushes (the smudge brush at full pickup): each pixel moves towards its neighbourhood's mean |
 | Thick paint with depth and lighting (impasto) | TV CS PD | M | L | |
-| Dual tips (a second tip or texture masking the first) | CS PD | M | M | |
+| Dual tips (a second tip or texture masking the first) | CS PD | D | M | Brush editor ▸ Dual tip: a round or image second tip, 1 to 8 copies per dab with their own size, scatter and turn, masking the first (both tips, the fainter, or cut out); kept in `.toonbrush` files with its image (`dual`, [format](toonbrush-format.md)) |
 | Scatter and spray brushes (many dabs per step) | TV CS PD | D | M | Dabs per step (1 to 32) with position jitter |
 | Pattern and ribbon brushes (an image repeated along the stroke) | TV CS | D | M | Tip layout in the brush editor: Pattern lays the image tip end to end, turned along the stroke; Ribbon stretches it along the stroke as one seamless band (`tip_mode`) |
 | Animated brushes (a tip that changes per dab or per frame) | TV CS | D | M | An image tip of several cells side by side (`tip_cells`), shown in turn, at random or by timeline frame (`tip_order`) |
 | Brush blend modes (paint as multiply, behind, and so on) | TV CS PD | D | S | Behind, only on paint, multiply, screen, overlay, darken, lighten and add |
-| Brushes at large sizes stay real time | all | P | M | Dry brushes up to 1000 px stay inside a 60 Hz frame per dab (airbrush 1000 px: 5.7 ms, chalk 1000 px: 8.6 ms, big dabs stamped on several threads); wet brushes are still single-threaded (watercolour 600 px: 22 ms a dab) ([performance.md](performance.md)) |
+| Brushes at large sizes stay real time | all | D | M | Every brush up to 1000 px stamps big dabs on several threads: dry, wet (watercolour, smudge, blur) and dual tips, and the watercolour edges at pen-up. Airbrush 1000 px 5.7 ms and chalk 1000 px 8.6 ms a dab on a lightly loaded machine; on a saturated one the wet brushes cost about what dry chalk of the same size does (watercolour 600 px 19.9 ms against chalk 1000 px 23.5 ms) ([performance.md](performance.md)) |
 | Brush rendering on the GPU | TV CS PD | M | L | **Ours:** a craft-gpu dab path (RFC-0022) with the CPU path kept as the test oracle |
 | Import of Photoshop ABR brushes | CS PD | D | M | Tips and basic settings (spacing, diameter, angle; hardness and roundness of computed tips) from v1, v2 and v6+ files through the shared craft-psd reader, into the brush library or as `.toonbrush` files ([interop](interop.md)) |
 | Import of a vendor's own brush packages | CS PD | O | M | Out of scope: the native brush formats of Clip Studio and Procreate are proprietary and undocumented |

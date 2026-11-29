@@ -11,8 +11,9 @@ machines. It is a ZIP archive (written and read through craft-zip) with these en
 | `brush.json` | yes | The brush settings, UTF-8 JSON (at most 1 MiB) |
 | `tip.png` | no | The image tip: black ink whose alpha is the stamp's coverage |
 | `grain.png` | no | The grain image: an opaque grey picture whose brightness is the surface height (light is a peak, dark a valley) |
+| `dual.png` | no | The dual tip's second image, like `tip.png` |
 
-Both images are scaled down to fit 1024 px when read. The writer is `tooncraft_engine::preset::Preset`;
+The images are scaled down to fit 1024 px when read. The writer is `tooncraft_engine::preset::Preset`;
 `tooncraft-cli brush info` prints a file's settings and `brush make` / `brush preview` write a built-in
 brush and render its preview stroke.
 
@@ -25,13 +26,14 @@ brush and render its preview stroke.
   "name": "Wash",
   "brush": { "kind": "watercolour", "size": 34.0, "...": "..." },
   "tip_name": "leaf",
-  "grain_name": "weave"
+  "grain_name": "weave",
+  "dual_name": "sponge"
 }
 ```
 
 `format` must be `tooncraft-brush`. A reader refuses a `version` newer than it knows with the
-message "this brush preset needs a newer ToonCraft" and reads older versions. `tip_name` and
-`grain_name` name the images in the archive and are optional.
+message "this brush preset needs a newer ToonCraft" and reads older versions. `tip_name`,
+`grain_name` and `dual_name` name the images in the archive and are optional.
 
 ### `brush`
 
@@ -64,9 +66,24 @@ or non-numbers fall back to the default).
 | `compose` | `normal`, `behind`, `keep_alpha`, `multiply`, `screen`, `overlay`, `darken`, `lighten`, `add` | Where the paint goes relative to the paint already there, or how it blends with it; absent means `normal` |
 | `jitter` | `hue` 0 … 0.5, `saturation` 0 … 1, `value` 0 … 1, `per_stroke` bool | Random colour change: the most each may move either way (hue in turns), per dab or once per stroke; absent means none |
 | `count` | 1 … 32 | Dabs laid at each spacing step (a spray, with scatter); absent means 1 |
+| `dual` | see below | A second tip masking the first; absent means none |
 
-`tip` and `grain_image` (ids into a shot's tip table) are never written: the images travel in the
+`tip`, `grain_image` and `dual.tip` (ids into a shot's tip table) are never written: the images travel in the
 archive, and the id is assigned when the brush is put to use.
+
+### `dual`
+
+```json
+"dual": { "size": 0.35, "hardness": 0.8, "scatter": 0.35, "count": 3, "rotate": true, "mode": "multiply" }
+```
+
+With every dab the brush stamps `count` (1 … 8) copies of a second tip, each `size` (0.05 … 2) times the
+dab's diameter, thrown a random distance up to `scatter` (0 … 1) diameters from the dab's centre and, with
+`rotate`, turned at random (otherwise at the dab's angle). The copies' positions come from a hash of the
+stroke's first position and the dab's number, so a replay gives the same pixels. The second tip is
+`dual.png` when the file has one, otherwise round with `hardness` (0 … 1). Where the copies cover, `mode`
+masks the main tip's coverage: `multiply` (paint only where both cover), `darken` (the lesser of the two)
+or `subtract` (the second tip cuts holes). The grain then applies as usual.
 
 ### `dynamics`
 
