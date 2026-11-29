@@ -17,6 +17,7 @@
 //! | [`boards`] | import | a BoardCraft board or animatic: panels, timings and camera moves |
 //! | [`otio`] | export | edit decisions as OpenTimelineIO: a track per layer, a clip per exposure, markers |
 //! | [`drawing_file`] | export, import | one drawing-library item (drawings and timing) as a `.toondrawings` file |
+//! | [`control`] | both | the settings folder and the control channel's token files and port |
 //! | [`palette`] | export, import | colour palettes: GIMP `.gpl` (read through craft-palette), Photoshop swatches `.aco` |
 //! | [`video`] | import | the pictures of an MP4 or QuickTime movie (H.264, H.265) with their times |
 //! | [`model`] | import | a 3D reference model from glTF / GLB, OBJ or STL |
@@ -35,6 +36,7 @@
 pub mod abr;
 pub mod boards;
 mod common;
+pub mod control;
 pub mod drawing_file;
 pub mod gif;
 pub mod layer_sequences;
