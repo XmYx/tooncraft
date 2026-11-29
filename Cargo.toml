@@ -41,6 +41,8 @@ craft-exr = { git = "https://github.com/storytold/craft-libs", rev = "0649a07aa1
 craft-tga = { git = "https://github.com/storytold/craft-libs", rev = "0649a07aa11834fa5bd7052c8b97a861db532a22", version = "=0.1.0" }
 craft-media = { git = "https://github.com/storytold/craft-libs", rev = "0649a07aa11834fa5bd7052c8b97a861db532a22", version = "=0.1.0" }
 craft-psd = { git = "https://github.com/storytold/craft-libs", rev = "0649a07aa11834fa5bd7052c8b97a861db532a22", version = "=0.1.0" }
+# OpenTimelineIO reading, to check the scene export against a reader of the public format (tests)
+craft-timeline = { git = "https://github.com/storytold/craft-libs", rev = "0649a07aa11834fa5bd7052c8b97a861db532a22", version = "=0.1.0", default-features = false, features = ["otio"] }
 # craft-gpu alone at a newer craft-libs rev (its own dependencies are serde and thiserror): the
 # 0649a07 pin above predates it, and moving every craft crate to that rev is a migration of its
 # own (craft-ui's docking and craft-keymap changed API). This line folds back into the single pin

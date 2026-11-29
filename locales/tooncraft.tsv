@@ -472,6 +472,7 @@ tooncraft	Export Sound Mix…
 tooncraft	Export failed: {error}	
 tooncraft	Export paper	
 tooncraft	Export through the camera	
+tooncraft	Exported the scene, {count} files, to {folder}	
 tooncraft	Exported {count} files to {folder}	
 tooncraft	Exported {count} frames to {folder}	
 tooncraft	Exported {file}	
@@ -548,6 +549,7 @@ tooncraft	Folder for the TIFF frames
 tooncraft	Folder for the exposure sheet and drawings	
 tooncraft	Folder for the layer sequences	
 tooncraft	Folder for the layered OpenEXR frames	
+tooncraft	Folder for the scene	
 tooncraft	Folder {name}	
 tooncraft	Folder {n}	
 tooncraft	Font	
@@ -1428,6 +1430,8 @@ tooncraft	Scatter
 tooncraft	Scene	
 tooncraft	Scene Settings	
 tooncraft	Scene Settings…	
+tooncraft	Scene for Compositing (layers, camera, timing)	
+tooncraft	Scene for Compositing…	
 tooncraft	Screen	
 tooncraft	Script	
 tooncraft	Scripting: the script editor and its log beside the canvas, with the undo history	

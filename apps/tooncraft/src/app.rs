@@ -1358,6 +1358,11 @@ impl ToonApp {
                     .map(|f| tlf!("Exported {count} files to {folder}", count = f.len(), folder = d.display()))
                     .map_err(|e| e.to_string())
             }),
+            "scene" => rfd::FileDialog::new().set_title(tl!("Folder for the scene")).pick_folder().map(|d| {
+                tooncraft_interop::scene::export(&self.engine.project, &d, o.start, o.end, |_| {})
+                    .map(|f| tlf!("Exported the scene, {count} files, to {folder}", count = f.len(), folder = d.display()))
+                    .map_err(|e| e.to_string())
+            }),
             "levels" => rfd::FileDialog::new().set_title(tl!("Folder for the exposure sheet and drawings")).pick_folder().map(|d| {
                 tooncraft_interop::levels::export(&self.engine.project, &d)
                     .map(|f| tlf!("Exported {count} files to {folder}", count = f.len(), folder = d.display()))
@@ -1655,6 +1660,9 @@ impl ToonApp {
                     }
                     if ui.button(tl!("PNG Sequence per Layer…")).clicked() {
                         crate::export_dialog::open(self, "layers");
+                    }
+                    if ui.button(tl!("Scene for Compositing…")).clicked() {
+                        crate::export_dialog::open(self, "scene");
                     }
                     if ui.button(tl!("Layered PSD, Current Frame…")).clicked() {
                         crate::export_dialog::open(self, "psd");
