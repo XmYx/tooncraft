@@ -91,3 +91,72 @@ fn the_graph_is_saved_with_the_shot() {
     assert_eq!(back.comp, e.project.comp);
     assert_eq!(render_frame(&back, 0, RenderOptions::default()), render_frame(&e.project, 0, RenderOptions::default()));
 }
+
+#[test]
+fn transform_colour_and_brightness_nodes_come_from_command_json_and_are_saved() {
+    let mut e = shot();
+    edit(&mut e, CompEdit::FromLayers).unwrap();
+    let before = render_frame(&e.project, 0, RenderOptions::default());
+    let out = e.project.comp.nodes.iter().find(|n| n.kind == NodeKind::Output).map(|n| n.id).unwrap();
+    let src = e.project.comp.source(out, 0).unwrap();
+    // the nodes as a command file gives them (the control protocol's JSON)
+    let add = |e: &mut Engine, json: &str| {
+        let edit: CompEdit = serde_json::from_str(json).unwrap();
+        e.apply(Command::EditComp { edit }).unwrap();
+        e.project.comp.nodes.iter().map(|n| n.id).max().unwrap()
+    };
+    let t = add(&mut e, r#"{"op":"add_node","kind":{"type":"transform","place":{"x":10,"angle":15}}}"#);
+    let c = add(&mut e, r#"{"op":"add_node","kind":{"type":"colour","colour":[255,255,255,255]}}"#);
+    let m = add(&mut e, r#"{"op":"add_node","kind":{"type":"mask","luma":true}}"#);
+    edit(&mut e, CompEdit::Link { from: src, to: t, input: 0 }).unwrap();
+    edit(&mut e, CompEdit::Link { from: t, to: m, input: 0 }).unwrap();
+    edit(&mut e, CompEdit::Link { from: c, to: m, input: 1 }).unwrap();
+    edit(&mut e, CompEdit::Link { from: m, to: out, input: 0 }).unwrap();
+    let after = render_frame(&e.project, 0, RenderOptions::default());
+    assert!(diff(&after, &before) > 50, "moved and turned");
+    let dir = Dir(std::env::temp_dir().join(format!("tooncraft-comp-kinds-{}", std::process::id())));
+    std::fs::create_dir_all(&dir.0).unwrap();
+    let path = dir.0.join("kinds.toon");
+    tooncraft_format::save(&path, &e.project).unwrap();
+    let back = tooncraft_format::load(&path).unwrap();
+    assert_eq!(back.comp, e.project.comp);
+    assert_eq!(render_frame(&back, 0, RenderOptions::default()), after);
+}
+
+/// `img` moved `dx` pixels to the right, transparent where nothing moved in.
+fn shifted(img: &tooncraft_raster::RgbaImage, dx: usize) -> tooncraft_raster::RgbaImage {
+    let mut out = tooncraft_raster::RgbaImage::transparent(img.width, img.height);
+    let w = img.width as usize;
+    for (src, dst) in img.data.chunks_exact(w * 4).zip(out.data.chunks_exact_mut(w * 4)) {
+        dst[dx * 4..].copy_from_slice(&src[..(w - dx) * 4]);
+    }
+    out
+}
+
+#[test]
+fn a_keyed_transform_moves_a_held_drawing_between_its_keys() {
+    let mut e = shot();
+    for layer in 0..2 {
+        e.apply(Command::SetExposure { layer, frame: 0, length: 4 }).unwrap();
+    }
+    edit(&mut e, CompEdit::FromLayers).unwrap();
+    let o = RenderOptions { paper: false, ..Default::default() };
+    // the drawings are held: without the transform every frame is the same
+    let still = render_frame(&e.project, 0, o);
+    for f in 1..4 {
+        assert_eq!(render_frame(&e.project, f, o), still, "frame {f} holds frame 0's drawings");
+    }
+    let out = e.project.comp.nodes.iter().find(|n| n.kind == NodeKind::Output).map(|n| n.id).unwrap();
+    let src = e.project.comp.source(out, 0).unwrap();
+    // keys: no move at frame 0, 9 pixels right at frame 3 (whole pixels each frame between)
+    let keyed: CompEdit =
+        serde_json::from_str(r#"{"op":"add_node","kind":{"type":"transform","keys":[{"frame":0,"place":{"x":0}},{"frame":3,"place":{"x":9}}]}}"#).unwrap();
+    edit(&mut e, keyed).unwrap();
+    let t = e.project.comp.nodes.iter().map(|n| n.id).max().unwrap();
+    edit(&mut e, CompEdit::Link { from: src, to: t, input: 0 }).unwrap();
+    edit(&mut e, CompEdit::Link { from: t, to: out, input: 0 }).unwrap();
+    assert_eq!(render_frame(&e.project, 0, o), still, "frame 0: the first key, no move");
+    assert_eq!(render_frame(&e.project, 1, o), shifted(&still, 3), "frame 1: a third of the way");
+    assert_eq!(render_frame(&e.project, 2, o), shifted(&still, 6), "frame 2: two thirds");
+    assert_eq!(render_frame(&e.project, 3, o), shifted(&still, 9), "frame 3: the last key");
+}

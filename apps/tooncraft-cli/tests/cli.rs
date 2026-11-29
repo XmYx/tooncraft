@@ -364,10 +364,12 @@ fn scripts_run_and_batch() {
     assert!(ok && out.contains("marked 2 seconds"), "{out}");
     let (ok, out) = cli(&["run-script", a, &ex("exposure_report.rhai")]);
     assert!(ok && out.contains("Level 1:") && out.contains("drawings"), "{out}");
+    let (ok, out) = cli(&["run-script", a, &ex("note_drawings.rhai")]);
+    assert!(ok && out.contains("Level 1: noted"), "{out}");
     // the files under examples/scripts are all run above
     let mut names: Vec<String> = std::fs::read_dir(&examples).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
     names.sort();
-    assert_eq!(names, ["exposure_report.rhai", "mark_seconds.rhai", "number_layers.rhai"], "a new example script needs a test here");
+    assert_eq!(names, ["exposure_report.rhai", "mark_seconds.rhai", "note_drawings.rhai", "number_layers.rhai"], "a new example script needs a test here");
     // a failing script changes nothing and says where
     let bad = dir.join("bad.rhai");
     std::fs::write(&bad, "run(#{cmd: \"rename_layer\", layer: 0, name: \"X\"});\nrun(#{cmd: \"rename_layer\", layer: 99, name: \"Y\"});").unwrap();
