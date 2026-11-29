@@ -11,6 +11,7 @@ tooncraft	1 Each Side
 tooncraft	1 frame	
 tooncraft	10 %	
 tooncraft	100 %	
+tooncraft	16 bits per channel	
 tooncraft	2 Each Side	
 tooncraft	2 frames	
 tooncraft	25 %	
@@ -23,6 +24,7 @@ tooncraft	50 %
 tooncraft	6 frames	
 tooncraft	7 frames	
 tooncraft	75 %	
+tooncraft	8 bits per channel	
 tooncraft	8 frames	
 tooncraft	A copy of the clip starting at the current frame	
 tooncraft	A layer below for colour that follows this layer's drawings and timing	
@@ -145,6 +147,7 @@ tooncraft	Beside {panel}
 tooncraft	Bicubic (sharp)	
 tooncraft	Bigger brush	
 tooncraft	Bilinear (smooth)	
+tooncraft	Bit depth	
 tooncraft	Black and white	
 tooncraft	Black point compensation	
 tooncraft	Blank frame: drawing here starts a new drawing.	
@@ -1480,6 +1483,7 @@ tooncraft	Smaller brush
 tooncraft	Smallest size	
 tooncraft	Smear fade	
 tooncraft	Smooth Line	
+tooncraft	Smooth glazes and gradients; PNG and TIFF exports keep 16 bits	
 tooncraft	Smooth lines	
 tooncraft	Smoothing	
 tooncraft	Smoothing for new brushes	

@@ -189,6 +189,9 @@ struct ProjectJson {
     /// `profiles/proof.icc`.
     #[serde(default, skip_serializing_if = "tooncraft_doc::colour::ColourSettings::is_default")]
     colour: tooncraft_doc::colour::ColourSettings,
+    /// The drawings keep 16 bits per channel.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    deep: bool,
 }
 
 const WORKING_ICC: &str = "profiles/working.icc";
@@ -235,10 +238,17 @@ struct MarkEntry {
 struct DrawingEntry {
     id: DrawingId,
     tiles: u32,
+    /// The drawing has 16-bit residuals in `drawings/<id>.fine`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    fine: bool,
 }
 
 fn entry_name(id: DrawingId) -> String {
     format!("drawings/{}.tiles", id.0)
+}
+
+fn fine_entry_name(id: DrawingId) -> String {
+    format!("drawings/{}.fine", id.0)
 }
 
 /// Encode a project as `.toon` bytes.
@@ -266,6 +276,7 @@ pub fn to_bytes(p: &Project) -> Result<Vec<u8>> {
             poses: p.poses.clone(),
             comp: p.comp.clone(),
             colour: p.colour.clone(),
+            deep: p.is_deep(),
             camera: p.camera.clone(),
             cameras: p.cameras.clone(),
             camera_cuts: p.camera_cuts.clone(),
@@ -310,7 +321,11 @@ pub fn to_bytes(p: &Project) -> Result<Vec<u8>> {
     let mut entries = Vec::with_capacity(p.drawing_count());
     for id in p.drawing_ids() {
         let Some(s) = p.drawing_owned(id)? else { continue };
-        entries.push(DrawingEntry { id, tiles: s.tile_count() as u32 });
+        let fine = tooncraft_raster::deep::fine_blob(&s);
+        entries.push(DrawingEntry { id, tiles: s.tile_count() as u32, fine: fine.is_some() });
+        if let Some(f) = fine {
+            zip.add(&fine_entry_name(id), &f, craft_zip::Compression::Level(1)).map_err(z)?;
+        }
         let mut blob = Vec::with_capacity(8 + s.tile_count() * (4 + TILE_BYTES));
         blob.extend_from_slice(TILE_MAGIC);
         blob.extend_from_slice(&(s.tile_count() as u32).to_le_bytes());
@@ -380,7 +395,9 @@ fn decode(bytes: &[u8], paging: Option<(&std::sync::Arc<tooncraft_doc::paging::P
     if craft_zip::stored_mimetype(bytes) != Some(MIMETYPE.as_bytes()) {
         return Err(FormatError::NotToon("no ToonCraft mimetype entry".into()));
     }
-    let limits = craft_zip::Limits { max_entries: tooncraft_doc::MAX_DRAWINGS as u64 + 16, max_total_bytes: MAX_PROJECT_BYTES };
+    // every drawing can have its tiles and its 16-bit residuals, plus brush tips, sounds and
+    // profiles: the cap keeps a hostile archive from listing millions of entries
+    let limits = craft_zip::Limits { max_entries: tooncraft_doc::MAX_DRAWINGS as u64 * 2 + 512, max_total_bytes: MAX_PROJECT_BYTES };
     let mut zip = craft_zip::Archive::open(bytes, limits)
         .map_err(|e| if e.is_limit() { FormatError::TooLarge(e.to_string()) } else { FormatError::Damaged(e.to_string()) })?;
     let read = |zip: &mut craft_zip::Archive, name: &str, max: u64| -> Result<Vec<u8>> {
@@ -428,6 +445,7 @@ fn decode(bytes: &[u8], paging: Option<(&std::sync::Arc<tooncraft_doc::paging::P
     p.palettes = tooncraft_doc::palette::sanitize_all(pj.palettes);
     p.rulers = pj.rulers.sanitized();
     p.comp = pj.comp.sanitized();
+    p.set_deep(pj.deep);
     let mut colour = pj.colour;
     for (name, choice) in [(WORKING_ICC, &mut colour.working), (PROOF_ICC, &mut colour.proof)] {
         // a loaded profile has no built-in id; a missing or damaged one is replaced in
@@ -445,7 +463,13 @@ fn decode(bytes: &[u8], paging: Option<(&std::sync::Arc<tooncraft_doc::paging::P
     for d in &m.drawings {
         let want = 8 + d.tiles as u64 * (4 + TILE_BYTES as u64);
         let blob = read(&mut zip, &entry_name(d.id), want)?;
-        let s = decode_tiles(&blob, d.tiles, blank.clone()).map_err(|e| FormatError::Damaged(format!("drawing {}: {e}", d.id.0)))?;
+        let mut s = decode_tiles(&blob, d.tiles, blank.clone()).map_err(|e| FormatError::Damaged(format!("drawing {}: {e}", d.id.0)))?;
+        s.set_deep(pj.deep);
+        if d.fine {
+            let want = 8 + d.tiles as u64 * (4 + tooncraft_raster::deep::FINE_BYTES as u64);
+            let fine = read(&mut zip, &fine_entry_name(d.id), want)?;
+            tooncraft_raster::deep::apply_fine_blob(&mut s, &fine).map_err(|e| FormatError::Damaged(format!("drawing {}: {e}", d.id.0)))?;
+        }
         if discard {
             continue;
         }

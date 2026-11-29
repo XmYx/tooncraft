@@ -122,3 +122,64 @@ fn exports_carry_the_working_space_and_imports_convert_into_it() {
     let same = tooncraft_raster::unpremultiply(back.project.drawing(d).unwrap().pixel(4, 4));
     assert!(same.iter().zip(p3_red).all(|(a, b)| a.abs_diff(b) <= 1), "{same:?} vs {p3_red:?}");
 }
+
+fn glazed(deep: bool) -> Engine {
+    let mut e = Engine::new(Project::new("Deep", 64, 64, 12, 2).unwrap());
+    e.apply(Command::SetBitDepth { deep }).unwrap();
+    e.apply(Command::NewDrawing { layer: 0, frame: 0 }).unwrap();
+    let brush =
+        tooncraft_brush::Brush { opacity: 0.01, size: 30.0, color: [20, 40, 160, 255], ..tooncraft_brush::Brush::preset(tooncraft_brush::BrushKind::Ink) };
+    for _ in 0..40 {
+        let samples = vec![tooncraft_brush::Sample::at(20.0, 32.0, 1.0, 0.0), tooncraft_brush::Sample::at(44.0, 32.0, 1.0, 0.05)];
+        e.apply(Command::Stroke { layer: 0, frame: 0, brush, samples }).unwrap();
+    }
+    e
+}
+
+#[test]
+fn a_16_bit_shot_paints_finer_steps_and_going_back_to_8_bits_is_one_undo_step() {
+    let mut e = glazed(true);
+    let d = e.project.drawing_at(0, 0).unwrap();
+    let a16 = e.project.drawing(d).unwrap().pixel16(32, 32)[3] as f32 / 65535.0;
+    let want = 1.0 - 0.99f32.powi(40);
+    assert!((a16 - want).abs() < 0.003, "{a16} vs {want}");
+    e.apply(Command::SetBitDepth { deep: false }).unwrap();
+    assert!(!e.project.is_deep());
+    assert!(e.project.drawing(d).unwrap().tiles().all(|(_, t)| t.fine().is_none()));
+    assert_eq!(e.undo_label(), Some("8-bit drawings"));
+    e.undo().unwrap();
+    assert!(e.project.is_deep());
+    assert_eq!(e.project.drawing(d).unwrap().pixel16(32, 32)[3] as f32 / 65535.0, a16);
+}
+
+#[test]
+fn a_16_bit_shot_exports_and_imports_16_bit_png_and_tiff() {
+    use crate::export::{ExportOptions, png_sequence, tiff_sequence};
+    let e = glazed(true);
+    let (dir, _gone) = crate::tests::scratch_dir("deep-export");
+    let o = ExportOptions { start: 0, end: 1, paper: false, ..Default::default() };
+    let d = e.project.drawing_at(0, 0).unwrap();
+    let want = e.project.drawing(d).unwrap().pixel16(32, 32);
+    for f in [png_sequence(&e.project, &dir, "deep", o, |_| {}).unwrap(), tiff_sequence(&e.project, &dir, "deep", o, |_| {}).unwrap()] {
+        let img = craft_image_codecs::decode(&std::fs::read(&f[0]).unwrap()).unwrap();
+        assert_eq!(img.sample_type(), craft_image_codecs::SampleType::U16, "{}", f[0].display());
+        let px = img.to_rgba16();
+        let i = (32 * 64 + 32) * 4;
+        let back = tooncraft_raster::deep::premultiply16([px[i], px[i + 1], px[i + 2], px[i + 3]]);
+        assert!(back.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 2), "{back:?} vs {want:?}");
+        // and in again, at 16 bits
+        let mut again = Engine::new(Project::new("In", 64, 64, 12, 2).unwrap());
+        again.apply(Command::SetBitDepth { deep: true }).unwrap();
+        again
+            .apply(Command::ImportImages { paths: vec![f[0].display().to_string()], frame: 0, hold: 1, name: "In".into(), options: Default::default() })
+            .unwrap();
+        let layer = again.project.layers.len() - 1;
+        let id = again.project.drawing_at(layer, 0).unwrap();
+        let got = again.project.drawing(id).unwrap().pixel16(32, 32);
+        assert!(got.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 3), "{got:?} vs {want:?}");
+    }
+    // an 8-bit shot still writes 8-bit files
+    let flat = glazed(false);
+    let f = png_sequence(&flat.project, &dir, "flat", o, |_| {}).unwrap();
+    assert_eq!(craft_image_codecs::decode(&std::fs::read(&f[0]).unwrap()).unwrap().sample_type(), craft_image_codecs::SampleType::U8);
+}

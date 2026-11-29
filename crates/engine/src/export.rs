@@ -67,7 +67,13 @@ impl ExportOptions {
 
     /// Frame `f` through the camera, at the output size.
     fn render(&self, p: &Project, f: u32, paper: bool) -> tooncraft_raster::RgbaImage {
-        let mut img = tooncraft_doc::render_camera(p, f, RenderOptions { paper, ..Default::default() }).reduced(self.scale.clamp(1, MAX_SCALE));
+        self.render_at(p, f, paper, false)
+    }
+
+    /// [`Self::render`], with 16 bits per channel when `deep` (and the shot has them, at full size).
+    fn render_at(&self, p: &Project, f: u32, paper: bool, deep: bool) -> tooncraft_raster::RgbaImage {
+        let deep = deep && p.is_deep() && self.scale <= 1;
+        let mut img = tooncraft_doc::render_camera(p, f, RenderOptions { paper, deep, ..Default::default() }).reduced(self.scale.clamp(1, MAX_SCALE));
         if self.burn_in {
             crate::burnin::stamp(&mut img, &crate::burnin::text_for(p, f));
         }
@@ -88,8 +94,12 @@ pub fn png_sequence(p: &Project, dir: &Path, prefix: &str, o: ExportOptions, mut
     let digits = o.digit_count();
     let mut out = Vec::new();
     for f in o.start..o.end {
-        let img = o.render(p, f, o.paper);
-        let png = tooncraft_format::encode_png_tagged(&img, export_icc(p)).map_err(|e| ExportError::Encode(e.to_string()))?;
+        let img = o.render_at(p, f, o.paper, true);
+        let png = if img.is_deep() {
+            craft_image_codecs::encode(&deep_image(p, &img, true)?, craft_image_codecs::Format::Png, &Default::default()).map_err(codec_err)?
+        } else {
+            tooncraft_format::encode_png_tagged(&img, export_icc(p)).map_err(|e| ExportError::Encode(e.to_string()))?
+        };
         let path = dir.join(format!("{prefix}_{:0digits$}.png", f + 1));
         craft_atomic::atomic_write(&path, &png).map_err(|e| ExportError::Io(path.display().to_string(), e))?;
         out.push(path);
@@ -497,6 +507,19 @@ pub fn export_icc(p: &Project) -> Option<Vec<u8>> {
     w.icc_bytes().ok().map(|b| b.to_vec())
 }
 
+/// A 16-bit picture for an encoder (RGBA, or RGB without `alpha`), tagged with the working space.
+fn deep_image(p: &Project, img: &tooncraft_raster::RgbaImage, alpha: bool) -> Result<craft_image_codecs::Image> {
+    use craft_image_codecs::{ChannelLayout, Image};
+    let rgba = img.to_straight16();
+    let out = if alpha {
+        Image::from_u16(img.width, img.height, ChannelLayout::Rgba, &rgba)
+    } else {
+        let rgb: Vec<u16> = rgba.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
+        Image::from_u16(img.width, img.height, ChannelLayout::Rgb, &rgb)
+    };
+    Ok(out.map_err(codec_err)?.with_icc(export_icc(p)))
+}
+
 /// [`straight_image`] tagged with the shot's working space.
 fn tagged_image(p: &Project, img: &tooncraft_raster::RgbaImage, alpha: bool) -> Result<craft_image_codecs::Image> {
     Ok(straight_image(img, alpha)?.with_icc(export_icc(p)))
@@ -607,6 +630,21 @@ fn frame_files(
     prefix: &str,
     ext: &str,
     o: ExportOptions,
+    progress: impl FnMut(u32),
+    encode: impl Fn(&tooncraft_raster::RgbaImage, bool) -> Result<Vec<u8>>,
+) -> Result<Vec<PathBuf>> {
+    frame_files_at(p, dir, prefix, ext, o, false, progress, encode)
+}
+
+/// [`frame_files`], rendering at 16 bits per channel when `deep` and the shot has them.
+#[allow(clippy::too_many_arguments)]
+fn frame_files_at(
+    p: &Project,
+    dir: &Path,
+    prefix: &str,
+    ext: &str,
+    o: ExportOptions,
+    deep: bool,
     mut progress: impl FnMut(u32),
     encode: impl Fn(&tooncraft_raster::RgbaImage, bool) -> Result<Vec<u8>>,
 ) -> Result<Vec<PathBuf>> {
@@ -615,7 +653,7 @@ fn frame_files(
     let digits = o.digit_count();
     let mut out = Vec::new();
     for f in o.start..o.end {
-        let img = o.render(p, f, o.paper);
+        let img = o.render_at(p, f, o.paper, deep);
         let bytes = encode(&img, !o.paper)?;
         let path = dir.join(format!("{prefix}_{:0digits$}.{ext}", f + 1));
         craft_atomic::atomic_write(&path, &bytes).map_err(|e| ExportError::Io(path.display().to_string(), e))?;
@@ -753,8 +791,9 @@ fn exr_channels(layer: &str, img: &tooncraft_raster::RgbaImage, linear: &[f32; 2
 }
 
 pub fn tiff_sequence(p: &Project, dir: &Path, prefix: &str, o: ExportOptions, progress: impl FnMut(u32)) -> Result<Vec<PathBuf>> {
-    frame_files(p, dir, prefix, "tif", o, progress, |img, alpha| {
+    frame_files_at(p, dir, prefix, "tif", o, true, progress, |img, alpha| {
         let eo = craft_image_codecs::EncodeOptions { tiff_compression: craft_image_codecs::TiffCompression::Lzw, ..Default::default() };
-        craft_image_codecs::encode(&tagged_image(p, img, alpha)?, craft_image_codecs::Format::Tiff, &eo).map_err(codec_err)
+        let image = if img.is_deep() { deep_image(p, img, alpha)? } else { tagged_image(p, img, alpha)? };
+        craft_image_codecs::encode(&image, craft_image_codecs::Format::Tiff, &eo).map_err(codec_err)
     })
 }
