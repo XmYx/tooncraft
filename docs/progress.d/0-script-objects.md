@@ -1,0 +1,1 @@
+- 2026-11-29: Scripts get an object API: the shot, its layers and pegs are live objects whose property setters are commands (one undo step per run), and a script starts on the user's frame and layer and can move them.
