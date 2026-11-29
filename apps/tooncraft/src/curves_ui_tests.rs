@@ -367,3 +367,36 @@ fn a_tangent_dragged_on_the_curve_sets_the_keys_ease_in_one_undo_step() {
     assert_eq!(h.state().engine.project.peg(PegId(1)).map(|p| p.keys[1].ease), ease);
     assert!(!h.state().curve_ui.dragging());
 }
+
+#[test]
+fn effect_keys_of_the_current_layer_edit_in_the_graph() {
+    let mut h = harness();
+    let blur = |radius: f32| tooncraft_fx::EffectKind::Blur { radius };
+    let s = h.state_mut();
+    s.run(Command::AddEffect { layer: 0, effect: tooncraft_fx::Effect::new(blur(2.0)), index: None });
+    s.run(Command::SetEffectKey { layer: 0, index: 0, frame: 0, value: Some(blur(2.0)) });
+    s.run(Command::SetEffectKey { layer: 0, index: 0, frame: 6, value: Some(blur(8.0)) });
+    h.run();
+    h.get(By::new().role(egui::Role::Button).label("Effect Keys")).click();
+    h.run();
+    h.run();
+    h.get(By::new().role(egui::Role::Slider).label_contains("Radius curve: 2 keys"));
+    h.ctx.memory_mut(|m| m.request_focus(crate::curves::graph_id()));
+    h.run();
+    // the last key, a step up, a frame later, then removed
+    press(&mut h, Modifiers::NONE, Key::ArrowLeft);
+    press(&mut h, Modifiers::NONE, Key::ArrowUp);
+    press(&mut h, Modifiers::ALT, Key::ArrowRight);
+    let radius = |h: &Harness<'static, ToonApp>| -> Vec<(u32, f32)> {
+        h.state().engine.project.layers[0].effects[0]
+            .keys
+            .iter()
+            .map(|k| (k.frame, tooncraft_engine::effect_params::param(&k.value, "radius").unwrap_or(-1.0)))
+            .collect()
+    };
+    let r = radius(&h);
+    assert_eq!(r[1].0, 7, "{r:?}");
+    assert!((r[1].1 - 8.1).abs() < 1e-3, "{r:?}");
+    press(&mut h, Modifiers::NONE, Key::Delete);
+    assert_eq!(radius(&h).len(), 1);
+}

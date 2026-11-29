@@ -1,5 +1,6 @@
 //! The Curves panel: one keyed value plotted against frames, with its keys: a peg's move,
-//! rotation, scale or skew, a camera's centre, zoom or rotation, or the current layer's opacity. Keys are picked and dragged in time and value (one undo step per drag, Escape cancels),
+//! rotation, scale or skew, a camera's centre, zoom or rotation, the current layer's opacity, or
+//! a number of one of its effects (radius, amount, angle and so on). Keys are picked and dragged in time and value (one undo step per drag, Escape cancels),
 //! several keys get the same ease at once, and the ease handles of the chosen keys are dragged in
 //! a small timing box. Everything works from the keyboard as well:
 //!
@@ -138,6 +139,8 @@ pub enum Source {
     Camera,
     /// The current layer's opacity.
     Opacity,
+    /// One of the current layer's effects.
+    Effect,
 }
 
 /// The thing whose keys are shown.
@@ -146,6 +149,8 @@ enum Target {
     Peg(PegId),
     Camera(usize),
     Opacity(usize),
+    /// (layer, effect index)
+    Effect(usize, usize),
 }
 
 /// One plotted value.
@@ -154,6 +159,8 @@ enum Plot {
     Peg(Channel),
     Camera(CameraValue),
     Opacity,
+    /// The effect's real-number parameter with this index (in name order).
+    Effect(usize),
 }
 
 /// Sampled curves, kept until the project, the target, the view or the width change.
@@ -172,6 +179,9 @@ pub struct CurveUi {
     pub channel: Channel,
     /// The camera value shown.
     pub camera_value: CameraValue,
+    /// The current layer's effect shown, and which of its numbers.
+    pub effect: usize,
+    pub effect_param: usize,
     /// Draw the peg's other values faintly, each scaled to the graph.
     pub overlay: bool,
     /// The chosen keys' frames, on what is shown.
@@ -201,6 +211,8 @@ impl Default for CurveUi {
             source: Source::Peg,
             channel: Channel::X,
             camera_value: CameraValue::X,
+            effect: 0,
+            effect_param: 0,
             overlay: true,
             chosen: BTreeSet::new(),
             current: None,
@@ -267,12 +279,68 @@ fn camera_label(v: CameraValue) -> String {
     .to_string()
 }
 
-fn plot_label(p: Plot) -> String {
-    match p {
-        Plot::Peg(c) => channel_label(c),
-        Plot::Camera(v) => camera_label(v),
-        Plot::Opacity => tl!("Opacity").to_string(),
+fn plot_label(p: &Project, t: Target, plot: Plot) -> String {
+    match (t, plot) {
+        (_, Plot::Peg(c)) => channel_label(c),
+        (_, Plot::Camera(v)) => camera_label(v),
+        (_, Plot::Opacity) => tl!("Opacity").to_string(),
+        (Target::Effect(l, i), Plot::Effect(k)) => effect_params(p, l, i).get(k).map(|(n, _)| param_label(n)).unwrap_or_default(),
+        (_, Plot::Effect(_)) => String::new(),
     }
+}
+
+/// The effect at (layer, index), if any.
+fn effect(p: &Project, layer: usize, index: usize) -> Option<&tooncraft_fx::Effect> {
+    p.layers.get(layer).and_then(|l| l.effects.get(index))
+}
+
+/// The real-number parameters of an effect, by name (from its settings without keys, or its
+/// first key).
+fn effect_params(p: &Project, layer: usize, index: usize) -> Vec<(String, f32)> {
+    effect(p, layer, index).map(|fx| tooncraft_engine::effect_params::params(fx.keys.first().map(|k| &k.value).unwrap_or(&fx.kind))).unwrap_or_default()
+}
+
+/// An effect parameter's name for people.
+pub fn param_label(name: &str) -> String {
+    match name {
+        "radius" => tl!("Radius"),
+        "length" => tl!("Length"),
+        "angle" => tl!("Angle"),
+        "amount" => tl!("Amount"),
+        "amount_x" => tl!("Amount across"),
+        "amount_y" => tl!("Amount down"),
+        "centre_x" | "x" => tl!("X"),
+        "centre_y" | "y" => tl!("Y"),
+        "intensity" => tl!("Intensity"),
+        "dx" | "offset_x" => tl!("Offset X"),
+        "dy" | "offset_y" => tl!("Offset Y"),
+        "blur" => tl!("Blur"),
+        "opacity" => tl!("Opacity"),
+        "width" => tl!("Width"),
+        "height" => tl!("Height"),
+        "feather" => tl!("Feather"),
+        "softness" => tl!("Softness"),
+        "size" => tl!("Size"),
+        "scale" => tl!("Scale"),
+        "contrast" => tl!("Contrast"),
+        "threshold" => tl!("Threshold"),
+        "hue" => tl!("Hue"),
+        "saturation" => tl!("Saturation"),
+        "lightness" => tl!("Lightness"),
+        "gamma" => tl!("Gamma"),
+        "in_black" => tl!("Input black"),
+        "in_white" => tl!("Input white"),
+        "out_black" => tl!("Output black"),
+        "out_white" => tl!("Output white"),
+        "fade" => tl!("Fade"),
+        "shutter" => tl!("Shutter"),
+        "speed" => tl!("Speed"),
+        "offset" => tl!("Offset"),
+        "through_x" => tl!("Through X"),
+        "through_y" => tl!("Through Y"),
+        _ => return name.replace('_', " "),
+    }
+    .to_string()
 }
 
 /// The keyboard step of a value.
@@ -281,13 +349,14 @@ fn step(p: Plot) -> f32 {
         Plot::Peg(c) => c.step(),
         Plot::Camera(v) => v.step(),
         Plot::Opacity => 0.01,
+        Plot::Effect(_) => 0.1,
     }
 }
 
 /// The smallest value span the graph shows, so a flat curve is not blown up.
 fn min_span(p: Plot) -> f32 {
     match p {
-        Plot::Peg(Channel::ScaleX | Channel::ScaleY) | Plot::Camera(CameraValue::Zoom) | Plot::Opacity => 0.2,
+        Plot::Peg(Channel::ScaleX | Channel::ScaleY) | Plot::Camera(CameraValue::Zoom) | Plot::Opacity | Plot::Effect(_) => 0.2,
         _ => 20.0,
     }
 }
@@ -298,6 +367,7 @@ fn rest(p: &Project, plot: Plot) -> f32 {
         Plot::Peg(c) => c.get(&tooncraft_doc::PegKey::rest(0)),
         Plot::Camera(v) => v.get(&p.camera.at(0, p.width(), p.height())),
         Plot::Opacity => 1.0,
+        Plot::Effect(_) => 0.0,
     }
 }
 
@@ -308,6 +378,7 @@ fn target(app: &ToonApp) -> Option<Target> {
         Source::Peg => app.peg_ui.selected.filter(|id| p.peg(*id).is_some()).map(Target::Peg),
         Source::Camera => Some(Target::Camera(crate::camera_path::edited_index(app))),
         Source::Opacity => (app.layer < p.layers.len()).then_some(Target::Opacity(app.layer)),
+        Source::Effect => effect(p, app.layer, app.curve_ui.effect).map(|_| Target::Effect(app.layer, app.curve_ui.effect)),
     }
 }
 
@@ -316,15 +387,17 @@ fn plot(app: &ToonApp) -> Plot {
         Source::Peg => Plot::Peg(app.curve_ui.channel),
         Source::Camera => Plot::Camera(app.curve_ui.camera_value),
         Source::Opacity => Plot::Opacity,
+        Source::Effect => Plot::Effect(app.curve_ui.effect_param),
     }
 }
 
 /// Every value of the target (the shown one and the others drawn faintly).
-fn plots(t: Target) -> Vec<Plot> {
+fn plots(p: &Project, t: Target) -> Vec<Plot> {
     match t {
         Target::Peg(_) => Channel::ALL.iter().map(|c| Plot::Peg(*c)).collect(),
         Target::Camera(_) => CameraValue::ALL.iter().map(|v| Plot::Camera(*v)).collect(),
         Target::Opacity(_) => vec![Plot::Opacity],
+        Target::Effect(l, i) => (0..effect_params(p, l, i).len()).map(Plot::Effect).collect(),
     }
 }
 
@@ -334,6 +407,9 @@ fn keys(p: &Project, t: Target, plot: Plot) -> Vec<(u32, f32)> {
         (Target::Peg(id), Plot::Peg(c)) => p.peg(id).map(|g| g.keys.iter().map(|k| (k.frame, c.get(k))).collect()).unwrap_or_default(),
         (Target::Camera(i), Plot::Camera(v)) => p.camera_by_index(i).map(|cam| cam.keys.iter().map(|k| (k.frame, v.get(k))).collect()).unwrap_or_default(),
         (Target::Opacity(l), Plot::Opacity) => p.layers.get(l).map(|l| l.opacity_keys.iter().map(|k| (k.frame, k.opacity)).collect()).unwrap_or_default(),
+        (Target::Effect(l, i), Plot::Effect(k)) => effect(p, l, i)
+            .map(|fx| fx.keys.iter().filter_map(|key| tooncraft_engine::effect_params::params(&key.value).get(k).map(|(_, v)| (key.frame, *v))).collect())
+            .unwrap_or_default(),
         _ => Vec::new(),
     }
 }
@@ -354,6 +430,10 @@ fn sample(p: &Project, t: Target, plot: Plot, from: f32, to: f32, count: usize) 
         Target::Opacity(l) => p.layers.get(l),
         _ => None,
     };
+    let fx = match t {
+        Target::Effect(l, i) => effect(p, l, i),
+        _ => None,
+    };
     // one point per whole frame in view (fewer when zoomed far out), joined by straight lines
     let (a, b) = (if from.is_finite() { from.max(0.0).floor() } else { 0.0 }, if to.is_finite() { to.max(0.0).ceil() } else { 0.0 });
     let frames = (b - a).max(1.0);
@@ -366,6 +446,7 @@ fn sample(p: &Project, t: Target, plot: Plot, from: f32, to: f32, count: usize) 
             let v = match plot {
                 Plot::Camera(v) => v.get(&cam?.at(frame, w, h)),
                 Plot::Opacity => layer?.opacity_at(frame),
+                Plot::Effect(k) => tooncraft_engine::effect_params::params(&fx?.at(frame)).get(k)?.1,
                 Plot::Peg(_) => return None,
             };
             Some((frame as f32, v))
@@ -479,9 +560,16 @@ fn drag_delta(d: &Drag, r: Rect, plot: Plot) -> (i64, f32) {
 }
 
 /// The command that moves the keys at `frames` of the target.
-fn move_command(t: Target, plot: Plot, frames: Vec<u32>, by_frames: i64, by_value: f32) -> Command {
+fn move_command(p: &Project, t: Target, plot: Plot, frames: Vec<u32>, by_frames: i64, by_value: f32) -> Command {
     let changes = by_value != 0.0;
     match (t, plot) {
+        (Target::Effect(layer, index), plot) => {
+            let param = match plot {
+                Plot::Effect(k) if changes => effect_params(p, layer, index).get(k).map(|(n, _)| n.clone()),
+                _ => None,
+            };
+            Command::MoveEffectKeys { layer, index, frames, by_frames, by_value: if param.is_some() { by_value } else { 0.0 }, param }
+        }
         (Target::Peg(peg), Plot::Peg(c)) => Command::MovePegKeys { peg, frames, by_frames, channel: changes.then_some(c), by_value },
         (Target::Camera(camera), Plot::Camera(v)) => Command::MoveCameraKeys { camera, frames, by_frames, value: changes.then_some(v), by_value },
         (Target::Opacity(layer), _) => Command::MoveOpacityKeys { layer, frames, by_frames, by_value },
@@ -495,6 +583,7 @@ fn remove_command(t: Target, frames: Vec<u32>) -> Command {
         Target::Peg(peg) => Command::RemovePegKeys { peg, frames },
         Target::Camera(camera) => Command::RemoveCameraKeys { camera, frames },
         Target::Opacity(layer) => Command::RemoveOpacityKeys { layer, frames },
+        Target::Effect(layer, index) => Command::RemoveEffectKeys { layer, index, frames },
     }
 }
 
@@ -505,7 +594,8 @@ fn move_chosen(app: &mut ToonApp, t: Target, by_frames: i64, by_value: f32) {
         return;
     }
     let frames: Vec<u32> = c.chosen.iter().copied().collect();
-    if app.run(move_command(t, plot(app), frames, by_frames, by_value)) {
+    let cmd = move_command(&app.engine.project, t, plot(app), frames, by_frames, by_value);
+    if app.run(cmd) {
         let shift = |f: u32| u32::try_from(f as i64 + by_frames).unwrap_or(f);
         app.curve_ui.chosen = app.curve_ui.chosen.iter().map(|f| shift(*f)).collect();
         app.curve_ui.current = app.curve_ui.current.map(shift);
@@ -573,6 +663,9 @@ pub fn panel(app: &mut ToonApp, ui: &mut Ui) {
                 Target::Opacity(_) => {
                     ui.weak(tl!("Opacity changes evenly between keys"));
                 }
+                Target::Effect(..) => {
+                    ui.weak(tl!("Effect settings change evenly between keys"));
+                }
             })
         });
     });
@@ -580,7 +673,9 @@ pub fn panel(app: &mut ToonApp, ui: &mut Ui) {
 
 fn toolbar(app: &mut ToonApp, ui: &mut Ui) {
     ui.horizontal_wrapped(|ui| {
-        for (s, label) in [(Source::Peg, tl!("Peg Keys")), (Source::Camera, tl!("Camera Keys")), (Source::Opacity, tl!("Opacity Keys"))] {
+        for (s, label) in
+            [(Source::Peg, tl!("Peg Keys")), (Source::Camera, tl!("Camera Keys")), (Source::Opacity, tl!("Opacity Keys")), (Source::Effect, tl!("Effect Keys"))]
+        {
             if ui.selectable_label(app.curve_ui.source == s, label).on_hover_text(tl!("Show these keys")).clicked() {
                 app.curve_ui.source = s;
             }
@@ -621,8 +716,57 @@ fn toolbar(app: &mut ToonApp, ui: &mut Ui) {
                     }
                 }
             }
+            Source::Effect => effect_toolbar(app, ui),
         }
     });
+}
+
+fn effect_toolbar(app: &mut ToonApp, ui: &mut Ui) {
+    let li = app.layer;
+    let names: Vec<String> =
+        app.engine.project.layers.get(li).map(|l| l.effects.iter().map(|fx| crate::effects_panel::effect_name(&fx.kind)).collect()).unwrap_or_default();
+    if names.is_empty() {
+        ui.weak(tl!("The current layer has no effects"));
+        return;
+    }
+    let mut sel = app.curve_ui.effect.min(names.len() - 1);
+    let l = ui.label(tl!("Effect"));
+    egui::ComboBox::from_id_salt("curve-effect")
+        .selected_text(names.get(sel).cloned().unwrap_or_default())
+        .show_ui(ui, |ui| {
+            for (i, n) in names.iter().enumerate() {
+                ui.selectable_value(&mut sel, i, n);
+            }
+        })
+        .response
+        .labelled_by(l.id);
+    if sel != app.curve_ui.effect {
+        app.curve_ui.effect = sel;
+        app.curve_ui.effect_param = 0;
+    }
+    ui.separator();
+    let params = effect_params(&app.engine.project, li, sel);
+    if params.is_empty() {
+        ui.weak(tl!("This effect has no numbers to key"));
+    }
+    if app.curve_ui.effect_param >= params.len() {
+        app.curve_ui.effect_param = 0;
+    }
+    for (k, (name, _)) in params.iter().enumerate() {
+        if ui.selectable_label(app.curve_ui.effect_param == k, param_label(name)).on_hover_text(tl!("Show and edit this value")).clicked() {
+            app.curve_ui.effect_param = k;
+        }
+    }
+    ui.separator();
+    ui.checkbox(&mut app.curve_ui.overlay, tl!("Other values"))
+        .on_hover_text(tl!("Draw the other values faintly, each scaled to fit, to compare their timing"));
+    if ui.button(tl!("Key Here")).on_hover_text(tl!("Set an effect key at the current frame with the effect's settings there")).clicked() {
+        let frame = app.frame;
+        if app.run(Command::SetEffectKey { layer: li, index: sel, frame, value: None }) {
+            app.curve_ui.chosen = BTreeSet::from([frame]);
+            app.curve_ui.current = Some(frame);
+        }
+    }
 }
 
 fn peg_toolbar(app: &mut ToonApp, ui: &mut Ui) {
@@ -929,7 +1073,7 @@ fn graph(app: &mut ToonApp, ui: &mut Ui, t: Target, size: egui::Vec2) {
         cache.view = Some(view);
         cache.width = width;
         let p = &app.engine.project;
-        cache.curves = plots(t).into_iter().map(|c| (c, sample(p, t, c, view.f0, view.f1, width))).collect();
+        cache.curves = plots(p, t).into_iter().map(|c| (c, sample(p, t, c, view.f0, view.f1, width))).collect();
     }
     let accent = visuals.selection.bg_fill.gamma_multiply(1.6);
     for (c, pts) in &app.curve_ui.cache.curves {
@@ -1006,14 +1150,14 @@ fn graph(app: &mut ToonApp, ui: &mut Ui, t: Target, size: egui::Vec2) {
     let label = match current.and_then(|i| shown.get(i).map(|k| (i, k.0))) {
         Some((i, f)) => tlf!(
             "{name} curve: key {n} of {count} at frame {frame}, value {value}; {chosen} chosen",
-            name = plot_label(channel),
+            name = plot_label(&app.engine.project, t, channel),
             n = i + 1,
             count = shown.len(),
             frame = f + 1,
             value = format!("{value:.2}"),
             chosen = app.curve_ui.chosen.len()
         ),
-        None => tlf!("{name} curve: {count} keys", name = plot_label(channel), count = shown.len()),
+        None => tlf!("{name} curve: {count} keys", name = plot_label(&app.engine.project, t, channel), count = shown.len()),
     };
     resp.widget_info(|| egui::WidgetInfo::slider(true, value as f64, label.clone()));
 }
