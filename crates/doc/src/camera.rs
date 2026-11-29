@@ -248,6 +248,87 @@ impl Camera {
     }
 }
 
+/// One keyed value of a camera, as the graph editor plots it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CameraValue {
+    X,
+    Y,
+    Zoom,
+    Angle,
+}
+
+impl CameraValue {
+    pub const ALL: [CameraValue; 4] = [CameraValue::X, CameraValue::Y, CameraValue::Zoom, CameraValue::Angle];
+
+    pub fn get(self, k: &CameraKey) -> f32 {
+        match self {
+            CameraValue::X => k.x,
+            CameraValue::Y => k.y,
+            CameraValue::Zoom => k.zoom,
+            CameraValue::Angle => k.angle,
+        }
+    }
+
+    pub fn set(self, k: &mut CameraKey, v: f32) {
+        match self {
+            CameraValue::X => k.x = v,
+            CameraValue::Y => k.y = v,
+            CameraValue::Zoom => k.zoom = v,
+            CameraValue::Angle => k.angle = v,
+        }
+    }
+
+    /// The keyboard step for this value.
+    pub fn step(self) -> f32 {
+        match self {
+            CameraValue::Zoom => 0.01,
+            CameraValue::Angle => 0.5,
+            _ => 1.0,
+        }
+    }
+}
+
+impl Camera {
+    /// Move the keys at `frames` by `by_frames` and, with a `value`, add `by_value` to it, as one
+    /// change (see [`crate::keyed::move_keys`]); moved keys are sanitized for a `w`×`h` canvas.
+    pub fn move_keys(
+        &mut self,
+        frames: &[u32],
+        by_frames: i64,
+        value: Option<CameraValue>,
+        by_value: f32,
+        last: u32,
+        canvas: (u32, u32),
+    ) -> Result<Vec<u32>, crate::DocError> {
+        let (w, h) = canvas;
+        let by_value = if by_value.is_finite() { by_value } else { 0.0 };
+        crate::keyed::move_keys(
+            &mut self.keys,
+            |k| k.frame,
+            frames,
+            by_frames,
+            last,
+            10_000,
+            |k, to| {
+                let mut nk = CameraKey { frame: to, ..*k };
+                if let Some(v) = value {
+                    v.set(&mut nk, v.get(k) + by_value);
+                }
+                nk.sanitized(w, h)
+            },
+        )
+    }
+
+    /// Remove the keys at `frames`; returns how many went.
+    pub fn remove_keys(&mut self, frames: &[u32]) -> usize {
+        let set: std::collections::BTreeSet<u32> = frames.iter().copied().take(10_000).collect();
+        let before = self.keys.len();
+        self.keys.retain(|k| !set.contains(&k.frame));
+        before - self.keys.len()
+    }
+}
+
 /// Most cameras a shot has besides its main camera.
 pub const MAX_CAMERAS: usize = 32;
 /// Most camera cuts in a shot.

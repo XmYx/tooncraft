@@ -99,7 +99,7 @@ proptest! {
     #[test]
     fn hostile_strokes_stay_finite_and_bounded(vals in proptest::collection::vec(proptest::num::f32::ANY, 0..60), x in proptest::num::f32::ANY, y in proptest::num::f32::ANY) {
         let pts: Vec<VPoint> = vals.chunks(3).map(|c| VPoint { x: c[0], y: c.get(1).copied().unwrap_or(0.0), width: c.get(2).copied().unwrap_or(1.0) }).collect();
-        let mut d = VDrawing { strokes: vec![VStroke { points: pts, color: [1, 2, 3, 4], style: LineStyle::default() }] }.sanitized();
+        let mut d = VDrawing { strokes: vec![VStroke { points: pts, color: [1, 2, 3, 4], style: LineStyle::default() }], generated: false }.sanitized();
         for s in &d.strokes {
             for p in s.samples(1.0) {
                 prop_assert!(p.x.is_finite() && p.y.is_finite() && p.width.is_finite() && p.width >= 0.0);
