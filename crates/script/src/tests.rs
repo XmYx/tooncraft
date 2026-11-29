@@ -117,3 +117,146 @@ proptest::proptest! {
         let _ = run(&mut e, &src, "Script", &[], &tight);
     }
 }
+
+#[test]
+fn objects_read_live_and_their_setters_are_commands() {
+    let mut e = shot();
+    let r = go(
+        &mut e,
+        r#"
+        let s = shot();
+        let ink = s.layer(1);
+        print(`${s.name} ${s.width}x${s.height} ${s.fps} ${s.length} ${s.layers.len()}`);
+        ink.name = "Line";
+        ink.opacity = 0.5;
+        ink.blend = "multiply";
+        ink.locked = true;
+        ink.locked = false;
+        ink.new_drawing(0);
+        ink.expose(0, 3);
+        ink.new_drawing(5);
+        print(`${ink.name} ${ink.opacity} ${ink.blend} ${ink.index} ${ink.drawing_at(2) != ()} ${ink.drawing_at(3) == ()}`);
+        let x = ink.exposures();
+        print(`${x.len()} ${x[0].frame} ${x[0].length} ${x[1].frame}`);
+        let bg = s.add_layer("Paper");
+        bg.move_to(0);
+        print(`${ink.index} ${bg.index} ${s.layer_named("Paper") == bg} ${s.layer_named("nope")}`);
+        let p = s.add_peg("Body");
+        ink.hang_from(p);
+        p.set_key(4, #{x: 10, angle: 15.0});
+        print(`${ink.peg.name} ${p.keys} ${p.at(4).x} ${p.at(4).angle} ${p.at(4).scale_x}`);
+        s.set_note(1, "hit");
+        print(`${s.note(1)} ${s.layers[2]}`);
+        s.length = 12;
+        print(s.length);
+        "#,
+    );
+    assert_eq!(r.error, None, "{:?}", r.output);
+    assert_eq!(r.output, ["Walk 64x48 12 8 2", "Line 0.5 multiply 1 true true", "2 0 3 5", "2 0 true ", "Body 1 10.0 15.0 1.0", "hit Layer \"Line\"", "12"]);
+    assert_eq!(e.project.layers[2].name, "Line");
+    assert_eq!(e.project.length(), 12);
+    assert_eq!(e.undo_len(), 1, "every setter of the run is one undo step");
+    e.undo().unwrap();
+    assert_eq!(e.project.layers.len(), 2);
+    assert_eq!(e.project.layers[1].name, "Ink");
+}
+
+#[test]
+fn objects_refuse_bad_values_and_deleted_layers() {
+    let mut e = shot();
+    let before = e.project.clone();
+    for src in [
+        "shot().layer(1).opacity = 2.0;",
+        "shot().layer(1).opacity = 0.0 / 0.0;",
+        "shot().layer(1).blend = \"glow\";",
+        "shot().layer(9);",
+        "shot().layer(-1);",
+        "let l = shot().layer(1); l.delete(); print(l.name);",
+        "shot().layer(1).new_drawing(-3);",
+        "let p = shot().add_peg(\"P\"); p.set_key(0, #{wobble: 1});",
+        "let p = shot().add_peg(\"P\"); p.set_key(0, #{x: \"far\"});",
+        "shot().frame = 99;",
+    ] {
+        let r = go(&mut e, src);
+        assert!(r.error.is_some(), "{src} must fail");
+        assert_eq!(e.project, before, "{src} changed the shot");
+    }
+    // a deleted layer prints as such instead of failing
+    let r = go(&mut e, "let l = shot().layer(1); l.delete(); print(l);");
+    assert_eq!(r.output, ["Layer (deleted)"]);
+}
+
+#[test]
+fn a_script_starts_where_the_user_is_and_can_move_them() {
+    let mut e = shot();
+    let here = Context { frame: 3, layer: 1 };
+    let r = run_at(&mut e, "print(`${shot().frame} ${shot().layer.name} ${current_frame()}`);", "Script", &[], &Limits::default(), here);
+    assert_eq!(r.output, ["3 Ink 3"]);
+    assert_eq!(r.moved_to, None, "reading does not move the user");
+    let r = run_at(&mut e, "let s = shot(); s.frame = 6; s.layer = s.layer(0);", "Script", &[], &Limits::default(), here);
+    assert_eq!(r.error, None);
+    assert_eq!(r.moved_to, Some(Context { frame: 6, layer: 0 }));
+    let r = run_at(&mut e, "go_to(7); select_layer(0); throw \"no\";", "Script", &[], &Limits::default(), here);
+    assert_eq!(r.moved_to, None, "a failed run does not move the user");
+}
+
+#[test]
+fn where_the_user_is_left_is_clamped_to_the_shot_the_run_left() {
+    let mut e = shot();
+    let here = Context { frame: 0, layer: 0 };
+    let r = run_at(&mut e, "select_layer(1); shot().layer(1).delete();", "Script", &[], &Limits::default(), here);
+    assert_eq!(r.error, None);
+    assert_eq!(r.moved_to, Some(Context { frame: 0, layer: 0 }), "the selected layer was deleted");
+    let mut e = shot();
+    let r = run_at(&mut e, "go_to(7); let s = shot(); s.length = 4;", "Script", &[], &Limits::default(), here);
+    assert_eq!(r.error, None);
+    assert_eq!(r.moved_to, Some(Context { frame: 3, layer: 0 }), "the shot got shorter after the move");
+}
+
+#[test]
+fn the_released_shot_map_reads_still_work() {
+    // 0.2.0 scripts read shot() as a map whose layers was a count
+    let mut e = shot();
+    let r = go(
+        &mut e,
+        r#"let s = shot(); print(`${s["name"]} ${s["width"]} ${s["fps"]} ${s["length"]} ${s["layers"]}`); for i in 0..shot()["layers"] { print(layer_name(i)); }"#,
+    );
+    assert_eq!(r.error, None);
+    assert_eq!(r.output, ["Walk 64 12 8 2", "Layer 1", "Ink"]);
+    assert!(go(&mut e, r#"shot()["nope"]"#).error.is_some());
+}
+
+#[test]
+fn more_setters_and_lookups() {
+    let mut e = shot();
+    let r = go(
+        &mut e,
+        r#"
+        let s = shot();
+        s.fps = 24;
+        let ink = s.layer(1);
+        ink.depth = 2;
+        ink.visible = false;
+        ink.new_drawing(1);
+        ink.clear(1);
+        let a = s.add_peg("Arm");
+        let b = s.add_peg("Hand");
+        ink.hang_from(b);
+        ink.hang_from(());
+        print(`${s.fps} ${ink.depth} ${ink.visible} ${ink.drawing_at(1) == ()} ${ink.peg == ()} ${s.peg_named("Arm") == a} ${s.peg_named("Leg") == ()} ${b.parent == ()}`);
+        "#,
+    );
+    assert_eq!(r.error, None, "{:?}", r.output);
+    assert_eq!(r.output, ["24 2.0 false true true true true true"]);
+    assert!(go(&mut e, "select_layer(5);").error.is_some(), "no layer 5");
+    // setters count against the command limit like run()
+    let tight = Limits { max_commands: 3, ..Limits::default() };
+    let before = e.project.clone();
+    let r = run(&mut e, "let l = shot().layer(1); for i in 0..10 { l.name = `n${i}`; }", "Script", &[], &tight);
+    assert!(r.error.unwrap().message.contains("more than 3 commands"));
+    assert_eq!(e.project, before);
+    let tight = Limits { max_operations: 2_000, ..Limits::default() };
+    let r = run(&mut e, "let l = shot().layer(1); loop { l.visible = l.visible; }", "Script", &[], &tight);
+    assert!(r.error.is_some());
+    assert_eq!(e.project, before);
+}

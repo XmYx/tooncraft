@@ -1,0 +1,1 @@
+- 2026-11-29: Pen input: with Windows Ink, the touch carrying pen pressure is the pen and the touches beside it are palms; end-to-end stroke latency (input to the GPU finishing the frame) in the status bar and `--bench-latency`.

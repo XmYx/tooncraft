@@ -71,7 +71,11 @@ fn a_rig_goes_to_another_shot_with_fresh_ids_and_keeps_working() {
     a.apply(Command::SaveRigTemplate { peg: body, path: file.clone() }).unwrap();
     assert_eq!(a.undo_len(), n, "saving a template is not an undo step");
     let t = crate::rig::read_template(&file).unwrap();
-    assert_eq!(crate::rig::summary(&t), crate::rig::Summary { pegs: 2, layers: 1, drawings: 2, poses: 1, controllers: 1 }, "the other layer and peg stay behind");
+    assert_eq!(
+        crate::rig::summary(&t),
+        crate::rig::Summary { pegs: 2, layers: 1, drawings: 2, poses: 1, controllers: 1 },
+        "the other layer and peg stay behind"
+    );
 
     // a bigger shot that already has pegs and layers of its own
     let mut b = Engine::new(Project::new("Scene", 200, 120, 24, 6).unwrap());

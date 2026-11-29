@@ -182,6 +182,10 @@ fn export_webp_tga_tiff_and_layered_frames() {
     let (ok, out) = cli(&["export", s, "--exr-layers", &d("exr"), "--range", "2..3"]);
     assert!(ok && out.contains("2 layered OpenEXR files"), "{out}");
     assert_eq!(&std::fs::read(dir.join("exr/frame_0003.exr")).unwrap()[..4], &[0x76, 0x2F, 0x31, 0x01]);
+    let (ok, out) = cli(&["export", s, "--scene", &d("scene"), "--range", "2..3"]);
+    assert!(ok && out.contains("scene for compositing"), "{out}");
+    let scene: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("scene/scene.json")).unwrap()).unwrap();
+    assert_eq!((scene["format"].as_str(), scene["start"].as_u64(), scene["frames"].as_u64()), (Some("tooncraft-scene"), Some(2), Some(2)));
     let (ok, out) = cli(&["export", s, "--psd-frames", &d("all.psd"), "--range", "1..3"]);
     assert!(ok && out.contains("3 frames"), "{out}");
     let psd = std::fs::read(dir.join("all.psd")).unwrap();
@@ -364,10 +368,12 @@ fn scripts_run_and_batch() {
     assert!(ok && out.contains("marked 2 seconds"), "{out}");
     let (ok, out) = cli(&["run-script", a, &ex("exposure_report.rhai")]);
     assert!(ok && out.contains("Level 1:") && out.contains("drawings"), "{out}");
+    let (ok, out) = cli(&["run-script", a, &ex("note_drawings.rhai")]);
+    assert!(ok && out.contains("Level 1: noted"), "{out}");
     // the files under examples/scripts are all run above
     let mut names: Vec<String> = std::fs::read_dir(&examples).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
     names.sort();
-    assert_eq!(names, ["exposure_report.rhai", "mark_seconds.rhai", "number_layers.rhai"], "a new example script needs a test here");
+    assert_eq!(names, ["exposure_report.rhai", "mark_seconds.rhai", "note_drawings.rhai", "number_layers.rhai"], "a new example script needs a test here");
     // a failing script changes nothing and says where
     let bad = dir.join("bad.rhai");
     std::fs::write(&bad, "run(#{cmd: \"rename_layer\", layer: 0, name: \"X\"});\nrun(#{cmd: \"rename_layer\", layer: 99, name: \"Y\"});").unwrap();

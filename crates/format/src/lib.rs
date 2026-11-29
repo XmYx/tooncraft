@@ -187,7 +187,14 @@ struct ProjectJson {
     controllers: Vec<tooncraft_doc::controller::Controller>,
     #[serde(default, skip_serializing_if = "tooncraft_doc::comp::CompGraph::is_empty")]
     comp: tooncraft_doc::comp::CompGraph,
+    /// Working space and proof setup; loaded profiles' bytes are `profiles/working.icc` and
+    /// `profiles/proof.icc`.
+    #[serde(default, skip_serializing_if = "tooncraft_doc::colour::ColourSettings::is_default")]
+    colour: tooncraft_doc::colour::ColourSettings,
 }
+
+const WORKING_ICC: &str = "profiles/working.icc";
+const PROOF_ICC: &str = "profiles/proof.icc";
 
 fn no_rulers(r: &tooncraft_doc::rulers::Rulers) -> bool {
     *r == tooncraft_doc::rulers::Rulers::default()
@@ -261,6 +268,7 @@ pub fn to_bytes(p: &Project) -> Result<Vec<u8>> {
             poses: p.poses.clone(),
             controllers: p.controllers.clone(),
             comp: p.comp.clone(),
+            colour: p.colour.clone(),
             camera: p.camera.clone(),
             cameras: p.cameras.clone(),
             camera_cuts: p.camera_cuts.clone(),
@@ -321,6 +329,11 @@ pub fn to_bytes(p: &Project) -> Result<Vec<u8>> {
     for (id, t) in &p.tips {
         zip.add(&tip_entry_name(*id), &t.alpha, craft_zip::Compression::Deflated).map_err(z)?;
     }
+    for (name, choice) in [(WORKING_ICC, &p.colour.working), (PROOF_ICC, &p.colour.proof)] {
+        if let Some(icc) = &choice.icc {
+            zip.add(name, icc, craft_zip::Compression::Deflated).map_err(z)?;
+        }
+    }
     for (ptr, entry) in sound_files(p) {
         if let Some(s) = p.sounds.iter().find(|s| std::sync::Arc::as_ptr(&s.bytes) as usize == ptr) {
             // Compressed formats gain nothing from deflate; WAV and AIFF do.
@@ -336,9 +349,15 @@ pub fn to_bytes(p: &Project) -> Result<Vec<u8>> {
 
 /// Encode a premultiplied image as PNG (straight alpha).
 pub fn encode_png(img: &tooncraft_raster::RgbaImage) -> Result<Vec<u8>> {
+    encode_png_tagged(img, None)
+}
+
+/// Encode a premultiplied image as PNG (straight alpha) carrying an ICC profile (`iCCP`).
+pub fn encode_png_tagged(img: &tooncraft_raster::RgbaImage, icc: Option<Vec<u8>>) -> Result<Vec<u8>> {
     use craft_image_codecs::{ChannelLayout, EncodeOptions, Format, Image, SampleType};
-    let image =
-        Image::from_raw(img.width, img.height, ChannelLayout::Rgba, SampleType::U8, img.to_straight()).map_err(|e| FormatError::Damaged(e.to_string()))?;
+    let image = Image::from_raw(img.width, img.height, ChannelLayout::Rgba, SampleType::U8, img.to_straight())
+        .map_err(|e| FormatError::Damaged(e.to_string()))?
+        .with_icc(icc);
     craft_image_codecs::encode(&image, Format::Png, &EncodeOptions::default()).map_err(|e| FormatError::Damaged(e.to_string()))
 }
 
@@ -412,6 +431,18 @@ fn decode(bytes: &[u8], paging: Option<(&std::sync::Arc<tooncraft_doc::paging::P
     p.palettes = tooncraft_doc::palette::sanitize_all(pj.palettes);
     p.rulers = pj.rulers.sanitized();
     p.comp = pj.comp.sanitized();
+    let mut colour = pj.colour;
+    for (name, choice) in [(WORKING_ICC, &mut colour.working), (PROOF_ICC, &mut colour.proof)] {
+        // a loaded profile has no built-in id; a missing or damaged one is replaced in
+        // `sanitized`, so a bad profile never loses the shot
+        if choice.id.is_empty() {
+            choice.icc = match zip.read(name, tooncraft_doc::colour::MAX_PROFILE_BYTES as u64) {
+                Ok(Some(b)) => Some(std::sync::Arc::new(b)),
+                _ => None,
+            };
+        }
+    }
+    p.colour = colour.sanitized();
     p.poses = pj.poses.into_iter().take(tooncraft_doc::pose::MAX_POSES).map(tooncraft_doc::pose::Pose::sanitized).collect();
     p.controllers = pj.controllers.into_iter().take(tooncraft_doc::controller::MAX_CONTROLLERS).map(tooncraft_doc::controller::Controller::sanitized).collect();
     let none = std::collections::BTreeSet::new();

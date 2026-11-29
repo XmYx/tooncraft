@@ -1,0 +1,1 @@
+- 2026-11-29: Dual tips: a second round or image tip, scattered and turned per dab, masks the first (both tips, the fainter, or cut out); in the brush editor and in `.toonbrush` files with its image. Wet brushes (watercolour, smudge, blur) and watercolour edges now run on several threads like the dry ones.

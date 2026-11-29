@@ -60,7 +60,13 @@ fn merge(dst: &mut Project, src: &Project, roots: &[PegId]) -> Result<()> {
         for li in &layers {
             let Some(l) = src.layers.get(*li) else { continue };
             let masked = l.mask.map(|m| m.drawing);
-            for d in l.cells.iter().filter_map(|c| if let Cell::Key(d) = c { Some(*d) } else { None }).chain(masked).chain(l.colour_pairs.iter().flat_map(|(a, b)| [*a, *b])) {
+            for d in l
+                .cells
+                .iter()
+                .filter_map(|c| if let Cell::Key(d) = c { Some(*d) } else { None })
+                .chain(masked)
+                .chain(l.colour_pairs.iter().flat_map(|(a, b)| [*a, *b]))
+            {
                 if !v.contains(&d) && src.drawing(d).is_some() {
                     v.push(d);
                 }
