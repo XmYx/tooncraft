@@ -1,0 +1,25 @@
+{
+  "name": "Glow helpers",
+  "version": "1.0",
+  "description": "An example plugin: a soft glow and a backlight as effect stacks, and a tool that names the current layer.",
+  "tools": [
+    { "id": "name-layer", "label": "Name the layer Glow", "script": "name_layer.rhai", "args": { "name": "Glow" } }
+  ],
+  "effects": [
+    {
+      "id": "soft-glow",
+      "label": "Soft glow",
+      "effects": [
+        { "kind": { "type": "glow", "radius": 6, "intensity": 1.5, "colour": [255, 240, 200] } }
+      ]
+    },
+    {
+      "id": "backlight",
+      "label": "Backlight",
+      "effects": [
+        { "kind": { "type": "glow", "radius": 14, "intensity": 2.0, "colour": [255, 210, 150] } },
+        { "kind": { "type": "blur", "radius": 0.8 } }
+      ]
+    }
+  ]
+}

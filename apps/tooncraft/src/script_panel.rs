@@ -389,20 +389,25 @@ pub fn panel(app: &mut ToonApp, ui: &mut Ui) {
         state.store(ui.ctx(), editor_id);
         ui.memory_mut(|m| m.request_focus(editor_id));
     }
-    ui.horizontal(|ui| {
-        let l = ui.label(tl!("Arguments"));
-        ui.add(egui::TextEdit::singleline(&mut app.script.args).hint_text(tl!("name=value; name=value")).char_limit(4096).desired_width(f32::INFINITY))
-            .labelled_by(l.id)
-            .on_hover_text(tl!("The script reads them from ARGS"));
-    });
-    egui::CollapsingHeader::new(tl!("Functions and objects")).id_salt("script-help").show(ui, |ui| {
-        egui::Grid::new("script-api").num_columns(2).striped(true).show(ui, |ui| {
-            for (name, what) in tooncraft_script::API.iter().chain(tooncraft_script::OBJECTS) {
-                ui.monospace(*name);
-                ui.label(*what);
-                ui.end_row();
-            }
+    // the arguments and the two lists scroll on their own, so the log keeps its place
+    let room = (ui.available_height() * 0.45).max(60.0);
+    egui::ScrollArea::vertical().id_salt("script-sections").max_height(room).auto_shrink([false, true]).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            let l = ui.label(tl!("Arguments"));
+            ui.add(egui::TextEdit::singleline(&mut app.script.args).hint_text(tl!("name=value; name=value")).char_limit(4096).desired_width(f32::INFINITY))
+                .labelled_by(l.id)
+                .on_hover_text(tl!("The script reads them from ARGS"));
         });
+        egui::CollapsingHeader::new(tl!("Functions and objects")).id_salt("script-help").show(ui, |ui| {
+            egui::Grid::new("script-api").num_columns(2).striped(true).show(ui, |ui| {
+                for (name, what) in tooncraft_script::API.iter().chain(tooncraft_script::OBJECTS) {
+                    ui.monospace(*name);
+                    ui.label(*what);
+                    ui.end_row();
+                }
+            });
+        });
+        crate::plugins_ui::section(app, ui);
     });
     ui.separator();
     ui.horizontal(|ui| {

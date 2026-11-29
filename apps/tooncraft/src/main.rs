@@ -122,6 +122,9 @@ mod pegs;
 #[cfg(test)]
 mod pen_ui_tests;
 mod pipeline;
+mod plugins_ui;
+#[cfg(test)]
+mod plugins_ui_tests;
 #[cfg(test)]
 mod poses_ui_tests;
 mod preferences;

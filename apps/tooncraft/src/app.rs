@@ -266,6 +266,8 @@ pub struct ToonApp {
     pub recent_files: crate::start_screen::Recent,
     /// The Script panel: the editor, its arguments and the log.
     pub script: crate::script_panel::State,
+    /// Tool scripts and plugins from the user's folders.
+    pub plugins: crate::plugins_ui::State,
     pub start: crate::start_screen::Start,
     /// The Scene Settings window, while open.
     pub scene_form: Option<crate::scene_menus::SceneForm>,
@@ -486,6 +488,8 @@ impl ToonApp {
             export_memory: Default::default(),
             find: Default::default(),
             script: Default::default(),
+            // screenshots read the folders only from a settings folder given on purpose
+            plugins: crate::plugins_ui::State::new(!cfg!(test) && (cli.screenshot.is_none() || std::env::var_os("TOONCRAFT_CONFIG_DIR").is_some())),
             import_dialog: None,
             video_dialog: None,
             scene_presets: crate::scene_presets::State::new(!cfg!(test) && cli.screenshot.is_none()),
@@ -571,6 +575,10 @@ impl ToonApp {
             }
             Some("export") => crate::export_dialog::open(&mut app, "mp4"),
             Some("print-frames") => crate::export_dialog::open(&mut app, "frames-pdf"),
+            Some("script-tools") => {
+                app.workspace.raise(Pane::Script);
+                app.plugins.open_at_start = true;
+            }
             Some("shortcuts") => app.show_shortcuts = true,
             Some("find") => app.find.open = true,
             Some("new-shot") => app.new_shot = Some(app.new_shot_defaults()),
