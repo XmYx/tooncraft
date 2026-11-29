@@ -18,6 +18,8 @@ mod blur_tests;
 mod compose_tests;
 mod curve;
 mod dab;
+#[cfg(test)]
+mod dual_tests;
 mod grain;
 mod response;
 mod stabilizer;
@@ -25,7 +27,7 @@ mod stroke;
 mod tip;
 
 pub use curve::{Curve, MAX_POINTS, MIN_GAP};
-pub use dab::Dab;
+pub use dab::{Dab, DualPlace};
 #[cfg(test)]
 mod paint_tests;
 #[cfg(test)]
@@ -353,6 +355,78 @@ impl Wet {
     }
 }
 
+/// How a dual tip's second shape masks the first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum DualMode {
+    /// Paint only where both tips cover: the main tip times the second.
+    #[default]
+    Multiply,
+    /// The lesser of the two tips.
+    Darken,
+    /// The second tip cuts holes out of the main one.
+    Subtract,
+}
+
+impl DualMode {
+    pub const ALL: [DualMode; 3] = [DualMode::Multiply, DualMode::Darken, DualMode::Subtract];
+
+    /// The main tip's coverage `a` masked by the second tip's coverage `m` (both 0 … 1).
+    pub fn combine(self, a: f32, m: f32) -> f32 {
+        match self {
+            DualMode::Multiply => a * m,
+            DualMode::Darken => a.min(m),
+            DualMode::Subtract => a * (1.0 - m),
+        }
+    }
+}
+
+/// Most copies of the second tip one dab lays.
+pub const MAX_DUAL_COUNT: u8 = 8;
+
+/// A dual tip: a second, smaller (or larger) tip stamped with each dab, scattered and turned on
+/// its own, that masks the main tip. Breaks a plain dab up into a dry-brush or sponge texture.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Dual {
+    /// The second tip's image (its id in the shot's tips); `None` is a round tip.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tip: Option<u64>,
+    /// Its diameter as a fraction of the main tip's, 0.05 … 2.
+    pub size: f32,
+    /// 0 (soft) … 1 (hard), for the round second tip.
+    pub hardness: f32,
+    /// How far each copy is thrown from the dab's centre, as a fraction of the main diameter, 0 … 1.
+    pub scatter: f32,
+    /// Copies of the second tip per dab, 1 … [`MAX_DUAL_COUNT`].
+    pub count: u8,
+    /// Turn each copy at random (otherwise it keeps the main dab's angle).
+    pub rotate: bool,
+    pub mode: DualMode,
+}
+
+impl Default for Dual {
+    fn default() -> Self {
+        Self { tip: None, size: 0.35, hardness: 0.8, scatter: 0.35, count: 3, rotate: true, mode: DualMode::Multiply }
+    }
+}
+
+impl Dual {
+    pub fn sanitized(self) -> Self {
+        let d = Dual::default();
+        let f = |v: f32, lo: f32, hi: f32, def: f32| if v.is_finite() { v.clamp(lo, hi) } else { def };
+        Dual {
+            tip: self.tip,
+            size: f(self.size, 0.05, 2.0, d.size),
+            hardness: f(self.hardness, 0.0, 1.0, d.hardness),
+            scatter: f(self.scatter, 0.0, 1.0, d.scatter),
+            count: self.count.clamp(1, MAX_DUAL_COUNT),
+            rotate: self.rotate,
+            mode: self.mode,
+        }
+    }
+}
+
 /// A brush: everything a stroke needs besides the input.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -413,6 +487,9 @@ pub struct Brush {
     /// Which cell each dab shows.
     #[serde(skip_serializing_if = "is_sequence")]
     pub tip_order: TipOrder,
+    /// A second tip masking the first.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dual: Option<Dual>,
 }
 
 impl Default for Brush {
@@ -450,6 +527,7 @@ impl Brush {
             tip_mode: TipMode::Stamp,
             tip_cells: 1,
             tip_order: TipOrder::Sequence,
+            dual: None,
         };
         match kind {
             BrushKind::Pencil => Brush { size: 3.5, hardness: 0.7, grain: 0.55, grain_scale: 1.6, opacity: 0.9, ..base },
@@ -539,6 +617,7 @@ impl Brush {
             tip_mode: self.tip_mode,
             tip_cells: self.tip_cells.clamp(1, MAX_TIP_CELLS),
             tip_order: self.tip_order,
+            dual: self.dual.map(Dual::sanitized),
         }
     }
 }

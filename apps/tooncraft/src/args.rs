@@ -18,6 +18,8 @@ Options:
   --vertical                 show the exposure sheet down the page
   --tool <NAME>              start with a tool (pencil, ink, fill, gradient, select, shape …)
   --bench-playback <SECONDS> play the shot for SECONDS, print frame timing and quit
+  --bench-latency <SECONDS>  draw a stroke for SECONDS, one sample a frame, print the time from each
+                             sample to the GPU finishing the frame that shows it, and quit
   --select <A..B>            start with frames A to B (1-based) of the top layer selected
   --loop <A..B>              start with the loop range on frames A to B (1-based)
   --poses                    a peg rig with two saved poses, the Pegs panel raised (the pose library)
@@ -29,6 +31,7 @@ Options:
   --shift-trace              as --light-table, with the pin shifted and turned (shift and trace)
   --rulers                   start with a straight ruler and two-point perspective rulers on
   --vector-lines             show View ▸ Vector Lines (the centre lines of vector drawings)
+  --dual-tip                 give the chalk a dual tip and open the brush editor's Dual tip section
   --thumbnails               start with drawing thumbnails in the timeline
   --light                    light theme
   --fx <IDS>                 add effects to the current layer (comma-separated ids such as lens_flare,
@@ -48,6 +51,8 @@ pub struct Cli {
     /// The second view's look at start (`--second-view side`), with the panel in front.
     pub second_view: Option<String>,
     pub bench_playback: Option<f64>,
+    /// `--bench-latency`: seconds, when it began, samples fed.
+    pub bench_latency: Option<(f64, Option<std::time::Instant>, u64)>,
     pub light: bool,
     pub light_table: bool,
     pub ik: bool,
@@ -66,6 +71,7 @@ pub struct Cli {
     pub tool: Option<String>,
     pub rulers: bool,
     pub vector_lines: bool,
+    pub dual_tip: bool,
     /// Effect ids added to the current layer at launch (screenshots).
     pub fx: Vec<String>,
     /// A right-click menu to open at start (for screenshots of the menus).
@@ -135,6 +141,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Launch, String> {
             "--shift-trace" => (cli.light_table, cli.shift_trace) = (true, true),
             "--rulers" => cli.rulers = true,
             "--vector-lines" => cli.vector_lines = true,
+            "--dual-tip" => cli.dual_tip = true,
             "--thumbnails" => cli.thumbnails = true,
             "--select" => {
                 let v = it.next().ok_or("--select needs A..B")?;
@@ -193,6 +200,11 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Launch, String> {
                 let s: f64 = v.parse().map_err(|_| format!("--bench-playback: not a number: {v}"))?;
                 cli.bench_playback = Some(s.clamp(1.0, 600.0));
             }
+            "--bench-latency" => {
+                let v = it.next().ok_or("--bench-latency needs seconds")?;
+                let s: f64 = v.parse().map_err(|_| format!("--bench-latency: not a number: {v}"))?;
+                cli.bench_latency = Some((s.clamp(1.0, 600.0), None, 0));
+            }
             s if s.starts_with('-') => return Err(format!("unknown option {s}")),
             _ => {
                 if cli.file.is_some() {
@@ -221,6 +233,8 @@ mod tests {
             Ok(Launch::Run(Box::new(Cli { open: Some("preferences".into()), layout: Some("sheet".into()), vertical: true, ..Default::default() })))
         );
         assert!(s(&["--open", "nope"]).is_err());
+        assert_eq!(s(&["--bench-latency", "4"]), Ok(Launch::Run(Box::new(Cli { bench_latency: Some((4.0, None, 0)), ..Default::default() }))));
+        assert!(s(&["--bench-latency", "x"]).is_err());
         assert_eq!(s(&["--loop", "3..9"]), Ok(Launch::Run(Box::new(Cli { loop_range: Some((2, 8)), ..Default::default() }))));
         assert!(s(&["--loop", "x"]).is_err());
         assert!(s(&["--layout", "nope"]).is_err());
