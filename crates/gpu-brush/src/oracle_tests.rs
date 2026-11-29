@@ -12,11 +12,11 @@ use crate::{GpuDabs, Region, RoundDab, pack_coverage, unpack_coverage};
 /// The dab path on a device from any adapter, or `None` when the machine has no adapter or the
 /// adapter gives no device (the test then has nothing to compare and says so). A device that
 /// refuses the shader or pipeline is a failure, not a skip.
-fn device() -> Option<GpuDabs> {
+fn device() -> Option<Result<GpuDabs, GpuFault>> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()?;
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()?;
-    Some(GpuDabs::new(device, queue).expect("the dab pipeline builds on a working device"))
+    Some(GpuDabs::new(device, queue))
 }
 
 const W: u32 = 260;
@@ -88,6 +88,7 @@ fn round_dabs_on_the_gpu_match_the_cpu_brush() {
         eprintln!("no GPU adapter on this machine: the GPU dab path is not compared");
         return;
     };
+    let gpu = gpu.unwrap();
     let blank = Surface::new(W, H).unwrap();
     let cases = [
         ("ink", plain(BrushKind::Ink)),
@@ -154,6 +155,7 @@ fn the_dab_job_runs_through_the_craft_gpu_envelope() {
         eprintln!("no GPU adapter on this machine: the GPU dab job is not run");
         return;
     };
+    let gpu = gpu.unwrap();
     let region = Region { x0: 0, y0: 0, width: 64, height: 64 };
     let dab = RoundDab {
         x: 32.0,
