@@ -185,6 +185,7 @@ tooncraft	Blend
 tooncraft	Blend mode	
 tooncraft	Bloat	
 tooncraft	Blue	
+tooncraft	Blur	
 tooncraft	BoardCraft Board or Animatic…	
 tooncraft	Body	
 tooncraft	Both tips	
@@ -407,6 +408,7 @@ tooncraft	Delete frame
 tooncraft	Delete the current layer	
 tooncraft	Delete {name}	
 tooncraft	Depth	
+tooncraft	Depth of field	
 tooncraft	Deselect	
 tooncraft	Detect Mouths from Sound	
 tooncraft	Difference	
@@ -616,6 +618,8 @@ tooncraft	Float
 tooncraft	Flow	
 tooncraft	Flow jitter	
 tooncraft	Focus Exposure Sheet	
+tooncraft	Focus depth	
+tooncraft	Focus on Current Layer	
 tooncraft	Fold {name}	
 tooncraft	Folder	
 tooncraft	Folder for the JPEG frames	
@@ -763,6 +767,7 @@ tooncraft	How much darker than the paper a mark must be to stay: higher removes 
 tooncraft	How much the colour already on the layer mixes into the paint; 0 keeps the paint pure	
 tooncraft	How quickly the brush runs out of paint along the stroke	
 tooncraft	How quickly the smear lets go of the colour it carries: low values drag long smears, 1 only softens (a blur)	
+tooncraft	How soft the far distance gets; 0 keeps everything sharp	
 tooncraft	Hue	
 tooncraft	Hue Wheel	
 tooncraft	Hue and saturation	
@@ -788,6 +793,7 @@ tooncraft	Imported the board {file}
 tooncraft	Imported {count} images	
 tooncraft	Imported {count} video frames	
 tooncraft	In	
+tooncraft	In focus	
 tooncraft	In turn along the stroke	
 tooncraft	In-between	
 tooncraft	Inbetween	
@@ -894,6 +900,7 @@ tooncraft	Layered PSD, Current Frame
 tooncraft	Layered PSD, Current Frame…	
 tooncraft	Layered images	
 tooncraft	Layers	
+tooncraft	Layers at the focus depth stay sharp; the farther a layer is from it, the softer the camera films it	
 tooncraft	Layers from PSD or OpenRaster…	
 tooncraft	Layers merged	
 tooncraft	Lead	
@@ -965,6 +972,7 @@ tooncraft	Magic wand
 tooncraft	Main camera	
 tooncraft	Make a new peg and hang the current layer from it	
 tooncraft	Make the paper transparent	
+tooncraft	Make “{layer}” the sharp depth	
 tooncraft	Map	
 tooncraft	Map layer	
 tooncraft	Mark As	
@@ -1464,6 +1472,7 @@ tooncraft	Remove All Rulers
 tooncraft	Remove Area	
 tooncraft	Remove Camera	
 tooncraft	Remove Cut	
+tooncraft	Remove Focus Key	
 tooncraft	Remove Key	
 tooncraft	Remove Layer Mask	
 tooncraft	Remove Marker	
@@ -1858,6 +1867,7 @@ tooncraft	The last save of this shot was interrupted and there is no backup.
 tooncraft	The last save was interrupted and the backup does not open: {error}	
 tooncraft	The layer already hangs from a peg	
 tooncraft	The layer already has a mask	
+tooncraft	The layer depth that is sharp (0 is the drawing plane)	
 tooncraft	The layer has no mask	
 tooncraft	The layer has no other drawing	
 tooncraft	The layer is locked	

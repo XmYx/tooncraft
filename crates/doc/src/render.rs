@@ -348,6 +348,10 @@ const SOFT_FULL: f32 = 0.6;
 /// Soften `img` by depth of field: a gaussian of `soft` pixels, faded in from sharp below
 /// [`SOFT_FULL`].
 fn defocus(img: &mut RgbaImage, soft: f32, frame: u32) {
+    // the blur works on 8-bit values: a 16-bit picture's fine bits would no longer match them
+    if let Some(fine) = img.fine.as_mut() {
+        fine.fill(0);
+    }
     let mut blurred = img.clone();
     tooncraft_fx::apply(&mut blurred, &tooncraft_fx::EffectKind::Blur { radius: soft.max(SOFT_FULL) }, frame, None);
     if soft >= SOFT_FULL {
