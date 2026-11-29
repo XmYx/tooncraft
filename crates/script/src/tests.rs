@@ -199,3 +199,64 @@ fn a_script_starts_where_the_user_is_and_can_move_them() {
     let r = run_at(&mut e, "go_to(7); select_layer(0); throw \"no\";", "Script", &[], &Limits::default(), here);
     assert_eq!(r.moved_to, None, "a failed run does not move the user");
 }
+
+#[test]
+fn where_the_user_is_left_is_clamped_to_the_shot_the_run_left() {
+    let mut e = shot();
+    let here = Context { frame: 0, layer: 0 };
+    let r = run_at(&mut e, "select_layer(1); shot().layer(1).delete();", "Script", &[], &Limits::default(), here);
+    assert_eq!(r.error, None);
+    assert_eq!(r.moved_to, Some(Context { frame: 0, layer: 0 }), "the selected layer was deleted");
+    let mut e = shot();
+    let r = run_at(&mut e, "go_to(7); let s = shot(); s.length = 4;", "Script", &[], &Limits::default(), here);
+    assert_eq!(r.error, None);
+    assert_eq!(r.moved_to, Some(Context { frame: 3, layer: 0 }), "the shot got shorter after the move");
+}
+
+#[test]
+fn the_released_shot_map_reads_still_work() {
+    // 0.2.0 scripts read shot() as a map whose layers was a count
+    let mut e = shot();
+    let r = go(
+        &mut e,
+        r#"let s = shot(); print(`${s["name"]} ${s["width"]} ${s["fps"]} ${s["length"]} ${s["layers"]}`); for i in 0..shot()["layers"] { print(layer_name(i)); }"#,
+    );
+    assert_eq!(r.error, None);
+    assert_eq!(r.output, ["Walk 64 12 8 2", "Layer 1", "Ink"]);
+    assert!(go(&mut e, r#"shot()["nope"]"#).error.is_some());
+}
+
+#[test]
+fn more_setters_and_lookups() {
+    let mut e = shot();
+    let r = go(
+        &mut e,
+        r#"
+        let s = shot();
+        s.fps = 24;
+        let ink = s.layer(1);
+        ink.depth = 2;
+        ink.visible = false;
+        ink.new_drawing(1);
+        ink.clear(1);
+        let a = s.add_peg("Arm");
+        let b = s.add_peg("Hand");
+        ink.hang_from(b);
+        ink.hang_from(());
+        print(`${s.fps} ${ink.depth} ${ink.visible} ${ink.drawing_at(1) == ()} ${ink.peg == ()} ${s.peg_named("Arm") == a} ${s.peg_named("Leg") == ()} ${b.parent == ()}`);
+        "#,
+    );
+    assert_eq!(r.error, None, "{:?}", r.output);
+    assert_eq!(r.output, ["24 2.0 false true true true true true"]);
+    assert!(go(&mut e, "select_layer(5);").error.is_some(), "no layer 5");
+    // setters count against the command limit like run()
+    let tight = Limits { max_commands: 3, ..Limits::default() };
+    let before = e.project.clone();
+    let r = run(&mut e, "let l = shot().layer(1); for i in 0..10 { l.name = `n${i}`; }", "Script", &[], &tight);
+    assert!(r.error.unwrap().message.contains("more than 3 commands"));
+    assert_eq!(e.project, before);
+    let tight = Limits { max_operations: 2_000, ..Limits::default() };
+    let r = run(&mut e, "let l = shot().layer(1); loop { l.visible = l.visible; }", "Script", &[], &tight);
+    assert!(r.error.is_some());
+    assert_eq!(e.project, before);
+}

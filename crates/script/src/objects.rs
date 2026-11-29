@@ -112,6 +112,22 @@ pub(crate) fn register(e: &mut Rhai, state: &Shared) {
 
 fn shot(e: &mut Rhai, state: &Shared) {
     e.register_fn("shot", || ShotRef);
+    // 0.2.0's `shot()` was a map: `shot()["layers"]` and the other keys still read as they did
+    // there (`layers` is the count); `shot().layers` is the array of layer objects
+    let s = state.clone();
+    e.register_indexer_get(move |_: &mut ShotRef, key: &str| -> Result<Dynamic, Fail> {
+        let st = s.borrow();
+        let p = &st.engine.project;
+        Ok(match key {
+            "name" => p.name.clone().into(),
+            "width" => to_i64(p.width()).into(),
+            "height" => to_i64(p.height()).into(),
+            "fps" => to_i64(p.fps()).into(),
+            "length" => to_i64(p.length()).into(),
+            "layers" => to_i64(p.layers.len()).into(),
+            other => return Err(format!("the shot has no \"{other}\"").into()),
+        })
+    });
     e.register_fn("to_string", |_: &mut ShotRef| "Shot".to_string());
     let s = state.clone();
     e.register_get("name", move |_: &mut ShotRef| s.borrow().engine.project.name.clone());
@@ -159,17 +175,15 @@ fn shot(e: &mut Rhai, state: &Shared) {
     });
     let s = state.clone();
     e.register_fn("add_layer", move |_: &mut ShotRef, name: &str| -> Result<LayerRef, Fail> {
-        let before: Vec<LayerId> = s.borrow().engine.project.layers.iter().map(|l| l.id).collect();
         apply(&s, Command::AddLayer { name: name.to_string(), index: None })?;
-        let st = s.borrow();
-        st.engine.project.layers.iter().map(|l| l.id).find(|id| !before.contains(id)).map(LayerRef).ok_or_else(|| "the layer was not added".into())
+        // without an index the layer goes on top
+        s.borrow().engine.project.layers.last().map(|l| LayerRef(l.id)).ok_or_else(|| "the layer was not added".into())
     });
     let s = state.clone();
     e.register_fn("add_peg", move |_: &mut ShotRef, name: &str| -> Result<PegRef, Fail> {
-        let before: Vec<PegId> = s.borrow().engine.project.pegs.iter().map(|p| p.id).collect();
         apply(&s, Command::AddPeg { name: name.to_string(), parent: None })?;
-        let st = s.borrow();
-        st.engine.project.pegs.iter().map(|p| p.id).find(|id| !before.contains(id)).map(PegRef).ok_or_else(|| "the peg was not added".into())
+        // a new peg is added last
+        s.borrow().engine.project.pegs.last().map(|p| PegRef(p.id)).ok_or_else(|| "the peg was not added".into())
     });
     let s = state.clone();
     e.register_fn("note", move |_: &mut ShotRef, f: i64| -> Dynamic {
