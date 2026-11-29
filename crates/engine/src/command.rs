@@ -886,6 +886,65 @@ pub enum Command {
     DeleteLayer {
         layer: usize,
     },
+    /// A new 3D reference layer at `index` (default: on top) named `name`: the model file at
+    /// `path` (glTF / GLB, OBJ or STL), or the built-in posable figure without one. It starts
+    /// centred on the canvas, 0.6 of its height tall.
+    AddModelLayer {
+        name: String,
+        #[serde(default)]
+        path: Option<String>,
+        #[serde(default)]
+        index: Option<usize>,
+    },
+    /// Place a 3D reference layer's model at `frame` (adds or replaces the key there): its centre
+    /// at canvas `x`, `y` at `depth`, turned by `pan`, `tilt` and `roll` (degrees), `size` canvas
+    /// pixels across.
+    SetModelKey {
+        layer: usize,
+        frame: u32,
+        x: f32,
+        y: f32,
+        #[serde(default)]
+        depth: f32,
+        #[serde(default)]
+        pan: f32,
+        #[serde(default)]
+        tilt: f32,
+        #[serde(default)]
+        roll: f32,
+        size: f32,
+    },
+    /// Remove a model's placement key at `frame` (its last key stays).
+    RemoveModelKey {
+        layer: usize,
+        frame: u32,
+    },
+    /// Turn one of the posable figure's joints at `frame` (degrees): `bend`, `twist` along the
+    /// limb, `swing` to the side. Keys the pose there.
+    SetModelJoint {
+        layer: usize,
+        frame: u32,
+        joint: tooncraft_doc::model3d::Joint,
+        #[serde(default)]
+        bend: f32,
+        #[serde(default)]
+        twist: f32,
+        #[serde(default)]
+        swing: f32,
+    },
+    /// Remove the figure's pose key at `frame`.
+    RemoveModelPose {
+        layer: usize,
+        frame: u32,
+    },
+    /// How a model is drawn (`shaded`, `lines`, `silhouette`) and its tint (straight RGB).
+    SetModelLook {
+        layer: usize,
+        #[serde(default)]
+        look: Option<tooncraft_doc::model3d::ModelLook>,
+        #[serde(default)]
+        tint: Option<[u8; 3]>,
+    },
     RenameLayer {
         layer: usize,
         name: String,
@@ -1263,6 +1322,17 @@ fn edit_layers(e: &mut Engine, label: &str, edit: impl FnOnce(&mut Engine) -> Re
             Err(err)
         }
     }
+}
+
+/// Change layer `layer`'s model as one undo step (an error leaves it as it was).
+fn edit_model(e: &mut Engine, layer: usize, label: &str, edit: impl FnOnce(&mut tooncraft_doc::model3d::ModelLayer) -> Result<()>) -> Result<()> {
+    if e.project.layers.get(layer).is_some_and(|l| l.model.is_none()) {
+        return Err(EngineError::NotAModel(layer));
+    }
+    edit_layers(e, label, |e| {
+        let m = e.project.layer_mut(layer)?.model.as_mut().ok_or(EngineError::NotAModel(layer))?;
+        edit(m)
+    })
 }
 
 fn reframe(e: &mut Engine, label: &str, width: u32, height: u32, dx: i64, dy: i64) -> Result<()> {
@@ -1994,6 +2064,74 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
         Command::AddLayer { name, index } => edit_layers(e, "Add layer", |e| {
             let at = index.unwrap_or(e.project.layers.len());
             e.project.add_layer(&name, at)?;
+            Ok(())
+        }),
+        Command::AddModelLayer { name, path, index } => {
+            use tooncraft_doc::model3d::{MAX_SHOT_MODEL_TRIANGLES, ModelLayer, ModelSource};
+            let source = match path {
+                Some(path) => {
+                    let mesh = tooncraft_interop::model::read_model_file(std::path::Path::new(&path)).map_err(|err| EngineError::Import(err.to_string()))?;
+                    ModelSource::Mesh(std::sync::Arc::new(mesh))
+                }
+                None => ModelSource::Figure,
+            };
+            let adds = match &source {
+                ModelSource::Mesh(m) => m.triangles.len(),
+                ModelSource::Figure => 0,
+            };
+            let have: usize = e
+                .project
+                .layers
+                .iter()
+                .filter_map(|l| match l.model.as_ref().map(|m| &m.source) {
+                    Some(ModelSource::Mesh(m)) => Some(m.triangles.len()),
+                    _ => None,
+                })
+                .sum();
+            if have + adds > MAX_SHOT_MODEL_TRIANGLES {
+                return Err(EngineError::ModelsTooLarge);
+            }
+            let (w, h) = (e.project.width(), e.project.height());
+            edit_layers(e, "Add 3D reference", |e| {
+                let at = index.unwrap_or(e.project.layers.len());
+                let li = e.project.add_layer(&name, at)?;
+                e.project.layer_mut(li)?.model = Some(ModelLayer::new(source, w, h));
+                Ok(())
+            })
+        }
+        Command::SetModelKey { layer, frame, x, y, depth, pan, tilt, roll, size } => {
+            frame_ok(e, frame)?;
+            let (w, h) = (e.project.width(), e.project.height());
+            edit_model(e, layer, "Place model", |m| {
+                m.set_key(tooncraft_doc::model3d::ModelKey { frame, x, y, depth, pan, tilt, roll, size }.sanitized(w, h));
+                Ok(())
+            })
+        }
+        Command::RemoveModelKey { layer, frame } => edit_model(e, layer, "Remove model key", |m| {
+            m.remove_key(frame);
+            Ok(())
+        }),
+        Command::SetModelJoint { layer, frame, joint, bend, twist, swing } => {
+            frame_ok(e, frame)?;
+            edit_model(e, layer, "Pose figure", |m| {
+                if !matches!(m.source, tooncraft_doc::model3d::ModelSource::Figure) {
+                    return Err(EngineError::NotAFigure);
+                }
+                m.set_joint(frame, joint, [bend, twist, swing]);
+                Ok(())
+            })
+        }
+        Command::RemoveModelPose { layer, frame } => edit_model(e, layer, "Remove pose key", |m| {
+            m.remove_pose(frame);
+            Ok(())
+        }),
+        Command::SetModelLook { layer, look, tint } => edit_model(e, layer, "Model look", |m| {
+            if let Some(l) = look {
+                m.look = l;
+            }
+            if let Some(t) = tint {
+                m.tint = t;
+            }
             Ok(())
         }),
         Command::DeleteLayer { layer } => edit_layers(e, "Delete layer", |e| {

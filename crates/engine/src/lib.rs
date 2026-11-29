@@ -120,6 +120,12 @@ pub enum EngineError {
     Text(String),
     #[error("there is no grain image {0} in this shot")]
     NoGrainImage(u64),
+    #[error("layer {0} is not a 3D reference layer")]
+    NotAModel(usize),
+    #[error("the 3D models in a shot can have at most {max} triangles together", max = tooncraft_doc::model3d::MAX_SHOT_MODEL_TRIANGLES)]
+    ModelsTooLarge,
+    #[error("only the posable figure has joints")]
+    NotAFigure,
 }
 
 pub type Result<T> = std::result::Result<T, EngineError>;

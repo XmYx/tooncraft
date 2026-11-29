@@ -17,6 +17,7 @@ pub mod guides;
 pub mod ik;
 pub mod library;
 pub mod markers;
+pub mod model3d;
 mod onion;
 pub mod paging;
 pub mod palette;
@@ -208,6 +209,10 @@ pub struct Layer {
     /// look at reference layers (whatever layer they paint or select on).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reference: bool,
+    /// A 3D reference layer: a model (an imported mesh or the posable figure) drawn in place
+    /// of drawings (see [`model3d`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<model3d::ModelLayer>,
     /// One cell per frame of the shot.
     pub cells: Vec<Cell>,
 }
@@ -686,6 +691,7 @@ impl Project {
                 layer.opacity = 1.0;
             }
             layer.depth = if layer.depth.is_finite() { layer.depth.clamp(camera::MIN_DEPTH, camera::MAX_DEPTH) } else { 0.0 };
+            layer.model = layer.model.take().map(|m| m.sanitized(p.width, p.height));
             layer.opacity = layer.opacity.clamp(0.0, 1.0);
             layer.name = layer.name.chars().take(200).collect();
             layer.effects = tooncraft_fx::sanitize_stack(std::mem::take(&mut layer.effects));
@@ -837,6 +843,7 @@ impl Project {
                 mask: None,
                 adjustment: false,
                 reference: false,
+                model: None,
                 cells: vec![Cell::Blank; self.length as usize],
             },
         );

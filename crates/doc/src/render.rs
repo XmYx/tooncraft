@@ -32,11 +32,24 @@ pub struct RenderOptions {
     /// Depth of field: blur each layer by its distance from the focus (the camera's render sets
     /// it; `None` keeps every layer sharp).
     pub defocus: Option<crate::camera::Defocus>,
+    /// Where 3D reference layers are seen from (the camera's render sets it; `None`: the flat
+    /// camera at rest, so a model sits on the canvas as placed).
+    pub view: Option<crate::camera::View3d>,
 }
 
 impl Default for RenderOptions {
     fn default() -> Self {
-        Self { paper: true, onion_layer: None, light_table: false, only_layer: None, references_with: None, space: None, effects: true, defocus: None }
+        Self {
+            paper: true,
+            onion_layer: None,
+            light_table: false,
+            only_layer: None,
+            references_with: None,
+            space: None,
+            effects: true,
+            defocus: None,
+            view: None,
+        }
     }
 }
 
@@ -251,6 +264,10 @@ fn draw_layer(
     map: &impl Fn(usize, u32) -> Option<Option<Warp>>,
 ) {
     let Some(layer) = p.layers.get(li) else { return };
+    if let Some(model) = &layer.model {
+        draw_model(p, model, frame, dst, origin, o, mode, opacity);
+        return;
+    }
     let drawing = layer.drawing_at(frame).and_then(|d| p.drawing(d));
     let Some(t) = map(li, frame) else { return };
     let fx = o.effects && tooncraft_fx::is_active(&layer.effects);
@@ -309,6 +326,30 @@ fn draw_layer(
         draw(s, &mut top, origin, t.as_ref(), opacity, None);
         dst.blend_image(&top, mode);
     }
+}
+
+/// A 3D reference layer at `frame`: the model drawn through the render's view onto the whole
+/// output, softened by depth of field, then the part `dst` covers composited.
+fn draw_model(
+    p: &Project,
+    model: &crate::model3d::ModelLayer,
+    frame: u32,
+    dst: &mut RgbaImage,
+    origin: (u32, u32),
+    o: RenderOptions,
+    mode: BlendMode,
+    opacity: f32,
+) {
+    let (w, h) = (p.width(), p.height());
+    let view = o.view.unwrap_or_else(|| crate::Camera::default().view3d(frame, w, h));
+    let mut img = crate::model3d::render_model(model, frame, &view, (w, h));
+    // the model's own place sets its depth of field (a model layer's depth is unused)
+    let soft = o.defocus.map(|d| d.radius(model.key_at(frame).depth) / 2.0).filter(|s| *s >= 0.3).unwrap_or(0.0);
+    if soft > 0.0 {
+        tooncraft_fx::apply(&mut img, &tooncraft_fx::EffectKind::Blur { radius: soft }, frame, None);
+    }
+    let part = if origin == (0, 0) && (dst.width, dst.height) == (w, h) { img } else { img.crop(origin.0, origin.1, dst.width, dst.height) };
+    dst.composite_at(&part, 0, 0, mode, opacity);
 }
 
 /// Layer `li`'s picture at `frame` with its time effects (`time`, in stack order): time remap
@@ -566,7 +607,7 @@ pub fn render_camera(p: &Project, frame: u32, o: RenderOptions) -> RgbaImage {
     }
     let (w, h) = (p.width(), p.height());
     let mut out = background(p, (0, 0), w, h, o.paper);
-    let o = RenderOptions { defocus: camera.defocus(frame, w, h), ..o };
+    let o = RenderOptions { defocus: camera.defocus(frame, w, h), view: Some(camera.view3d(frame, w, h)), ..o };
     if uses_graph(p, o) {
         // the compositing graph builds the frame from each layer filmed on its own
         let layer = |id: u64| p.layer_index(crate::LayerId(id)).map(|li| render_camera(p, frame, layer_alone(o, li)));
@@ -605,11 +646,26 @@ pub fn render_space(p: &Project, frame: u32, view: &crate::camera::View3d, (w, h
         .iter()
         .enumerate()
         .filter(|(_, l)| l.matte.is_none() && !l.adjustment && p.effective_at(l, frame).0)
-        .map(|(li, l)| (view.to_camera(view.card_point(cw / 2.0, ch / 2.0, l.depth))[2], li))
+        .map(|(li, l)| {
+            // a model sorts by its own place, a drawing by its card's centre
+            let at = match &l.model {
+                Some(m) => {
+                    let k = m.key_at(frame);
+                    view.card_point(k.x, k.y, k.depth)
+                }
+                None => view.card_point(cw / 2.0, ch / 2.0, l.depth),
+            };
+            (view.to_camera(at)[2], li)
+        })
         .collect();
     cards.sort_by(|a, b| b.0.total_cmp(&a.0));
     for (_, li) in cards {
         let Some(layer) = p.layers.get(li) else { continue };
+        if let Some(m) = &layer.model {
+            let img = crate::model3d::render_model(m, frame, view, (w, h));
+            out.composite_at(&img, 0, 0, BlendMode::Normal, p.effective_at(layer, frame).1);
+            continue;
+        }
         let Some(s) = layer.drawing_at(frame).and_then(|d| p.drawing(d)) else { continue };
         let opacity = p.effective_at(layer, frame).1;
         let map = Warp::Projective(view.plane(layer.depth)).after(&p.layer_transform(li, frame));
@@ -790,6 +846,28 @@ mod tests {
         p.camera.set_focus(crate::FocusKey { frame: 0, depth: 2.0, blur: 4.0 });
         assert!(soft(&alone(&p, 0)) > 10);
         assert_eq!(soft(&alone(&p, 1)), 0);
+    }
+
+    #[test]
+    fn a_figure_layer_renders_flat_through_the_camera_and_in_space() {
+        let (mut p, _) = dot_project();
+        let li = p.add_layer("Figure", 1).unwrap();
+        p.layers[li].model = Some(crate::model3d::ModelLayer::new(crate::model3d::ModelSource::Figure, p.width(), p.height()));
+        let ink = |img: &RgbaImage| img.data.chunks(4).filter(|px| px[3] > 0).count();
+        let flat = render_frame(&p, 0, RenderOptions { paper: false, ..Default::default() });
+        // the dot is 16 pixels; the figure, 0.6 of the 64-pixel height, a few hundred
+        assert!(ink(&flat) > 200, "the figure shows on the canvas: {}", ink(&flat));
+        // a region is the same pixels as the whole frame
+        let part = render_region(&p, 0, (40, 10, 50, 40), RenderOptions { paper: false, ..Default::default() });
+        assert_eq!(part, flat.crop(40, 10, 50, 40));
+        // the camera trucked in films it bigger
+        p.camera.enabled = true;
+        p.camera.set(crate::CameraKey { frame: 0, x: 64.0, y: 32.0, zoom: 2.0, angle: 0.0 });
+        let cam = render_camera(&p, 0, RenderOptions { paper: false, only_layer: Some(li), ..Default::default() });
+        assert!(ink(&cam) > ink(&flat) * 2, "{} {}", ink(&cam), ink(&flat));
+        // and the space picture has it too
+        let space = render_space(&p, 0, &crate::Camera::default().view3d(0, p.width(), p.height()), (p.width(), p.height()));
+        assert!(ink(&space) > 200);
     }
 
     #[test]
