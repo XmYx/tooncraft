@@ -26,6 +26,9 @@ mod cameras_ui_tests;
 mod canvas;
 mod canvas_header;
 mod canvas_tools;
+mod checkout;
+#[cfg(test)]
+mod checkout_ui_tests;
 mod clone_tool;
 #[cfg(test)]
 mod clone_ui_tests;
