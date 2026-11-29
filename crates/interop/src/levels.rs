@@ -52,6 +52,8 @@ pub fn drawing_file_name(track: &str, n: u32) -> String {
 
 /// Write the sheet and the drawings under `dir`. Returns the files written, the sheet first.
 pub fn export(p: &Project, dir: &Path) -> Result<Vec<PathBuf>> {
+    // guide layers are drawn over, never exported
+    let p = &*p.without_guides();
     create_dir(dir)?;
     let sheet = dir.join(format!("{}.xdts", safe_file_name(&p.name)));
     write_file(&sheet, xdts::export(p).as_bytes())?;

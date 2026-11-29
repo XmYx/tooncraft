@@ -598,7 +598,7 @@ impl Engine {
 
     /// Straight RGBA colour of the composited frame (with paper) at a canvas pixel.
     pub fn pick_color(&self, frame: u32, x: u32, y: u32) -> [u8; 4] {
-        let img = tooncraft_doc::render_region(&self.project, frame, (x, y, 1, 1), RenderOptions::default());
+        let img = tooncraft_doc::render_region(&self.project, frame, (x, y, 1, 1), RenderOptions { guides: true, ..Default::default() });
         unpremultiply(img.pixel(0, 0))
     }
 
