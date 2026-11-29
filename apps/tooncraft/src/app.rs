@@ -721,6 +721,15 @@ impl ToonApp {
             }
             app.workspace.raise(Pane::Camera);
         }
+        if cli.camera_curves {
+            let (w, h) = (app.engine.project.width() as f32, app.engine.project.height() as f32);
+            let last = app.engine.project.length().saturating_sub(1);
+            for (frame, x, zoom) in [(0, 0.4, 1.0), (last / 3, 0.55, 1.6), (last, 0.45, 1.2)] {
+                app.run(Command::SetCameraKey { frame, x: w * x, y: h * 0.5, zoom, angle: 0.0, camera: 0 });
+            }
+            app.curve_ui.source = crate::curves::Source::Camera;
+            app.workspace.raise(Pane::Curves);
+        }
         if cli.light_table {
             let layer = app.layer;
             app.run(Command::TogglePin { layer, frame: 0 });

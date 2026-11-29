@@ -29,6 +29,7 @@ Options:
   --record-motion            hang the layer from a peg, pick the Transform tool and arm record motion
   --ik                       an arm of three pegs, the layer on the hand, Transform with IK on
   --cameras                  a second, closer camera cut in halfway, the Camera panel raised
+  --camera-curves            camera keys in the Curves panel (the graph editor)
   --light-table              pin frame 1 of the top layer to the light table and show it
   --camera-path              key a camera move and pick the Transform tool (the camera path)
   --shift-trace              as --light-table, with the pin shifted and turned (shift and trace)
@@ -61,6 +62,7 @@ pub struct Cli {
     pub light: bool,
     pub light_table: bool,
     pub ik: bool,
+    pub camera_curves: bool,
     pub cameras: bool,
     pub poses: bool,
     pub review: bool,
@@ -146,6 +148,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Launch, String> {
             "--light" => cli.light = true,
             "--light-table" => cli.light_table = true,
             "--ik" => cli.ik = true,
+            "--camera-curves" => cli.camera_curves = true,
             "--cameras" => cli.cameras = true,
             "--poses" => cli.poses = true,
             "--review" => cli.review = true,

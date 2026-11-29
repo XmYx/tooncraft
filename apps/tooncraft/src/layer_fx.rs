@@ -18,6 +18,7 @@ pub fn run(a: &mut ToonApp, _: &egui::Context, id: &'static str) {
     let (m, adjustment) = (layer.mask, layer.adjustment);
     let cmd = match (id, m) {
         ("layer.adjustment", _) => Command::SetLayerAdjustment { layer: li, adjustment: !adjustment },
+        ("layer.guide", _) => Command::SetLayerGuide { layer: li, guide: !layer.guide },
         ("layer.reference", _) => Command::SetLayerReference { layer: li, reference: !layer.reference },
         ("layer.mask_add", None) => Command::AddLayerMask { layer: li, invert: false },
         ("layer.mask_edit", Some(m)) => Command::SetLayerMask { layer: li, enabled: Some(true), invert: None, editing: Some(!m.editing) },
@@ -45,6 +46,9 @@ pub fn is_adjustment(a: &ToonApp) -> bool {
 }
 pub fn is_reference(a: &ToonApp) -> bool {
     a.engine.project.layers.get(a.layer).is_some_and(|l| l.reference)
+}
+pub fn is_guide(a: &ToonApp) -> bool {
+    a.engine.project.layers.get(a.layer).is_some_and(|l| l.guide)
 }
 pub fn is_editing(a: &ToonApp) -> bool {
     mask(a).is_some_and(|m| m.editing)
@@ -97,6 +101,10 @@ pub fn section(app: &mut ToonApp, ui: &mut egui::Ui) {
         .changed()
     {
         run(app, &ctx, "layer.reference");
+    }
+    let mut guide = app.engine.project.layers.get(app.layer).is_some_and(|l| l.guide);
+    if ui.checkbox(&mut guide, tl!("Guide layer")).on_hover_text(tl!("Shown on screen to draw over, left out of every export")).changed() {
+        run(app, &ctx, "layer.guide");
     }
     if m.is_some_and(|m| m.editing) {
         ui.weak(tl!("Painting the layer mask: paint hides, the eraser brings the layer back"));
