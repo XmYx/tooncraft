@@ -68,7 +68,9 @@ impl Gray {
     fn of(img: &RgbaImage) -> Gray {
         let v = img
             .data
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|p| {
                 // premultiplied colour over white
                 let a = 255.0 - p[3] as f32;
