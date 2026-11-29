@@ -66,7 +66,13 @@ impl Placement {
 
     fn lerp(&self, to: &Placement, t: f32) -> Placement {
         let m = |a: f32, b: f32| a + (b - a) * t;
-        Placement { x: m(self.x, to.x), y: m(self.y, to.y), scale_x: m(self.scale_x, to.scale_x), scale_y: m(self.scale_y, to.scale_y), angle: m(self.angle, to.angle) }
+        Placement {
+            x: m(self.x, to.x),
+            y: m(self.y, to.y),
+            scale_x: m(self.scale_x, to.scale_x),
+            scale_y: m(self.scale_y, to.scale_y),
+            angle: m(self.angle, to.angle),
+        }
     }
 
     /// The map from the input picture to the output, for a frame of `size`.
@@ -553,7 +559,9 @@ impl Eval<'_> {
                         effect.keys.iter_mut().for_each(|k| read_map_port(&mut k.value));
                         Some((MAP_ID, self.input(id, i, depth)))
                     }
-                    Some(_) => effect.at(self.frame).source_layer().and_then(|l| (self.layer)(l).filter(|i| (i.width, i.height) == self.size).map(|img| (l, img))),
+                    Some(_) => {
+                        effect.at(self.frame).source_layer().and_then(|l| (self.layer)(l).filter(|i| (i.width, i.height) == self.size).map(|img| (l, img)))
+                    }
                     None => None,
                 };
                 let layers: Vec<(u64, RgbaImage)> = map.into_iter().collect();
