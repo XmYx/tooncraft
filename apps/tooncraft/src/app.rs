@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use tooncraft_brush::{Brush, BrushKind};
+use tooncraft_brush::{Brush, BrushKind, Sample};
 use tooncraft_doc::Project;
 use tooncraft_engine::playback::Playback;
 use tooncraft_engine::{Command, Engine, FillReference};
@@ -252,6 +252,9 @@ pub struct ToonApp {
     pub stats: Stats,
     pub keyboard_pen: Option<KeyboardPen>,
     pub stroke_start: Option<Instant>,
+    /// The touch drawing the current stroke when the pen arrives as touches (Windows Ink): the
+    /// stroke follows that touch's own events, not the pointer (which may be following a palm).
+    pub ink_touch: Option<u64>,
     pub light_theme: bool,
     pub renaming: Option<(usize, String)>,
     /// What the open right-click menu acts on, and a rename typed from a menu.
@@ -261,6 +264,8 @@ pub struct ToonApp {
     pub preferences: crate::preferences::State,
     /// Recent shots (File ▸ Open Recent, the start window).
     pub recent_files: crate::start_screen::Recent,
+    /// The Script panel: the editor, its arguments and the log.
+    pub script: crate::script_panel::State,
     pub start: crate::start_screen::Start,
     /// The Scene Settings window, while open.
     pub scene_form: Option<crate::scene_menus::SceneForm>,
@@ -301,6 +306,13 @@ pub struct ToonApp {
     shot_done: Arc<AtomicBool>,
     bench: Option<(f64, f64)>,
     bench_done: bool,
+    /// End-to-end stroke latency (input to the GPU finishing the frame that shows it).
+    pub latency: crate::latency::Latency,
+    /// Waits on the GPU device so the latency callbacks run when its work is done.
+    /// `Some(None)` once starting it failed (not tried again).
+    latency_poller: Option<Option<crate::latency::Poller>>,
+    /// `--bench-latency`: its length in seconds, when it began and the samples fed so far.
+    bench_latency: Option<(f64, Option<Instant>, u64)>,
     pub canvas_focus_request: bool,
     /// Timeline scroll offset (frames, layers).
     pub timeline_scroll: egui::Vec2,
@@ -325,6 +337,8 @@ pub struct ToonApp {
     /// Copied pixels: straight RGBA, size, and where they came from.
     pub pixel_clipboard: Option<(Vec<u8>, u32, u32, (f32, f32))>,
     pub sound: crate::sound::Sound,
+    /// Voice takes from the microphone.
+    pub mic: crate::mic::Mic,
     pub keys: crate::keys::Keys,
     /// Show the camera frame on the canvas.
     pub show_camera: bool,
@@ -349,6 +363,8 @@ pub struct ToonApp {
     pub shape_drag: Option<((f32, f32), (f32, f32))>,
     /// Shape modes, lasso fill, gradient, symmetry, hold to straighten, grid snapping.
     pub aids: crate::draw_aids::DrawAids,
+    /// Colour management on the canvas: the display profile, soft proofing.
+    pub colour_view: crate::colour_manage::ColourView,
     /// Paint-bucket clicks fill the point in every drawing of the layer.
     pub fill_every_frame: bool,
     /// Bigger timeline cells with drawing thumbnails.
@@ -452,18 +468,22 @@ impl ToonApp {
             stats: Stats::default(),
             keyboard_pen: None,
             stroke_start: None,
+            ink_touch: None,
             light_theme: cli.light,
             renaming: None,
             menus: Default::default(),
             new_shot: None,
             scene_form: None,
             preferences: crate::preferences::State::new(!cfg!(test) && cli.screenshot.is_none()),
-            recent_files: crate::start_screen::Recent::new(!cfg!(test) && cli.screenshot.is_none() && cli.bench_playback.is_none()),
+            recent_files: crate::start_screen::Recent::new(
+                !cfg!(test) && cli.screenshot.is_none() && cli.bench_playback.is_none() && cli.bench_latency.is_none(),
+            ),
             start: Default::default(),
             export_dialog: None,
             print: (tooncraft_interop::sheet_pdf::Paper::A4, 4),
             export_memory: Default::default(),
             find: Default::default(),
+            script: Default::default(),
             import_dialog: None,
             video_dialog: None,
             scene_presets: crate::scene_presets::State::new(!cfg!(test) && cli.screenshot.is_none()),
@@ -477,7 +497,7 @@ impl ToonApp {
             replace_focus: false,
             close_confirmed: false,
             recovery: None,
-            autosave_dir: if cli.screenshot.is_some() || cli.bench_playback.is_some() { None } else { autosave_dir() },
+            autosave_dir: if cli.screenshot.is_some() || cli.bench_playback.is_some() || cli.bench_latency.is_some() { None } else { autosave_dir() },
             autosave_busy: Arc::new(AtomicBool::new(false)),
             autosave_at: Instant::now(),
             autosaved_changes: 0,
@@ -486,6 +506,9 @@ impl ToonApp {
             shot_done: Arc::new(AtomicBool::new(false)),
             bench: cli.bench_playback.map(|s| (s, 0.0)),
             bench_done: false,
+            latency: Default::default(),
+            latency_poller: None,
+            bench_latency: cli.bench_latency,
             canvas_focus_request: false,
             timeline_scroll: egui::Vec2::ZERO,
             tl: Default::default(),
@@ -493,6 +516,7 @@ impl ToonApp {
             cell_clipboard: None,
             last_stroke_end: None,
             sound: crate::sound::Sound::default(),
+            mic: crate::mic::Mic::default(),
             keys: crate::keys::Keys::new(!cfg!(test) && cli.screenshot.is_none()),
             show_camera: true,
             camera_drag: None,
@@ -509,6 +533,7 @@ impl ToonApp {
             shape: tooncraft_engine::shapes::ShapeKind::Line,
             shape_drag: None,
             aids: crate::draw_aids::DrawAids::default(),
+            colour_view: Default::default(),
             fill_every_frame: false,
             thumbnails: false,
             thumbs: std::collections::HashMap::new(),
@@ -536,6 +561,7 @@ impl ToonApp {
         }
         match cli.open.as_deref() {
             Some("preferences") => app.preferences.open = true,
+            Some("colour") => app.colour_view.open = true,
             Some("pen") => {
                 app.preferences.open = true;
                 app.preferences.tab = crate::preferences::Tab::Pen;
@@ -671,6 +697,16 @@ impl ToonApp {
             app.tool = Tool::Transform;
         }
         app.aids.vector_lines = cli.vector_lines;
+        crate::colour_manage::display_from_prefs(&mut app);
+        if cli.soft_proof {
+            crate::colour_manage::demo(&mut app);
+        }
+        if cli.dual_tip {
+            crate::brush_editor::launch_dual(&mut app, ctx);
+        }
+        if cli.impasto {
+            crate::brush_editor::launch_impasto(&mut app, ctx);
+        }
         if cli.rulers {
             crate::rulers_ui::demo(&mut app);
         }
@@ -1416,6 +1452,7 @@ impl ToonApp {
         crate::camera_path::settle(self);
         self.autosave_tick();
         // Sound: decode when the soundtrack changed, follow playback, scrub on frame changes.
+        crate::mic::tick(self, ctx);
         self.sound.sync(&self.engine.project);
         let (offset, fps) = (self.sound_offset(), self.engine.project.fps());
         if self.playback.playing {
@@ -1478,9 +1515,59 @@ impl ToonApp {
         }
     }
 
+    /// `--bench-latency`: one stroke sample a frame along a circle on the current layer, timed
+    /// like pen input, then the figures and quit.
+    fn bench_latency_step(&mut self, ctx: &egui::Context) {
+        let Some((secs, started, fed)) = self.bench_latency else { return };
+        ctx.request_repaint();
+        let now = Instant::now();
+        let started = match started {
+            Some(t) => t,
+            None => {
+                self.latency.clear();
+                now
+            }
+        };
+        if now.duration_since(started).as_secs_f64() > secs {
+            if self.engine.is_stroking() {
+                let _ = self.engine.end_stroke();
+            }
+            let s = self.latency.summary().unwrap_or_default();
+            println!(
+                "latency: {} stroke samples in {secs:.1} s, each from reaching the app to the GPU finishing the frame that shows it: mean {:.2} ms, median {:.2} ms, 99th percentile {:.2} ms",
+                s.count, s.mean, s.median, s.p99
+            );
+            self.bench_latency = None;
+            // the bench's strokes are not the user's work: quit without asking to save
+            self.close_confirmed = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
+        let (w, h) = (self.engine.project.width() as f32, self.engine.project.height() as f32);
+        let t = fed as f32 * 0.05;
+        let sample = Sample {
+            x: w * 0.5 + (t.cos() * 0.3 * w),
+            y: h * 0.5 + (t.sin() * 0.3 * h),
+            pressure: 0.6 + 0.3 * (t * 3.0).sin(),
+            time: fed as f64 / 60.0,
+            ..Sample::default()
+        };
+        // a new stroke every two seconds, so each stays an ordinary size
+        if fed % 120 == 0 && self.engine.is_stroking() {
+            let _ = self.engine.end_stroke();
+        }
+        if !self.engine.is_stroking() && self.engine.begin_stroke(self.layer, self.frame, self.brush()).is_err() {
+            return;
+        }
+        self.latency.input(now);
+        let _ = self.engine.stroke_to(sample);
+        self.bench_latency = Some((secs, Some(started), fed + 1));
+    }
+
     pub fn draw(&mut self, ui: &mut egui::Ui) {
         let t0 = Instant::now();
         let ctx = ui.ctx().clone();
+        crate::colour_manage::update_look(self);
         self.textures.begin_frame();
         self.shortcuts(&ctx);
         crate::context_menus::frame(self, &ctx);
@@ -1680,6 +1767,7 @@ impl ToonApp {
                         "view.onion",
                         "view.light_table",
                         "view.vector_lines",
+                        "view.soft_proof",
                         crate::menus::SEP,
                         "view.light_theme",
                     ],
@@ -1923,6 +2011,7 @@ impl ToonApp {
         crate::scene_menus::window(self, ctx);
         crate::unsaved::window(self, ctx);
         crate::canvas_tools::dialog(self, ctx);
+        crate::colour_manage::window(self, ctx);
         crate::tool_palettes::radial(self, ctx);
         if let Some(offer) = &self.recovery {
             let (path, when) = (offer.path.clone(), offer.when.clone());
@@ -2183,7 +2272,25 @@ impl eframe::App for ToonApp {
         self.tick(ctx);
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        // the frame before this one has been submitted: time its stroke input to the GPU's done
+        let gpu = frame.wgpu_render_state().map(|r| (r.queue.clone(), r.device.clone()));
+        let register = gpu.as_ref().map(|(q, _)| {
+            let q = q.clone();
+            move |f: crate::latency::Done| q.on_submitted_work_done(f)
+        });
+        let registered = self.latency.frame(register.as_ref().map(|r| r as &dyn Fn(crate::latency::Done)));
+        if registered && let Some((_, device)) = gpu {
+            let poller = self.latency_poller.get_or_insert_with(|| {
+                crate::latency::Poller::start(move || {
+                    let _ = device.poll(eframe::wgpu::PollType::Wait { submission_index: None, timeout: Some(std::time::Duration::from_secs(1)) });
+                })
+            });
+            if let Some(p) = poller {
+                p.wake();
+            }
+        }
+        self.bench_latency_step(ui.ctx());
         self.draw(ui);
     }
 

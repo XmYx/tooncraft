@@ -85,11 +85,26 @@ fn slider(ui: &mut Ui, label: &str, v: &mut f32, range: std::ops::RangeInclusive
 /// All sections of the editor for the brush of `kind`.
 pub fn sections(app: &mut ToonApp, ui: &mut Ui, kind: BrushKind) {
     preview(app, ui, kind);
-    egui::CollapsingHeader::new(tl!("Tip shape")).default_open(true).show(ui, |ui| shape(app, ui, kind));
-    egui::CollapsingHeader::new(tl!("Dynamics")).default_open(true).show(ui, |ui| dynamics(app, ui, kind));
+    // the `--dual-tip` and `--impasto` launch states start with their section in view: the two
+    // long sections above it start folded, and it is scrolled to for its first few frames (while
+    // the panel settles its layout)
+    let focus = ui.ctx().data(|d| d.get_temp::<&'static str>(focus_id()));
+    let folded = focus.is_some();
+    egui::CollapsingHeader::new(tl!("Tip shape")).default_open(!folded).show(ui, |ui| shape(app, ui, kind));
+    egui::CollapsingHeader::new(tl!("Dynamics")).default_open(!folded).show(ui, |ui| dynamics(app, ui, kind));
     egui::CollapsingHeader::new(tl!("Jitter")).default_open(false).show(ui, |ui| jitter(app, ui, kind));
     if kind != BrushKind::Eraser {
         egui::CollapsingHeader::new(tl!("Colour jitter")).default_open(false).show(ui, |ui| colour_jitter(app, ui, kind));
+    }
+    let section = egui::CollapsingHeader::new(tl!("Dual tip")).default_open(focus == Some("dual")).show(ui, |ui| dual(app, ui, kind));
+    if focus == Some("dual") {
+        scroll_once(ui, &section.header_response);
+    }
+    if !matches!(kind, BrushKind::Eraser | BrushKind::Smudge) {
+        let section = egui::CollapsingHeader::new(tl!("Thick paint")).default_open(focus == Some("impasto")).show(ui, |ui| impasto(app, ui, kind));
+        if focus == Some("impasto") {
+            scroll_once(ui, &section.header_response);
+        }
     }
     egui::CollapsingHeader::new(tl!("Grain texture")).default_open(false).show(ui, |ui| grain(app, ui, kind));
     if kind != BrushKind::Eraser {
@@ -241,6 +256,160 @@ fn colour_jitter(app: &mut ToonApp, ui: &mut Ui, kind: BrushKind) {
         ui.end_row();
     });
     ui.checkbox(&mut b.jitter.per_stroke, tl!("Once per stroke")).on_hover_text(tl!("One colour change for the whole stroke instead of one per dab"));
+}
+
+/// The section a launch state shows (`"dual"` or `"impasto"`).
+fn focus_id() -> Id {
+    Id::unique("brush-editor-focus")
+}
+
+/// Scroll a launch state's section into view, for its first few frames only.
+fn scroll_once(ui: &Ui, header: &egui::Response) {
+    let left = ui.ctx().data(|d| d.get_temp::<u8>(focus_id().with("scroll"))).unwrap_or(0);
+    if left > 0 {
+        header.scroll_to_me_animation(Some(egui::Align::Min), egui::style::ScrollAnimation::none());
+        ui.ctx().data_mut(|d| d.insert_temp(focus_id().with("scroll"), left - 1));
+    }
+}
+
+/// Start the brush editor on one section (launch states for screenshots).
+fn focus(ctx: &egui::Context, section: &'static str) {
+    ctx.data_mut(|d| {
+        d.insert_temp(focus_id(), section);
+        d.insert_temp(focus_id().with("scroll"), 4u8);
+    });
+}
+
+/// Thick paint (impasto): the paint stands up from the paper and is lit from one side.
+fn impasto(app: &mut ToonApp, ui: &mut Ui, kind: BrushKind) {
+    use tooncraft_brush::Impasto;
+    let b = app.brush_mut(kind);
+    let mut on = b.impasto.is_some();
+    if ui
+        .checkbox(&mut on, tl!("Use thick paint"))
+        .on_hover_text(tl!("The paint stands up from the paper, thicker where it is laid over and over, and is lit from one side when the stroke ends"))
+        .changed()
+    {
+        b.impasto = on.then(Impasto::default);
+    }
+    let Some(t) = b.impasto.as_mut() else { return };
+    egui::Grid::new("brush-impasto-grid").num_columns(2).spacing(vec2(8.0, 5.0)).show(ui, |ui| {
+        slider(ui, tl!("Paint depth"), &mut t.depth, 0.0..=1.0);
+        ui.end_row();
+        let l = ui.label(tl!("Light from"));
+        ui.add(egui::Slider::new(&mut t.light, -180.0..=180.0).max_decimals(0).suffix("°"))
+            .labelled_by(l.id)
+            .on_hover_text(tl!("The direction the light comes from: 0° from the right, -90° from the top"));
+        ui.end_row();
+        slider(ui, tl!("Shine"), &mut t.shine, 0.0..=1.0);
+        ui.end_row();
+    });
+}
+
+/// Launch state (`--impasto`): the ink with thick paint, its section open, and a few strokes
+/// drawn on the current drawing to show the light.
+pub fn launch_impasto(app: &mut ToonApp, ctx: &egui::Context) {
+    let b = app.brush_mut(BrushKind::Ink);
+    b.impasto = Some(tooncraft_brush::Impasto { depth: 0.8, ..Default::default() });
+    b.size = 36.0;
+    b.color = [200, 90, 40, 255];
+    let brush = *b;
+    app.tool = crate::app::Tool::Ink;
+    app.workspace.raise(crate::dock::Pane::Brush);
+    let (w, h) = (app.engine.project.width() as f32, app.engine.project.height() as f32);
+    for k in 0..3 {
+        let y = h * (0.3 + 0.15 * k as f32);
+        let samples = (0..80)
+            .map(|i| {
+                let t = i as f32 / 79.0;
+                tooncraft_brush::Sample::at(w * (0.25 + 0.5 * t), y + (t * 6.0).sin() * 30.0, 0.6 + 0.4 * (t * 3.0).sin().abs(), i as f64 * 0.01)
+            })
+            .collect();
+        let (layer, frame) = (app.layer, app.frame);
+        app.run(tooncraft_engine::Command::Stroke {
+            layer,
+            frame,
+            brush: tooncraft_brush::Brush { color: [200 - 60 * k as u8, 90 + 40 * k as u8, 40 + 60 * k as u8, 255], ..brush },
+            samples,
+        });
+    }
+    focus(ctx, "impasto");
+}
+
+/// Launch state (`--dual-tip`): the chalk with a dual tip, its editor section open.
+pub fn launch_dual(app: &mut ToonApp, ctx: &egui::Context) {
+    let b = app.brush_mut(BrushKind::Chalk);
+    b.dual = Some(tooncraft_brush::Dual { size: 0.3, scatter: 0.45, count: 4, ..Default::default() });
+    b.size = 40.0;
+    app.tool = crate::app::Tool::Chalk;
+    app.workspace.raise(crate::dock::Pane::Brush);
+    focus(ctx, "dual");
+}
+
+pub fn dual_mode_label(m: tooncraft_brush::DualMode) -> &'static str {
+    use tooncraft_brush::DualMode;
+    match m {
+        DualMode::Multiply => tl!("Both tips"),
+        DualMode::Darken => tl!("The fainter tip"),
+        DualMode::Subtract => tl!("Cut out by the second tip"),
+    }
+}
+
+/// A second tip stamped with every dab that masks the first.
+fn dual(app: &mut ToonApp, ui: &mut Ui, kind: BrushKind) {
+    use tooncraft_brush::{Dual, DualMode, MAX_DUAL_COUNT};
+    let tips: Vec<(u64, String)> = app.engine.project.tips.iter().map(|(id, t)| (*id, t.name.clone())).collect();
+    let b = app.brush_mut(kind);
+    let mut on = b.dual.is_some();
+    if ui
+        .checkbox(&mut on, tl!("Second tip"))
+        .on_hover_text(tl!("Stamp a second tip with every dab, scattered and turned on its own, that masks the first: dry-brush and sponge textures"))
+        .changed()
+    {
+        b.dual = on.then(Dual::default);
+    }
+    let Some(d) = b.dual.as_mut() else { return };
+    egui::Grid::new("brush-dual-grid").num_columns(2).spacing(vec2(8.0, 5.0)).show(ui, |ui| {
+        let l = ui.label(tl!("Second tip image"));
+        let name = |id: Option<u64>| id.and_then(|i| tips.iter().find(|t| t.0 == i)).map(|t| t.1.clone()).unwrap_or_else(|| tl!("Round").to_string());
+        egui::ComboBox::from_id_salt("brush-dual-tip")
+            .selected_text(name(d.tip))
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut d.tip, None, tl!("Round"));
+                for (id, n) in &tips {
+                    ui.selectable_value(&mut d.tip, Some(*id), n);
+                }
+            })
+            .response
+            .labelled_by(l.id);
+        ui.end_row();
+        let l = ui.label(tl!("Masking"));
+        egui::ComboBox::from_id_salt("brush-dual-mode")
+            .selected_text(dual_mode_label(d.mode))
+            .show_ui(ui, |ui| {
+                for m in DualMode::ALL {
+                    ui.selectable_value(&mut d.mode, m, dual_mode_label(m));
+                }
+            })
+            .response
+            .labelled_by(l.id)
+            .on_hover_text(tl!("Both tips: paint only where both cover. The fainter tip: the lesser of the two. Cut out: the second tip makes holes"));
+        ui.end_row();
+        slider(ui, tl!("Second tip size"), &mut d.size, 0.05..=2.0);
+        ui.end_row();
+        if d.tip.is_none() {
+            slider(ui, tl!("Second tip hardness"), &mut d.hardness, 0.0..=1.0);
+            ui.end_row();
+        }
+        slider(ui, tl!("Second tip scatter"), &mut d.scatter, 0.0..=1.0);
+        ui.end_row();
+        let l = ui.label(tl!("Second tip copies"));
+        ui.add(egui::DragValue::new(&mut d.count).range(1..=MAX_DUAL_COUNT)).labelled_by(l.id);
+        ui.end_row();
+        ui.label("");
+        ui.checkbox(&mut d.rotate, tl!("Turn each copy at random"));
+        ui.end_row();
+    });
 }
 
 fn grain(app: &mut ToonApp, ui: &mut Ui, kind: BrushKind) {
@@ -519,7 +688,11 @@ pub fn curve_editor_with_id(ui: &mut Ui, id: Id, curve: &mut Curve, point: &mut 
 fn preview(app: &mut ToonApp, ui: &mut Ui, kind: BrushKind) {
     let brush = Brush { color: app.color, ..*app.brush_mut(kind) };
     let tips = &app.engine.project.tips;
-    let images = Images { tip: brush.tip.and_then(|i| tips.get(&i).cloned()), grain: brush.grain_image.and_then(|i| tips.get(&i).cloned()) };
+    let images = Images {
+        tip: brush.tip.and_then(|i| tips.get(&i).cloned()),
+        grain: brush.grain_image.and_then(|i| tips.get(&i).cloned()),
+        dual: brush.dual.and_then(|d| d.tip).and_then(|i| tips.get(&i).cloned()),
+    };
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width().clamp(120.0, 300.0), 84.0), Sense::hover());
     resp.widget_info(|| WidgetInfo::labeled(egui::Role::Image, true, tl!("Brush preview: a stroke drawn with the current settings")));
     let id = Id::unique("brush-preview").with(kind.id());
@@ -722,6 +895,40 @@ mod tests {
         h.key_press(Key::ArrowRight);
         h.run();
         assert!(h.state().brushes[INK].wet.pickup > 0.0);
+    }
+
+    #[test]
+    fn the_dual_tip_section_turns_a_second_tip_on_and_edits_it() {
+        let mut h = harness();
+        click(&mut h, "Dual tip");
+        assert_eq!(h.state().brushes[INK].dual, None);
+        click(&mut h, "Second tip");
+        assert_eq!(h.state().brushes[INK].dual, Some(tooncraft_brush::Dual::default()));
+        let slider = h.get(By::new().role(egui::Role::Slider).label("Second tip scatter"));
+        slider.focus();
+        h.run();
+        h.key_press(Key::ArrowRight);
+        h.run();
+        let d = h.state().brushes[INK].dual.unwrap_or_default();
+        assert!(d.scatter > tooncraft_brush::Dual::default().scatter, "{d:?}");
+        click(&mut h, "Second tip");
+        assert_eq!(h.state().brushes[INK].dual, None);
+    }
+
+    #[test]
+    fn the_thick_paint_section_turns_it_on_and_edits_the_light() {
+        let mut h = harness();
+        click(&mut h, "Thick paint");
+        assert_eq!(h.state().brushes[INK].impasto, None);
+        click(&mut h, "Use thick paint");
+        assert_eq!(h.state().brushes[INK].impasto, Some(tooncraft_brush::Impasto::default()));
+        let slider = h.get(By::new().role(egui::Role::Slider).label("Light from"));
+        slider.focus();
+        h.run();
+        h.key_press(Key::ArrowRight);
+        h.run();
+        let t = h.state().brushes[INK].impasto.unwrap_or_default();
+        assert!(t.light > tooncraft_brush::Impasto::default().light, "{t:?}");
     }
 
     #[test]

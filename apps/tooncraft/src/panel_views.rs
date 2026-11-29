@@ -79,6 +79,9 @@ pub fn view(pane: Pane) -> PanelView {
         Pane::SecondView => panel("view2", &["second-view"], Icon::SecondView, tlm!("Second View"), crate::views::panel),
         Pane::Navigator => panel("navigator", &[], Icon::Navigator, tlm!("Navigator"), crate::views::navigator),
         Pane::ToolProperties => panel("tool-properties", &["properties"], Icon::Settings, tlm!("Tool Properties"), crate::tool_options::panel),
+        Pane::Script => {
+            with_menu(panel("script", &["scripts", "script-editor"], Icon::Script, tlm!("Script"), crate::script_panel::panel), crate::script_panel::menu)
+        }
     }
 }
 
@@ -137,6 +140,7 @@ mod tests {
             "view2",
             "navigator",
             "tool-properties",
+            "script",
         ] {
             assert!(by_name(n).is_some(), "{n}");
             assert!(crate::args::USAGE.contains(n), "{n} is documented");

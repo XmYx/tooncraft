@@ -1,0 +1,1 @@
+- 2026-11-29: Lip-sync detection reads formants from a linear-prediction envelope and scales them by the voice's pitch, so higher voices and noisy takes get the right mouths.
