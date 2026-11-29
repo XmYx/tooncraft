@@ -42,6 +42,10 @@
   <true/>
   <key>NSRequiresAquaSystemAppearance</key>
   <false/>
+  <!-- macOS asks before a program may record; without this text it refuses the microphone
+       (Sound panel ▸ Record Voice). -->
+  <key>NSMicrophoneUsageDescription</key>
+  <string>ToonCraft records voice takes from the microphone when you press Record Voice.</string>
   <key>NSHumanReadableCopyright</key>
   <string>Copyright © the ToonCraft authors. MIT OR Apache-2.0.</string>
 
