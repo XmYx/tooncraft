@@ -58,6 +58,10 @@ pub fn drawing_menu(app: &mut ToonApp, ui: &mut egui::Ui) {
         app.run(Command::DuplicateDrawing { layer, frame });
     }
     ui.menu_button(tl!("Swap Drawing"), |ui| crate::context_menus::swap_grid(app, ui, layer, frame));
+    if ui.button(tl!("Clean Up Scans…")).on_hover_text(tl!("Line scanned sheets up by their peg holes and make the paper transparent")).clicked() {
+        app.scan_ui.open = true;
+        ui.close();
+    }
     ui.separator();
     if ui.button(tl!("Previous Drawing")).clicked() {
         app.step_drawing(false);

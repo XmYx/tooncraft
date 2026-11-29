@@ -127,6 +127,9 @@ mod reference_viewer_ui_tests;
 mod rulers_ui;
 #[cfg(test)]
 mod rulers_ui_tests;
+mod scan_ui;
+#[cfg(test)]
+mod scan_ui_tests;
 mod scene_menus;
 mod scene_presets;
 #[cfg(test)]

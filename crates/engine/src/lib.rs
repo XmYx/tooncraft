@@ -43,6 +43,9 @@ pub mod paging;
 pub mod playback;
 pub mod preset;
 pub mod preview;
+pub mod scan;
+#[cfg(test)]
+mod scan_tests;
 pub mod select;
 pub mod shapes;
 pub mod text;

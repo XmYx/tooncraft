@@ -349,6 +349,8 @@ pub struct ToonApp {
     pub shape_drag: Option<((f32, f32), (f32, f32))>,
     /// Shape modes, lasso fill, gradient, symmetry, hold to straighten, grid snapping.
     pub aids: crate::draw_aids::DrawAids,
+    /// The Clean Up Scans window.
+    pub scan_ui: crate::scan_ui::ScanUi,
     /// Paint-bucket clicks fill the point in every drawing of the layer.
     pub fill_every_frame: bool,
     /// Bigger timeline cells with drawing thumbnails.
@@ -509,6 +511,7 @@ impl ToonApp {
             shape: tooncraft_engine::shapes::ShapeKind::Line,
             shape_drag: None,
             aids: crate::draw_aids::DrawAids::default(),
+            scan_ui: Default::default(),
             fill_every_frame: false,
             thumbnails: false,
             thumbs: std::collections::HashMap::new(),
@@ -536,6 +539,7 @@ impl ToonApp {
         }
         match cli.open.as_deref() {
             Some("preferences") => app.preferences.open = true,
+            Some("scans") => app.scan_ui.open = true,
             Some("pen") => {
                 app.preferences.open = true;
                 app.preferences.tab = crate::preferences::Tab::Pen;
@@ -1923,6 +1927,7 @@ impl ToonApp {
         crate::scene_menus::window(self, ctx);
         crate::unsaved::window(self, ctx);
         crate::canvas_tools::dialog(self, ctx);
+        crate::scan_ui::window(self, ctx);
         crate::tool_palettes::radial(self, ctx);
         if let Some(offer) = &self.recovery {
             let (path, when) = (offer.path.clone(), offer.when.clone());

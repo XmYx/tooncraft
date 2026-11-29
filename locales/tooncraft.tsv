@@ -148,6 +148,7 @@ tooncraft	Bloat
 tooncraft	Blue	
 tooncraft	BoardCraft Board or Animatic…	
 tooncraft	Body	
+tooncraft	Bottom	
 tooncraft	Breakdown	
 tooncraft	Brightness	
 tooncraft	Brightness jitter	
@@ -213,6 +214,9 @@ tooncraft	Choose…
 tooncraft	Chosen: {name}	
 tooncraft	Cinema 2K, 24 fps	
 tooncraft	Cinema 4K, 24 fps	
+tooncraft	Clean Up	
+tooncraft	Clean Up Scans	
+tooncraft	Clean Up Scans…	
 tooncraft	Clean ink	
 tooncraft	Clear Drawing	
 tooncraft	Clear Flip Set	
@@ -426,11 +430,14 @@ tooncraft	Empty
 tooncraft	Empty Only	
 tooncraft	Erase	
 tooncraft	Erase Selection	
+tooncraft	Erase the peg holes	
 tooncraft	Eraser	
 tooncraft	Erasers	
 tooncraft	Every drawing of the layer	
+tooncraft	Every drawing of the layer “{layer}”, as one undo step.	
 tooncraft	Every layer, as on the canvas; draw here too	
 tooncraft	Every panel back in its first place	
+tooncraft	Every sheet is lined up with the first one; a sheet whose holes cannot be found stops the clean-up.	
 tooncraft	Every unlocked layer: paint in the old colour takes the new one	
 tooncraft	Exact frames	
 tooncraft	Exclusion	
@@ -632,6 +639,7 @@ tooncraft	Hold one frame shorter
 tooncraft	Hold the pen still at the end of a stroke to turn it into a clean line or ellipse	
 tooncraft	Hold to straighten	
 tooncraft	How many frames this drawing is shown (1 to 9 in the sheet)	
+tooncraft	How much darker than the paper a mark must be to stay: higher removes more grain and smudges	
 tooncraft	How much the colour already on the layer mixes into the paint; 0 keeps the paint pure	
 tooncraft	How quickly the brush runs out of paint along the stroke	
 tooncraft	How quickly the smear lets go of the colour it carries: low values drag long smears, 1 only softens (a blur)	
@@ -761,6 +769,7 @@ tooncraft	Layers
 tooncraft	Layers from PSD or OpenRaster…	
 tooncraft	Layers merged	
 tooncraft	Lean	
+tooncraft	Left	
 tooncraft	Left and right	
 tooncraft	Length	
 tooncraft	Length (0: to the end)	
@@ -789,7 +798,9 @@ tooncraft	Lightness
 tooncraft	Line	
 tooncraft	Line ends	
 tooncraft	Line of dialogue	
+tooncraft	Line scanned sheets up by their peg holes and make the paper transparent	
 tooncraft	Line spacing	
+tooncraft	Line the sheets up by their peg holes	
 tooncraft	Line width	
 tooncraft	Line {n}	
 tooncraft	Linear	
@@ -819,6 +830,7 @@ tooncraft	Magic Wand
 tooncraft	Magic wand	
 tooncraft	Main camera	
 tooncraft	Make a new peg and hang the current layer from it	
+tooncraft	Make the paper transparent	
 tooncraft	Map layer	
 tooncraft	Mark As	
 tooncraft	Marker	
@@ -944,6 +956,7 @@ tooncraft	No mark
 tooncraft	No markers yet	
 tooncraft	No next drawing	
 tooncraft	No other key drawing on this layer; mark keys from a cell's right-click menu	
+tooncraft	No peg holes	
 tooncraft	No pegs yet. Add one in the Pegs panel to see its keys here.	
 tooncraft	No pegs yet. Add one, then hang the current layer from it.	
 tooncraft	No pen readings yet (a mouse gives none).	
@@ -1077,6 +1090,7 @@ tooncraft	Paper
 tooncraft	Paper colour	
 tooncraft	Paper grain	
 tooncraft	Paper texture	
+tooncraft	Paper tolerance	
 tooncraft	Particle colour	
 tooncraft	Particles	
 tooncraft	Paste	
@@ -1092,6 +1106,7 @@ tooncraft	Pause
 tooncraft	Peg	
 tooncraft	Peg 1	
 tooncraft	Peg Current Layer	
+tooncraft	Peg holes along	
 tooncraft	Peg {n}	
 tooncraft	Peg “{name}”	
 tooncraft	Pegs	
@@ -1262,6 +1277,7 @@ tooncraft	Remove clip {n} volume key
 tooncraft	Remove from Library	
 tooncraft	Remove opacity key	
 tooncraft	Remove point	
+tooncraft	Remove specks up to	
 tooncraft	Remove this ruler	
 tooncraft	Remove this shake	
 tooncraft	Remove {command}	
@@ -1298,6 +1314,7 @@ tooncraft	Reverse
 tooncraft	Reverse Selected Frames	
 tooncraft	Revert	
 tooncraft	Ribbon	
+tooncraft	Right	
 tooncraft	Ripple	
 tooncraft	Rotate 90°	
 tooncraft	Rotate 90° Clockwise	
@@ -1350,6 +1367,7 @@ tooncraft	Scale 200 %
 tooncraft	Scale 50 %	
 tooncraft	Scale X	
 tooncraft	Scale Y	
+tooncraft	Scans cleaned up (Undo brings them back)	
 tooncraft	Scatter	
 tooncraft	Scene	
 tooncraft	Scene Settings	

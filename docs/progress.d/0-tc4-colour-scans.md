@@ -1,0 +1,1 @@
+- 2026-11-29: Scanned paper. Drawing ▸ Clean Up Scans lines a layer of scanned sheets up by their peg holes (turn and move, onto the first sheet), erases the holes, makes the paper transparent while keeping the ink's colour, and removes specks, as one undo step (`clean_scans`).
