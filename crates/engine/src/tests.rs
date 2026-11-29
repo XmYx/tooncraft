@@ -1063,6 +1063,9 @@ fn import_video_as_a_reference_layer() {
     let l = &e.project.layers[0];
     assert_eq!(l.name, "square");
     assert!(l.locked && (l.opacity - 0.5).abs() < 1e-6, "a locked, faded reference at the bottom");
+    assert!(l.guide, "a guide: drawn over on screen, left out of exports");
+    let export = tooncraft_doc::render_camera(&e.project, 2, tooncraft_doc::RenderOptions { paper: false, ..Default::default() });
+    assert!(export.opaque_bounds().is_none(), "the video is not in the export");
     assert_eq!(sheet(&l.cells), "#-#-#-#-#-#-");
     // each picture is the right one: the square moves 40 px a picture
     for i in 0..6u32 {

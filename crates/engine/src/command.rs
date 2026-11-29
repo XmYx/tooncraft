@@ -24,7 +24,7 @@ pub enum FillReference {
 impl FillReference {
     /// How to render the picture this reference looks at, for `layer`.
     pub fn render_options(self, layer: usize) -> tooncraft_doc::RenderOptions {
-        let base = tooncraft_doc::RenderOptions { paper: false, effects: false, ..Default::default() };
+        let base = tooncraft_doc::RenderOptions { paper: false, effects: false, guides: true, ..Default::default() };
         match self {
             FillReference::Layer => tooncraft_doc::RenderOptions { only_layer: Some(layer), ..base },
             FillReference::AllLayers => base,
@@ -1172,6 +1172,11 @@ pub enum Command {
         layer: usize,
         reference: bool,
     },
+    /// Make the layer a guide (shown on screen to draw over, left out of every export), or not.
+    SetLayerGuide {
+        layer: usize,
+        guide: bool,
+    },
     /// Make the layer an adjustment layer (its effects act on everything below it) or a normal
     /// layer again.
     SetLayerAdjustment {
@@ -2304,6 +2309,10 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
         }
         Command::SetLayerMatte { layer, matte } => edit_layers(e, "Matte", |e| {
             e.project.layer_mut(layer)?.matte = matte;
+            Ok(())
+        }),
+        Command::SetLayerGuide { layer, guide } => edit_layers(e, "Guide layer", |e| {
+            e.project.layer_mut(layer)?.guide = guide;
             Ok(())
         }),
         Command::SetLayerReference { layer, reference } => edit_layers(e, "Reference layer", |e| {

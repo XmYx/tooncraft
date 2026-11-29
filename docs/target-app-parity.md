@@ -339,7 +339,7 @@ Weight: 9
 | Inverse kinematics on peg chains | TB | D | L | Transform tool ▸ Inverse Kinematics: moving a peg (drag or arrow keys) turns up to eight pegs it hangs from so its pivot follows, only their angles change; one undo step; Escape cancels a drag; the solver is bounded and handles mirrored parents and loops |
 | Master controllers driving poses | TB | M | L | |
 | Pose and template library | TB CS | P | M | Poses: a peg and the pegs below it saved under a name with the shot and put back on any frame from the Pegs panel (`save_pose`, `apply_pose`, `rename_pose`, `remove_pose`), one undo step each; no rig templates shared between shots yet |
-| Rotoscoping on a video layer | TV CS PD | P | M | Image sequences import; no video file import |
+| Rotoscoping on a video layer | TV CS PD | D | M | File > Import Video (MP4 or QuickTime) puts the footage at the bottom as a locked, half-opacity guide layer, one drawing per picture on the shot's frames; guide layers show on screen and in the fill's and eyedropper's view but stay out of every export (Layer > Guide Layer, `set_layer_guide`) |
 | Motion tracking of a point in footage | TV TB | M | L | |
 
 ## Camera

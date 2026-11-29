@@ -594,6 +594,8 @@ tooncraft	Green
 tooncraft	Grid	
 tooncraft	Grow	
 tooncraft	Grow Selection	
+tooncraft	Guide Layer	
+tooncraft	Guide layer	
 tooncraft	Guides on a layer above	
 tooncraft	HD, 24 fps	
 tooncraft	Half size	
@@ -1389,8 +1391,8 @@ tooncraft	Set Name
 tooncraft	Set Out	
 tooncraft	Set a camera key at the current frame with its values there	
 tooncraft	Set a key at the current frame with the peg's values there	
-tooncraft	Set the gradient's colours and where they sit	
 tooncraft	Set an opacity key at the current frame with the layer's opacity there	
+tooncraft	Set the gradient's colours and where they sit	
 tooncraft	Settings	
 tooncraft	Shadow colour	
 tooncraft	Shake the camera for 12 frames from the current frame	
@@ -1434,6 +1436,7 @@ tooncraft	Show {category} brushes
 tooncraft	Show {layer}	
 tooncraft	Show {name} here	
 tooncraft	Show {panel}	
+tooncraft	Shown on screen to draw over, left out of every export	
 tooncraft	Shows the item's own drawings: drawing on one changes every linked use	
 tooncraft	Shrink	
 tooncraft	Shrink Selection	

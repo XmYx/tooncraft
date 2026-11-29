@@ -269,7 +269,8 @@ pub(crate) fn merge(e: &mut Engine, kind: Merge) -> Result<()> {
 
 /// Render every frame of `temp` into new drawings of `e`'s project and return the cells.
 fn render_cells(e: &mut Engine, temp: &Project, (w, h, frames): (u32, u32, u32), made: &mut Vec<DrawingId>) -> Result<Vec<Cell>> {
-    let opts = RenderOptions { paper: false, ..Default::default() };
+    // what the merge sees is what the screen shows, guides too
+    let opts = RenderOptions { paper: false, guides: true, ..Default::default() };
     let mut cache: HashMap<Signature, Option<DrawingId>> = HashMap::new();
     let mut cells = Vec::with_capacity(frames as usize);
     let mut previous: Option<Option<DrawingId>> = None;

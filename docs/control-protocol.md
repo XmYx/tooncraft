@@ -19,7 +19,7 @@ hand a script can do.
 | `reverse`, `cycle` | `layer`, `from`, `to` (+ `times` for `cycle`) |
 | `import_images` | `paths`, `frame`, `hold`, `name` |
 | `import_layers`, `import_gif` | `path` (PSD / PSB / OpenRaster, or GIF), `frame` |
-| `import_video` | `path` (MP4 or QuickTime, H.264 or H.265), `frame` (default 0), `options` (`from_seconds`, `every`, `max_frames` (0 = as many as fit), `reference` (default true: bottom, locked, half opacity), `grow` (default true: lengthen the shot to fit)) |
+| `import_video` | `path` (MP4 or QuickTime, H.264 or H.265), `frame` (default 0), `options` (`from_seconds`, `every`, `max_frames` (0 = as many as fit), `reference` (default true: bottom, locked, half opacity, a guide layer), `grow` (default true: lengthen the shot to fit)) |
 | `import_sheet` | `path` (an XDTS sheet; drawings are read from the folders beside it) |
 | `set_sound` | `path` (replaces every clip with this file; absent removes all sound), `offset` frames |
 | `add_sound`, `remove_sound`, `move_sound` | `path`, `offset`, `track`; `index`; `offset` and `index` (default 0) |
@@ -65,6 +65,7 @@ hand a script can do.
 | `enable_effect`, `remove_effect`, `move_effect` | `layer`, `index` (+ `enabled`; `from` / `to` for `move_effect`) |
 | `set_opacity_key`, `remove_opacity_key` | `layer`, `frame` (+ `opacity` 0…1) |
 | `set_layer_matte` | `layer`, `matte` (`inside` / `outside`; absent: a normal layer) |
+| `set_layer_guide` | `layer`, `guide` (shown on screen to draw over, left out of every export and render; a video imported as a reference is one) |
 | `set_layer_reference` | `layer`, `reference` (the fill and the wand look at it with `reference: reference_layers`) |
 | `set_layer_adjustment` | `layer`, `adjustment` (its effects act on everything below it) |
 | `add_layer_mask` | `layer`, `invert` (optional): an empty painted mask; painting goes into it |

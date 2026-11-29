@@ -209,6 +209,10 @@ pub struct Layer {
     /// look at reference layers (whatever layer they paint or select on).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reference: bool,
+    /// A guide layer: shown on screen to draw over (a rotoscoping video, a layout), but left out
+    /// of every export and render ([`RenderOptions::guides`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub guide: bool,
     /// One cell per frame of the shot.
     pub cells: Vec<Cell>,
 }
@@ -861,6 +865,7 @@ impl Project {
                 mask: None,
                 adjustment: false,
                 reference: false,
+                guide: false,
                 cells: vec![Cell::Blank; self.length as usize],
             },
         );
