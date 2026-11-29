@@ -441,6 +441,7 @@ impl Engine {
         let images = tooncraft_brush::Images {
             tip: brush.tip.and_then(|id| self.project.tips.get(&id).cloned()),
             grain: brush.grain_image.and_then(|id| self.project.tips.get(&id).cloned()),
+            dual: brush.dual.and_then(|d| d.tip).and_then(|id| self.project.tips.get(&id).cloned()),
         };
         let surface = self.project.drawing_mut(drawing).ok_or(EngineError::NoDrawing(frame))?;
         let stroke = Stroke::begin_with(surface, brush, images);
