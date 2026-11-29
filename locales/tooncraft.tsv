@@ -1774,6 +1774,7 @@ tooncraft	not set
 tooncraft	of {total}	
 tooncraft	peg key	
 tooncraft	stroke {ms} ms	
+tooncraft	stroke {ms} ms, on screen in {screen} ms	
 tooncraft	the file is larger than {mb} MB	
 tooncraft	the file is too large	
 tooncraft	to	
