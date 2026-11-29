@@ -241,12 +241,12 @@ impl View3d {
     pub fn camera_position(&self) -> Option<(f32, f32, f32)> {
         // eye z = (t − 1)·unit and zoom = 1 / (1 − t), so zoom = −unit / eye z
         let z = self.eye[2];
-        if !(z < 0.0) {
+        if z.is_nan() || z >= 0.0 {
             return None;
         }
         let zoom = -self.unit / z;
         let ok = |v: f64| v.is_finite() && v.abs() < 1.0e6;
-        (zoom >= 0.05 && zoom <= 50.0 && ok(self.eye[0]) && ok(self.eye[1])).then_some((self.eye[0] as f32, self.eye[1] as f32, zoom as f32))
+        ((0.05..=50.0).contains(&zoom) && ok(self.eye[0]) && ok(self.eye[1])).then_some((self.eye[0] as f32, self.eye[1] as f32, zoom as f32))
     }
 
     /// The world position of canvas pixel `(x, y)` of a layer at `depth`.
@@ -266,7 +266,7 @@ impl View3d {
     /// `None` when it is nearer than [`NEAR`] or behind the camera.
     pub fn project(&self, p: [f64; 3]) -> Option<(f32, f32, f64)> {
         let q = self.to_camera(p);
-        if !(q[2] >= NEAR) {
+        if q[2].is_nan() || q[2] < NEAR {
             return None;
         }
         let k = self.focal / (q[2] * self.unit);
@@ -508,7 +508,7 @@ impl Camera {
         let mut out = [(0.0, 0.0); 4];
         for (o, (x, y)) in out.iter_mut().zip([(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)]) {
             let s = inv[6] * x + inv[7] * y + inv[8];
-            if !(s > 0.0) {
+            if s.is_nan() || s <= 0.0 {
                 return None;
             }
             let (cx, cy) = ((inv[0] * x + inv[1] * y + inv[2]) / s, (inv[3] * x + inv[4] * y + inv[5]) / s);

@@ -35,7 +35,7 @@ impl Projective {
         let m = &self.m;
         let (x, y) = (x as f64, y as f64);
         let w = m[6] * x + m[7] * y + m[8];
-        if !(w >= self.near) || w <= 0.0 {
+        if w.is_nan() || w < self.near || w <= 0.0 {
             return None;
         }
         let (u, v) = ((m[0] * x + m[1] * y + m[2]) / w, (m[3] * x + m[4] * y + m[5]) / w);
