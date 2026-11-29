@@ -281,6 +281,8 @@ pub struct Stroke {
     glazes: Option<Arc<(Glaze, Glaze)>>,
     /// Thick paint: the paint's thickness per touched pixel (4096 is one full coat).
     thick: HashMap<u32, Vec<u16>>,
+    /// The stroke outgrew the thickness budget: its buffers are freed and it keeps flat paint.
+    flat: bool,
 }
 
 impl Stroke {
@@ -320,6 +322,7 @@ impl Stroke {
             wet,
             load: None,
             thick: HashMap::new(),
+            flat: false,
             glazes: wet.then(|| {
                 let step = brush.spacing.clamp(0.02, 1.0);
                 Arc::new((Glaze::new(step), Glaze::new((step * 3.0).min(1.0))))
@@ -386,7 +389,17 @@ impl Stroke {
     /// Thick paint: the dab adds its coverage to the paint's thickness (every brush width of
     /// travel lays about two coats where the tip is full). Erasers and the smudge lay no paint.
     fn thicken(&mut self, surface: &mut Surface, dab: &Dab, bounds: (i64, i64, i64, i64)) {
-        if self.brush.impasto.is_none() || matches!(self.brush.kind, BrushKind::Eraser | BrushKind::Smudge) {
+        if self.flat || self.brush.impasto.is_none() || matches!(self.brush.kind, BrushKind::Eraser | BrushKind::Smudge) {
+            return;
+        }
+        // the budget: past it the stroke keeps flat paint, and its buffers (8 KB a tile) go now,
+        // before they can grow with the stroke
+        let t = TILE as i64;
+        let (x0, y0, x1, y1) = bounds;
+        let touches = ((x1 / t - x0 / t + 1) * (y1 / t - y0 / t + 1)).max(0) as usize;
+        if self.thick.len() + touches > relief_tiles() {
+            self.flat = true;
+            self.thick = HashMap::new();
             return;
         }
         let per_dab = self.brush.spacing.clamp(0.02, 1.0) * 2.0 * COAT;
@@ -419,7 +432,7 @@ impl Stroke {
     /// [`MAX_EDGE_TILES`] tiles keep their flat paint.
     fn finish_impasto(&self, surface: &mut Surface) {
         let Some(imp) = self.brush.impasto else { return };
-        if self.thick.is_empty() || self.thick.len() > MAX_EDGE_TILES || imp.depth <= 0.0 {
+        if self.flat || self.thick.is_empty() || imp.depth <= 0.0 {
             return;
         }
         let cols = surface.width().div_ceil(TILE) as i64;
@@ -797,6 +810,24 @@ thread_local! {
 thread_local! {
     /// Tests: act as if the system could start no threads.
     pub(crate) static NO_THREADS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests: a smaller thickness budget than [`MAX_EDGE_TILES`].
+    pub(crate) static RELIEF_TILES: std::cell::Cell<usize> = const { std::cell::Cell::new(MAX_EDGE_TILES) };
+}
+
+/// Most tiles a stroke's thick paint may cover ([`MAX_EDGE_TILES`]: 32 MB of thickness buffers).
+fn relief_tiles() -> usize {
+    #[cfg(test)]
+    {
+        RELIEF_TILES.with(|s| s.get())
+    }
+    #[cfg(not(test))]
+    {
+        MAX_EDGE_TILES
+    }
 }
 
 fn no_threads() -> bool {

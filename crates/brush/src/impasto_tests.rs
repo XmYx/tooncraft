@@ -56,7 +56,9 @@ fn the_slope_facing_the_light_is_brighter_and_the_far_one_darker() {
 #[test]
 fn thick_paint_replays_exactly_and_big_strokes_match_one_thread() {
     let b = grey(Some(Impasto::default()));
-    assert!(stroke(b) == stroke(b));
+    let (first, again) = (stroke(b), stroke(b));
+    assert!(first == again, "a replay gives the same pixels");
+    assert!(first != stroke(grey(None)), "and they are the lit ones, not the flat stroke");
     let big = Brush { size: 500.0, ..b };
     let pts: Vec<Sample> = (0..20).map(|i| Sample::at(300.0 + i as f32 * 40.0, 400.0, 0.9, i as f64 * 0.02)).collect();
     let run = |serial: bool, no_threads: bool| {
@@ -74,6 +76,17 @@ fn thick_paint_replays_exactly_and_big_strokes_match_one_thread() {
     let mut flat = Surface::new(1400, 800).unwrap();
     paint(&mut flat, Brush { size: 500.0, ..grey(None) }, &pts);
     assert!(threaded != flat, "the relief changed the paint");
+}
+
+#[test]
+fn a_stroke_past_the_thickness_budget_keeps_flat_paint() {
+    // a budget of 6 tiles: a stroke across the 300 px canvas touches more
+    crate::stroke::RELIEF_TILES.with(|c| c.set(6));
+    let thick = stroke(grey(Some(Impasto::default())));
+    crate::stroke::RELIEF_TILES.with(|c| c.set(super::stroke::MAX_EDGE_TILES));
+    assert!(thick == stroke(grey(None)), "past the budget the paint stays flat, and nothing grows");
+    // within the budget it is lit
+    assert!(stroke(grey(Some(Impasto::default()))) != stroke(grey(None)));
 }
 
 #[test]
