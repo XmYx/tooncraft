@@ -20,8 +20,8 @@ use crate::{Engine, EngineError, Result};
 /// Largest patch half-width and search half-width (pixels).
 pub const MAX_PATCH: u32 = 64;
 pub const MAX_SEARCH: u32 = 256;
-/// Most pixel comparisons one track may do.
-pub const MAX_TRACK_WORK: u64 = 20_000_000_000;
+/// Most pixel comparisons one track may do (it runs on the UI thread: about a second or two).
+pub const MAX_TRACK_WORK: u64 = 2_000_000_000;
 
 /// How a point is tracked.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -102,23 +102,30 @@ impl Gray {
         (ss > 1e-3).then_some((p, ss.sqrt()))
     }
 
-    /// The score (−1…1) of template `t` against this picture's patch around (cx, cy).
+    /// Does the patch around (cx, cy) lie inside the picture? (Patches over the edge would
+    /// match the edge pixels smeared outwards, not the footage.)
+    fn holds(&self, cx: i64, cy: i64, r: i64) -> bool {
+        cx - r >= 0 && cy - r >= 0 && cx + r < self.w && cy + r < self.h
+    }
+
+    /// The score (−1…1) of template `t` against this picture's patch around (cx, cy); sums in
+    /// f64, so the variance of a bright patch does not cancel away.
     fn score(&self, t: &(Vec<f32>, f32), cx: i64, cy: i64, r: i64) -> f32 {
-        let n = ((2 * r + 1) * (2 * r + 1)) as f32;
-        let (mut sum, mut sum2, mut dot) = (0.0f32, 0.0f32, 0.0f32);
+        let n = ((2 * r + 1) * (2 * r + 1)) as f64;
+        let (mut sum, mut sum2, mut dot) = (0.0f64, 0.0f64, 0.0f64);
         let mut k = 0usize;
         for y in cy - r..=cy + r {
             for x in cx - r..=cx + r {
-                let v = self.at(x, y);
+                let v = self.at(x, y) as f64;
                 sum += v;
                 sum2 += v * v;
-                dot += t.0.get(k).copied().unwrap_or(0.0) * v;
+                dot += t.0.get(k).copied().unwrap_or(0.0) as f64 * v;
                 k += 1;
             }
         }
         // the template has zero mean, so `dot` is already against this patch minus its mean
         let var = (sum2 - sum * sum / n).max(0.0);
-        if var <= 1e-3 || t.1 <= 1e-6 { 0.0 } else { dot / (var.sqrt() * t.1) }
+        if var <= 1e-3 || t.1 <= 1e-6 { 0.0 } else { (dot / (var.sqrt() * t.1 as f64)) as f32 }
     }
 }
 
@@ -147,17 +154,26 @@ pub fn track(frames: &[u32], x: f32, y: f32, o: TrackOptions, mut pictures: impl
         return Err("the point is not on the picture".into());
     }
     let mut points = vec![(first, x, y)];
+    // the first frame's patch: each frame is refined against it too, so the small bias of the
+    // sub-pixel fit does not add up frame after frame while the point still looks the same
+    let (ax, ay) = (x.round() as i64, y.round() as i64);
+    let anchor = prev.holds(ax, ay, r).then(|| prev.patch(ax, ay, r)).flatten();
+    let (afx, afy) = (x - ax as f32, y - ay as f32);
     let (mut px, mut py) = (x, y);
     let (mut vx, mut vy) = (0.0f32, 0.0f32);
     for &f in frames.iter().skip(1) {
         let cur = Gray::of(&pictures(f));
-        let Some(t) = prev.patch(px.round() as i64, py.round() as i64, r) else {
+        let (tx, ty) = (px.round() as i64, py.round() as i64);
+        let Some(t) = prev.holds(tx, ty, r).then(|| prev.patch(tx, ty, r)).flatten() else {
             return Ok(TrackResult { points, lost_at: Some(f) });
         };
         let (ex, ey) = ((px + vx).round() as i64, (py + vy).round() as i64);
         let mut best = (f32::NEG_INFINITY, ex, ey);
         for cy in ey - s..=ey + s {
             for cx in ex - s..=ex + s {
+                if !cur.holds(cx, cy, r) {
+                    continue;
+                }
                 let sc = cur.score(&t, cx, cy, r);
                 if sc > best.0 {
                     best = (sc, cx, cy);
@@ -165,12 +181,38 @@ pub fn track(frames: &[u32], x: f32, y: f32, o: TrackOptions, mut pictures: impl
             }
         }
         let (score, bx, by) = best;
-        if score < o.confidence || bx < 0 || by < 0 || bx >= cur.w || by >= cur.h {
+        // a best match on the edge of the search may be the side of a peak outside it: the point
+        // moved further than the search reaches
+        let on_edge = (bx - ex).abs() == s || (by - ey).abs() == s;
+        if score < o.confidence || on_edge || !cur.holds(bx, by, r) {
             return Ok(TrackResult { points, lost_at: Some(f) });
         }
         let dx = sub_pixel(cur.score(&t, bx - 1, by, r), score, cur.score(&t, bx + 1, by, r));
         let dy = sub_pixel(cur.score(&t, bx, by - 1, r), score, cur.score(&t, bx, by + 1, r));
-        let (nx, ny) = (bx as f32 + dx, by as f32 + dy);
+        // the template was cut at the rounded point: put its fraction back, or it is lost each
+        // frame and the track drifts
+        let (mut nx, mut ny) = (bx as f32 + dx + (px - px.round()), by as f32 + dy + (py - py.round()));
+        if let Some(a) = &anchor {
+            // the first frame's patch, near where the point was found
+            let (cx, cy) = ((nx - afx).round() as i64, (ny - afy).round() as i64);
+            let mut top = (f32::NEG_INFINITY, cx, cy);
+            for yy in cy - 2..=cy + 2 {
+                for xx in cx - 2..=cx + 2 {
+                    if cur.holds(xx, yy, r) {
+                        let sc = cur.score(a, xx, yy, r);
+                        if sc > top.0 {
+                            top = (sc, xx, yy);
+                        }
+                    }
+                }
+            }
+            let (sc, qx, qy) = top;
+            if sc >= o.confidence.max(0.8) && (qx - cx).abs() < 2 && (qy - cy).abs() < 2 {
+                let ddx = sub_pixel(cur.score(a, qx - 1, qy, r), sc, cur.score(a, qx + 1, qy, r));
+                let ddy = sub_pixel(cur.score(a, qx, qy - 1, r), sc, cur.score(a, qx, qy + 1, r));
+                (nx, ny) = (qx as f32 + ddx + afx, qy as f32 + ddy + afy);
+            }
+        }
         (vx, vy) = (nx - px, ny - py);
         (px, py) = (nx, ny);
         points.push((f, nx, ny));
@@ -279,6 +321,41 @@ mod tests {
         }
         e.undo().unwrap();
         assert!(e.project.pegs.is_empty());
+    }
+
+    /// Footage of smooth blobs moving (+2.3, +1.6) pixels a frame: no whole-pixel steps.
+    fn smooth_footage(frames: u32) -> Engine {
+        let (w, h) = (160u32, 120u32);
+        let mut p = Project::new("Smooth", w, h, 24, frames).unwrap();
+        for f in 0..frames {
+            let (ox, oy) = (40.0 + 2.3 * f as f32, 40.0 + 1.6 * f as f32);
+            let mut img = RgbaImage::transparent(w, h);
+            for y in 0..h {
+                for x in 0..w {
+                    let g = |cx: f32, cy: f32, s: f32| (-((x as f32 - ox - cx).powi(2) + (y as f32 - oy - cy).powi(2)) / (2.0 * s * s)).exp();
+                    let v = 230.0 - 200.0 * (g(0.0, 0.0, 3.0) + 0.7 * g(6.0, 2.0, 2.0) + 0.5 * g(-3.0, 5.0, 2.5)).min(1.0);
+                    let v = v.round().clamp(0.0, 255.0) as u8;
+                    let i = ((y * w + x) * 4) as usize;
+                    img.data[i..i + 4].copy_from_slice(&[v, v, v, 255]);
+                }
+            }
+            let mut s = Surface::new(w, h).unwrap();
+            s.load_image(&img).unwrap();
+            let d = p.add_drawing(Some(s)).unwrap();
+            p.layers[0].cells[f as usize] = Cell::Key(d);
+        }
+        Engine::new(p)
+    }
+
+    #[test]
+    fn fractional_motion_does_not_drift() {
+        let mut e = smooth_footage(12);
+        let r = run(&mut e, 0, 0, 11, 40.0, 40.0, TrackOptions::default(), None, "T").unwrap();
+        assert_eq!(r.lost_at, None);
+        for &(f, x, y) in &r.points {
+            let (ex, ey) = (40.0 + 2.3 * f as f32, 40.0 + 1.6 * f as f32);
+            assert!((x - ex).abs() < 0.35 && (y - ey).abs() < 0.35, "frame {f}: {x},{y} for {ex},{ey}");
+        }
     }
 
     #[test]

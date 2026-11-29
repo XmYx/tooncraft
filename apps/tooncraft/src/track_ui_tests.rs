@@ -83,3 +83,28 @@ fn a_point_picked_on_the_canvas_is_tracked_onto_a_new_peg() {
     assert!((k.x - 28.0).abs() < 0.6 && (k.y - 21.0).abs() < 0.6, "{:?}", (k.x, k.y));
     assert_eq!(h.state().peg_ui.selected, Some(peg.id), "the new peg is selected");
 }
+
+#[test]
+fn a_lost_point_says_where_and_picking_is_cancelled_with_escape() {
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    // the command arms picking; Escape gives it up
+    assert!(crate::commands::run(h.state_mut(), &ctx, "peg.pick_track_point"));
+    assert!(h.state().peg_ui.track_pick);
+    let at = h.state().workspace.canvas_rect.center();
+    h.hover_at(at);
+    h.run();
+    h.key_press(Key::Escape);
+    h.run();
+    assert!(!h.state().peg_ui.track_pick, "Escape cancels picking");
+    // the blob leaves the picture after frame 4: tracked to there, then lost
+    let s = h.state_mut();
+    for f in 4..8usize {
+        s.engine.project.layers[0].cells[f] = Cell::Blank;
+    }
+    s.peg_ui.track_point = Some((41.0, 51.0));
+    assert!(crate::commands::run(s, &ctx, "peg.track_point"));
+    h.run();
+    let status = h.state().status.clone();
+    assert!(status.contains("Tracked 4 frames") && status.contains("lost at frame 5"), "{status}");
+}

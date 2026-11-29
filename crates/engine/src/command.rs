@@ -1346,11 +1346,12 @@ fn cameras(e: &mut Engine, label: &str, edit: impl FnOnce(&mut tooncraft_doc::Pr
     }
 }
 
-/// Run `edit` on the project's pegs as one undo step; on error the pegs are restored.
+/// The name of the peg a track makes when none is given.
 fn track_name() -> String {
     "Track".into()
 }
 
+/// Run `edit` on the project's pegs as one undo step; on error the pegs are restored.
 fn pegs(e: &mut Engine, label: &str, edit: impl FnOnce(&mut tooncraft_doc::Project) -> std::result::Result<(), DocError>) -> Result<()> {
     let before = e.project.pegs.clone();
     match edit(&mut e.project) {

@@ -289,7 +289,12 @@ fn handle_input(app: &mut ToonApp, ui: &egui::Ui, rect: Rect, resp: &egui::Respo
     if crate::rulers_ui::drag(app, ui, rect) {
         return;
     }
-    // the Pegs panel asked for the point to track: this click sets it, whatever the tool
+    // the Pegs panel asked for the point to track: this click sets it, whatever the tool;
+    // Escape gives up
+    if app.peg_ui.track_pick && ui.input(|i| i.key_pressed(Key::Escape)) {
+        app.peg_ui.track_pick = false;
+        app.set_status(tl!("Point picking cancelled"));
+    }
     if app.peg_ui.track_pick
         && resp.clicked()
         && let Some(p) = resp.interact_pointer_pos()

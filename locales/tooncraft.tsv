@@ -242,6 +242,7 @@ tooncraft	Click or drag to move the view there; the arrow keys move it too.
 tooncraft	Click the Point on the Canvas…	
 tooncraft	Click the canvas to pick a colour (Alt+click with any brush)	
 tooncraft	Click the canvas to place text; Enter places it at the keyboard pen	
+tooncraft	Click the point to track on the canvas (Escape cancels)	
 tooncraft	Click to place points; Enter or double-click finishes	
 tooncraft	Click to zoom in, Alt+click to zoom out, drag left or right to zoom smoothly	
 tooncraft	Clip to Layer Below	
@@ -282,6 +283,7 @@ tooncraft	Colours you paint with show up here
 tooncraft	Comic	
 tooncraft	Command	
 tooncraft	Concentric ruler	
+tooncraft	Confidence	
 tooncraft	Contour	
 tooncraft	Convert every colour of the shot into an ICC profile from a file	
 tooncraft	Convert to	
@@ -636,6 +638,7 @@ tooncraft	Guide layer
 tooncraft	Guides on a layer above	
 tooncraft	HD, 24 fps	
 tooncraft	Half size	
+tooncraft	Half the side of the square of picture that is followed	
 tooncraft	Hand	
 tooncraft	Hand-drawn, frame-by-frame animation. Part of the ArtCraft Crafting Apps.	
 tooncraft	Handle 1 time	
@@ -674,6 +677,8 @@ tooncraft	Hold one frame longer / shorter
 tooncraft	Hold one frame shorter	
 tooncraft	Hold the pen still at the end of a stroke to turn it into a clean line or ellipse	
 tooncraft	Hold to straighten	
+tooncraft	How alike the patch must stay; below it the point counts as lost	
+tooncraft	How far from where it is expected the point is looked for each frame: raise it for fast moves	
 tooncraft	How many frames this drawing is shown (1 to 9 in the sheet)	
 tooncraft	How much the colour already on the layer mixes into the paint; 0 keeps the paint pure	
 tooncraft	How quickly the brush runs out of paint along the stroke	
@@ -1143,6 +1148,7 @@ tooncraft	Paste Reversed
 tooncraft	Paste as New Drawings	
 tooncraft	Paste frames, moving later frames right	
 tooncraft	Pasted	
+tooncraft	Patch size (px)	
 tooncraft	Pattern along the stroke	
 tooncraft	Pause	
 tooncraft	Peg	
@@ -1166,6 +1172,7 @@ tooncraft	Perspective, three points
 tooncraft	Perspective, two points	
 tooncraft	Pick Colour Here	
 tooncraft	Pick Point on Canvas	
+tooncraft	Pick Point to Track	
 tooncraft	Pick another colour first	
 tooncraft	Pick colour	
 tooncraft	Picked #{hex}	
@@ -1200,6 +1207,7 @@ tooncraft	Playback starts here
 tooncraft	Played {name}: {n} steps as one undo step	
 tooncraft	Point X	
 tooncraft	Point Y	
+tooncraft	Point picking cancelled	
 tooncraft	Point to track: {x}, {y}	
 tooncraft	Point {n} X	
 tooncraft	Point {n} in	
@@ -1437,6 +1445,7 @@ tooncraft	Scripting: the script editor and its log beside the canvas, with the u
 tooncraft	Search	
 tooncraft	Search brushes	
 tooncraft	Search commands	
+tooncraft	Search reach (px)	
 tooncraft	Second View	
 tooncraft	Second tip	
 tooncraft	Second tip copies	
@@ -1674,7 +1683,7 @@ tooncraft	The layer has no other drawing
 tooncraft	The layer is locked	
 tooncraft	The layers from the side, at their depth; drag one to move it nearer or farther	
 tooncraft	The layers marked Reference layer, and this one	
-tooncraft	The next click on the canvas sets the point to track	
+tooncraft	The next click on the canvas sets the point to track (Escape cancels)	
 tooncraft	The other tools of this group	
 tooncraft	The paint stands up from the paper, thicker where it is laid over and over, and is lit from one side when the stroke ends	
 tooncraft	The painted area is too detailed to make a selection from	
@@ -1752,7 +1761,7 @@ tooncraft	Track a Point
 tooncraft	Track to frame	
 tooncraft	Track {n}	
 tooncraft	Tracked {n} frames onto a new peg	
-tooncraft	Tracked {n} frames; the point was lost after that	
+tooncraft	Tracked {n} frames; the point was lost at frame {f}	
 tooncraft	Trails	
 tooncraft	Transform	
 tooncraft	Transform Selection	
