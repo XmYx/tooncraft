@@ -519,6 +519,16 @@ fn apply_matte(
     }
 }
 
+/// One compositing-graph node's picture at `frame` (see [`crate::comp::CompGraph::render_node`]),
+/// each layer as the graph sees it, for the node viewer. `None`: no such node, or over the
+/// graph's memory budget.
+pub fn render_comp_node(p: &Project, node: u64, frame: u32) -> Option<RgbaImage> {
+    let o = RenderOptions::default();
+    let full = (0, 0, p.width(), p.height());
+    let layer = |id: u64| p.layer_index(crate::LayerId(id)).map(|li| render_region(p, frame, full, layer_alone(o, li)));
+    p.comp.render_node(node, frame, (p.width(), p.height()), &layer)
+}
+
 /// Does the compositing graph build this picture? Only for a whole composite with effects on:
 /// a single layer, the fill's reference pictures and effect-free renders use the layer stack.
 fn uses_graph(p: &Project, o: RenderOptions) -> bool {

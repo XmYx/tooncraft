@@ -1,5 +1,5 @@
 //! Workspaces: Draw, Time, Ink & Paint and Sheet, the four built-in dock presets (launch names
-//! `drawing`, `timing`, `ink-paint`, `sheet`). The top bar's segmented control and Window ▸
+//! `drawing`, `timing`, `ink-paint`, `sheet`, `compositing`). The top bar's segmented control and Window ▸
 //! Workspace switch between them. Changes made to the panels while a workspace is active belong
 //! to that workspace: switching away keeps them, switching back restores them, and Reset
 //! Workspace returns to the preset. Save Workspace As… keeps the current layout under a name of
@@ -27,10 +27,11 @@ pub enum Kind {
     Time,
     InkPaint,
     Sheet,
+    Composite,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 4] = [Kind::Draw, Kind::Time, Kind::InkPaint, Kind::Sheet];
+    pub const ALL: [Kind; 5] = [Kind::Draw, Kind::Time, Kind::InkPaint, Kind::Sheet, Kind::Composite];
 
     /// The launch name (`--layout <name>`), also the key in the saved file.
     pub fn name(self) -> &'static str {
@@ -39,6 +40,7 @@ impl Kind {
             Kind::Time => "timing",
             Kind::InkPaint => "ink-paint",
             Kind::Sheet => "sheet",
+            Kind::Composite => "compositing",
         }
     }
 
@@ -53,6 +55,7 @@ impl Kind {
             Kind::Time => tl!("Time"),
             Kind::InkPaint => tl!("Ink & Paint"),
             Kind::Sheet => tl!("Sheet"),
+            Kind::Composite => tl!("Composite"),
         }
         .to_string()
     }
@@ -64,6 +67,7 @@ impl Kind {
             Kind::Time => tl!("Timing: a tall timeline with the timing, peg and camera panels in front"),
             Kind::InkPaint => tl!("Ink and paint: the canvas, colour and layers, a short timeline"),
             Kind::Sheet => tl!("Exposure sheet: the sheet down the right side, layers as columns"),
+            Kind::Composite => tl!("Compositing: the canvas as the viewer, the compositing graph and effects beside it"),
         }
         .to_string()
     }

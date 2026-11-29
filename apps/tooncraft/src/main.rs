@@ -35,6 +35,10 @@ mod colour_tools;
 mod colour_ui_tests;
 mod command_search;
 mod commands;
+mod comp_panel;
+#[cfg(test)]
+mod comp_ui_tests;
+mod comp_view;
 mod context_menus;
 #[cfg(test)]
 mod context_menus_ui_tests;

@@ -306,6 +306,8 @@ pub struct ToonApp {
     pub timeline_scroll: egui::Vec2,
     /// Timeline zoom, timecode switch and the marker note being typed.
     pub tl: crate::timeline_extras::State,
+    /// The Compositing panel's viewer.
+    pub comp_ui: crate::comp_panel::CompUi,
     /// The other corner of the exposure-sheet selection (layer, frame); the current cell is the
     /// first corner. `None`: just the current cell.
     pub sel_anchor: Option<(usize, u32)>,
@@ -489,6 +491,7 @@ impl ToonApp {
             canvas_focus_request: false,
             timeline_scroll: egui::Vec2::ZERO,
             tl: Default::default(),
+            comp_ui: Default::default(),
             sel_anchor: None,
             cell_clipboard: None,
             last_stroke_end: None,
@@ -676,6 +679,9 @@ impl ToonApp {
         }
         if !cli.fx.is_empty() {
             crate::effects_panel::launch(&mut app, &cli.fx);
+        }
+        if let Some(ids) = &cli.comp {
+            crate::comp_panel::launch(&mut app, ids);
         }
         if let Some(target) = cli.context_menu.as_deref() {
             crate::context_menus::prepare_launch(&mut app, target);

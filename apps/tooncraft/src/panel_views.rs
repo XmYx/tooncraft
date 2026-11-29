@@ -78,6 +78,7 @@ pub fn view(pane: Pane) -> PanelView {
         Pane::Palette => panel("palette", &["tool-palette"], Icon::ToolPalette, tlm!("Tool Palette"), crate::tool_palettes::panel),
         Pane::SecondView => panel("view2", &["second-view"], Icon::SecondView, tlm!("Second View"), crate::views::panel),
         Pane::Navigator => panel("navigator", &[], Icon::Navigator, tlm!("Navigator"), crate::views::navigator),
+        Pane::Compositing => panel("compositing", &["nodes", "comp"], Icon::Nodes, tlm!("Compositing"), crate::comp_panel::show),
         Pane::ToolProperties => panel("tool-properties", &["properties"], Icon::Settings, tlm!("Tool Properties"), crate::tool_options::panel),
     }
 }
@@ -137,6 +138,7 @@ mod tests {
             "view2",
             "navigator",
             "tool-properties",
+            "compositing",
         ] {
             assert!(by_name(n).is_some(), "{n}");
             assert!(crate::args::USAGE.contains(n), "{n} is documented");

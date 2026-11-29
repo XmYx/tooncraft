@@ -117,6 +117,23 @@ fn ink_paint_layout() -> Layout<Pane> {
     Layout { root: Some(root), floating: Vec::new() }
 }
 
+/// Compositing: the canvas as the viewer, the compositing graph wide on the right with the
+/// effects and layers behind it, a short timeline.
+fn compositing_layout() -> Layout<Pane> {
+    use craft_ui::docking::Node;
+    use craft_ui::layout::{SplitAxis, SplitSize};
+    let tabs = |p: &[Pane]| Node::Tabs { panels: p.to_vec(), active: 0 };
+    let centre = Node::Split {
+        axis: SplitAxis::Vertical,
+        size: SplitSize::FixedSecond(170.0),
+        first: Box::new(tabs(&[Pane::Canvas])),
+        second: Box::new(tabs(&[Pane::Timeline, Pane::Curves])),
+    };
+    let right = tabs(&[Pane::Compositing, Pane::Effects, Pane::Layers, Pane::History]);
+    let root = Node::Split { axis: SplitAxis::Horizontal, size: SplitSize::FixedSecond(460.0), first: Box::new(centre), second: Box::new(right) };
+    Layout { root: Some(root), floating: Vec::new() }
+}
+
 /// The exposure sheet down the right side, as on paper, next to the canvas.
 fn sheet_layout() -> Layout<Pane> {
     use craft_ui::docking::Node;
@@ -140,6 +157,7 @@ pub fn layout_by_name(name: &str) -> Option<Layout<Pane>> {
         "timing" => timing_layout(),
         "ink-paint" => ink_paint_layout(),
         "sheet" => sheet_layout(),
+        "compositing" => compositing_layout(),
         _ => return None,
     })
 }
