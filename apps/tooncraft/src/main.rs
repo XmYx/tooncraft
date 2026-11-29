@@ -89,6 +89,9 @@ mod liquify_tool;
 mod liquify_ui_tests;
 mod macro_ui;
 mod menu_actions;
+mod mic;
+#[cfg(test)]
+mod mic_ui_tests;
 #[cfg(test)]
 mod menu_actions_tests;
 mod menu_commands;

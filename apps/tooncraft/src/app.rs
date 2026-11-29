@@ -325,6 +325,8 @@ pub struct ToonApp {
     /// Copied pixels: straight RGBA, size, and where they came from.
     pub pixel_clipboard: Option<(Vec<u8>, u32, u32, (f32, f32))>,
     pub sound: crate::sound::Sound,
+    /// Voice takes from the microphone.
+    pub mic: crate::mic::Mic,
     pub keys: crate::keys::Keys,
     /// Show the camera frame on the canvas.
     pub show_camera: bool,
@@ -493,6 +495,7 @@ impl ToonApp {
             cell_clipboard: None,
             last_stroke_end: None,
             sound: crate::sound::Sound::default(),
+            mic: crate::mic::Mic::default(),
             keys: crate::keys::Keys::new(!cfg!(test) && cli.screenshot.is_none()),
             show_camera: true,
             camera_drag: None,
@@ -1416,6 +1419,7 @@ impl ToonApp {
         crate::camera_path::settle(self);
         self.autosave_tick();
         // Sound: decode when the soundtrack changed, follow playback, scrub on frame changes.
+        crate::mic::tick(self, ctx);
         self.sound.sync(&self.engine.project);
         let (offset, fps) = (self.sound_offset(), self.engine.project.fps());
         if self.playback.playing {

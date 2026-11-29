@@ -337,6 +337,10 @@ pub static ALL: &[Cmd] = &[
     cmd("file.import_images", tlm!("Import Image Sequence…"), None, G::File, NoKey, |a, _, _| a.import_images()),
     cmd("file.import_video", tlm!("Import Video…"), None, G::File, NoKey, |a, _, _| crate::video_dialog::open(a)),
     cmd("file.import_sound", tlm!("Import Sound…"), Some(Icon::Sound), G::File, NoKey, |a, _, _| a.import_sound()),
+    toggle(
+        cmd("file.record_voice", tlm!("Record Voice"), Some(Icon::Sound), G::File, NoKey, |a, _, _| crate::mic::toggle(a)),
+        |a| a.mic.recording(),
+    ),
     when(
         cmd("file.remove_sound", tlm!("Remove Sound"), None, G::File, NoKey, |a, _, _| {
             a.run(Command::SetSound { path: None, offset: 0 });

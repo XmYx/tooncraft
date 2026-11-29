@@ -401,7 +401,7 @@ Weight: 4
 | Mute and solo tracks | TB PD | D | S | |
 | Export the sound mix | TV TB | D | S | WAV; MP4 carries the same mix as AAC |
 | Split and duplicate clips | TB CS PD | D | S | Split a clip at the current frame, or copy it to start there; one undo step each |
-| Record a voice track from the microphone | TB CS PD | M | M | craft-audio has no capture yet |
+| Record a voice track from the microphone | TB CS PD | D | M | Sound panel ▸ Record Voice (also File ▸ Record Voice): a take from the chosen microphone (cpal input) starts at the current frame, optionally with the shot playing, is kept as a WAV beside the shot (`<shot> takes/`) and added as a clip on the next free track, one undo step; a level meter while recording; a take stops itself at ten minutes |
 | Mouth-chart lip-sync detection | TB | P | M | Offline, model-free rules; checked on synthetic sounds, not on a speech corpus |
 | Lip-sync from the typed line of dialogue | TB | D | M | Lip Sync panel ▸ Line of dialogue and Mouths from the Typed Line (`lip_sync_text`): spelling rules give the mouths, spread in order over the voiced frames of the sound, resting in silence, or held a set number of frames without sound; one undo step, edited in the sheet like any timing |
 | Lip-sync result as editable exposure keys | TB | D | S | |
