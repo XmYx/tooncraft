@@ -30,6 +30,9 @@ mod color;
 mod colour_layers_ui;
 #[cfg(test)]
 mod colour_layers_ui_tests;
+mod colour_manage;
+#[cfg(test)]
+mod colour_manage_ui_tests;
 mod colour_tools;
 #[cfg(test)]
 mod colour_ui_tests;
