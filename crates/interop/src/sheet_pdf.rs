@@ -74,6 +74,8 @@ impl Default for Labels {
 
 /// How the sheet divides the shot: frames per page, layer columns per page, and pages.
 pub fn layout(p: &Project, paper: Paper) -> (u32, usize, usize) {
+    // guide layers are drawn over, never exported
+    let p = &*p.without_guides();
     let (w, h) = paper.size();
     // one row goes to the column titles
     let fit = (((h - 2.0 * MARGIN - HEADER) / ROW).floor().max(2.0) as u32) - 1;
@@ -87,6 +89,8 @@ pub fn layout(p: &Project, paper: Paper) -> (u32, usize, usize) {
 
 /// The sheet of `p` as PDF bytes, its text set in `font` (TrueType or OpenType bytes).
 pub fn export(p: &Project, paper: Paper, font: &[u8], labels: &Labels) -> Result<Vec<u8>> {
+    // guide layers are drawn over, never exported
+    let p = &*p.without_guides();
     let (rows, across, count) = layout(p, paper);
     if count > MAX_PAGES {
         return Err(InteropError::Limit(format!("the sheet would print {count} pages; at most {MAX_PAGES}")));
@@ -126,6 +130,8 @@ pub fn export(p: &Project, paper: Paper, font: &[u8], labels: &Labels) -> Result
 /// Frames `start..end` (0-based, end exclusive) through the camera on the paper, `per_page` of
 /// them (one of [`PER_PAGE`]) in a grid on each page, each with its frame number below it.
 pub fn frames(p: &Project, paper: Paper, start: u32, end: u32, per_page: u32, font: &[u8], labels: &Labels) -> Result<Vec<u8>> {
+    // guide layers are drawn over, never exported
+    let p = &*p.without_guides();
     if start >= end || end > p.length() {
         return Err(InteropError::Range(start, end));
     }

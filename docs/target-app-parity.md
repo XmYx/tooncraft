@@ -294,7 +294,7 @@ Weight: 9
 | Play range, loop and ping-pong | all | D | S | Loop, ping-pong, and "Play Selection" for the selected frames; the in and out range shows on the ruler with a handle at each end to drag (arrow keys with a handle focused) |
 | Frame rate change and timecode display | all | D | S | Frame rate per shot; the position and the marker list show HH:MM:SS:FF (non-drop-frame) |
 | Timeline zoom and scroll | all | D | S | Zoom buttons, Alt+= and Alt+-, Ctrl and the wheel or a pinch; scroll as before |
-| Graph editor for keyed values | TB CS PD | P | L | The Curves panel plots each peg value against frames: drag keys in time and value (one undo step, Escape cancels), move them from the keyboard, ease many keys at once, drag the two ease handles. Camera, opacity and effect keys still edit in their own panels |
+| Graph editor for keyed values | TB CS PD | P | L | The Curves panel plots each peg value, camera value (centre, zoom, rotation, for the camera being edited) and the current layer's opacity against frames: drag keys in time and value (one undo step, Escape cancels), move and remove them from the keyboard, ease many peg keys at once, drag the two ease handles (`move_camera_keys`, `move_opacity_keys`). Effect keys still edit in the Effects panel |
 | Several shots or scenes in one project | TV TB | M | L | |
 | Nested sequences (a shot or symbol inside a shot) | TB CS PD | M | L | |
 | Record transforms live while playing | PD | D | M | Record Motion (Transform tool option, Timeline menu): a drag on the canvas plays the shot and keys every frame the layer passes, skipped frames filled; the arrow keys record while it plays; one undo step, Escape drops the take; `set_peg_keys` |
@@ -339,7 +339,7 @@ Weight: 9
 | Inverse kinematics on peg chains | TB | D | L | Transform tool ▸ Inverse Kinematics: moving a peg (drag or arrow keys) turns up to eight pegs it hangs from so its pivot follows, only their angles change; one undo step; Escape cancels a drag; the solver is bounded and handles mirrored parents and loops |
 | Master controllers driving poses | TB | M | L | |
 | Pose and template library | TB CS | P | M | Poses: a peg and the pegs below it saved under a name with the shot and put back on any frame from the Pegs panel (`save_pose`, `apply_pose`, `rename_pose`, `remove_pose`), one undo step each; no rig templates shared between shots yet |
-| Rotoscoping on a video layer | TV CS PD | P | M | Image sequences import; no video file import |
+| Rotoscoping on a video layer | TV CS PD | D | M | File > Import Video (MP4 or QuickTime) puts the footage at the bottom as a locked, half-opacity guide layer, one drawing per picture on the shot's frames; guide layers show on screen and in the fill's and eyedropper's view but stay out of every export (Layer > Guide Layer, `set_layer_guide`) |
 | Motion tracking of a point in footage | TV TB | M | L | |
 
 ## Camera
@@ -437,7 +437,7 @@ Weight: 7
 | Storyboard or animatic as the starting layout | TB | D | S | BoardCraft panels with timings and camera moves ([interop.md](interop.md)) |
 | Scanned paper: peg-hole registration and clean-up | TV TB | M | L | |
 | Camera capture for stop motion and pencil tests | TV | M | M | |
-| Scene export for compositing apps (layers, camera, timing) | TV TB | M | M | |
+| Scene export for compositing apps (layers, camera, timing) | TV TB | D | M | Export ▸ Scene for Compositing (`tooncraft-cli export --scene <dir>`): a PNG sequence per visible layer, the sound files, an OpenTimelineIO `scene.otio` (image-sequence clips per layer, sound clips, markers; checked with an OTIO reader) and `scene.json` with the frame rate and size, the layer order, blend modes and depths, the timing (each layer's exposures by drawing), the camera on every frame and each layer's per-frame 2D transform through it, the sound clips' starts and the markers ([scene export](scene-export.md)); it says what it leaves out (a compositing graph, adjustment layers' effect, mattes and clipping) |
 | Printed exposure sheets and frames (PDF) | TV TB | D | S | Export ▸ Exposure Sheet to Print (PDF): frame, notes and a column per layer, drawing numbers where they start and hold lines, whole seconds to a page; Frames to Print (PDF): 1 to 12 frames to a page through the camera; A4 or US Letter; `tooncraft-cli export --sheet-pdf` and `--frames-pdf`; through craft-pdf |
 | Shot list and edit decisions out (EDL or OTIO) | TB | D | S | OpenTimelineIO: a track per layer, a clip per exposure, gaps and markers |
 | Asset library shared between shots | TB CS | P | M | Drawings with their timing, through My Drawings (`.toondrawings` files in the user's folder, or anywhere); no shared sounds, templates or rigs |
@@ -454,8 +454,8 @@ Weight: 4
 | Batch processing of many shots | TV TB | D | S | `tooncraft-cli batch-script <script> <shots…> [--out-dir]` runs a script on every shot, reports each, carries on past a failing shot and fails the batch at the end; tested |
 | Embedded scripting language with an object API | TV TB | D | L | Rhai in `tooncraft-script`: commands through `run(#{cmd: …})` and an object API (the shot, layers and pegs as live handles whose property setters are commands), starting on the user's frame and layer, sandboxed with limits, one undo step per run and a full rollback on failure; run from the Script panel in the app and from `tooncraft-cli run-script` ([scripting.md](scripting.md)) |
 | Control from other programs over a socket | TB | M | M | **Ours:** planned on craft-control with an MCP server for agents |
-| Custom tool buttons that run scripts | TV TB | M | S | |
-| Plugin interface for effects and tools | TV TB CS | M | L | |
+| Custom tool buttons that run scripts | TV TB | D | S | Every `.rhai` in the scripts folder, and every tool of an enabled plugin, is a button in the Script panel's Tools and plugins list; Add to Palette puts it in a tool palette (`script:` ids, kept through the preferences; a missing script leaves a disabled button); one undo step per run (`plugins_ui_tests`) |
+| Plugin interface for effects and tools | TV TB CS | D | L | `plugins/<name>/plugin.json`: tools are sandboxed scripts in the plugin's folder, effects are stacks of the built-in effects as data; off until enabled, checked as hostile input (size, counts, ids, paths inside the folder, effect types); never native code ([scripting.md](scripting.md), `examples/plugins/glow-helpers`). Effects written as new pixel code are not offered: that would need native or GPU plugins, a user decision |
 
 ## UI and workspace
 
@@ -562,8 +562,8 @@ Weight: 2
 | Feature | Refs | Status | Size | Notes |
 |---|---|---|---|---|
 | Save new versions | TV TB | D | S | shot_v002, shot_v003 … next to the file |
-| Review notes drawn over frames, kept out of exports | TV TB | M | S | |
-| Comments on frames | TB PD | M | M | |
+| Review notes drawn over frames, kept out of exports | TV TB | D | S | Review panel ▸ Review Pen (or `review.pen`): drag on the canvas to draw a note over the current frame, click for a dot, in a chosen colour and width; notes show over the canvas only and are never rendered, exported or thumbnailed; Show Review Notes hides them; clear one frame's or every note; one undo step each (`add_review_note`, `clear_review_notes`); saved with the shot |
+| Comments on frames | TB PD | D | M | Review panel: comment on the current frame under your name (Preferences ▸ General ▸ Your name), reply, mark resolved, remove; this frame's or every frame's comments, resolved ones on request; a dot on the timeline ruler on frames with open comments, Next and Previous open comment commands; one undo step each (`add_comment`, `reply_to_comment`, `edit_comment`, `resolve_comment`, `remove_comment`); saved with the shot |
 | Review movie with burn-ins (shot, frame, timecode) | TV TB | D | S | An Export dialog option for every frame format and MP4: shot name, frame of total and timecode in a bar along the bottom |
 | Check-out and check-in of shots for several artists | TB | M | L | |
 | Vendor cloud sharing and production-tracking services | TB CS PD | O | L | Out of scope: tied to the vendors' own cloud services |
