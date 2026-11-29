@@ -149,7 +149,12 @@ pub fn library(app: &mut ToonApp, ui: &mut egui::Ui) {
     let names: Vec<String> = app.rigs.files.iter().map(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()).collect();
     egui::ScrollArea::vertical().id_salt("rig-library").max_height(90.0).show(ui, |ui| {
         for (i, n) in names.iter().enumerate() {
-            if ui.selectable_label(app.rigs.chosen == Some(i), n).clicked() {
+            let on = app.rigs.chosen == Some(i);
+            let r = ui.selectable_label(on, n);
+            // a template is often named like its peg: say which it is
+            let spoken = tlf!("Rig template {name}", name = n);
+            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, spoken.clone()));
+            if r.clicked() {
                 app.rigs.chosen = Some(i);
             }
         }

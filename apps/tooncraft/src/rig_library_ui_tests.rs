@@ -87,7 +87,7 @@ fn a_rig_is_saved_to_the_library_and_inserted_again() {
     press(&mut h, By::new().role(egui::Role::Button).label("Save Rig Template"));
     assert!(dir.join("Body.toonrig").is_file(), "saved into the rig folder");
     // the list shows it; pick it and insert
-    h.get(By::new().label("Body")).click();
+    h.get(By::new().label("Rig template Body")).click();
     h.run();
     let (pegs, layers) = (h.state().engine.project.pegs.len(), h.state().engine.project.layers.len());
     press(&mut h, By::new().role(egui::Role::Button).label("Insert Rig"));
