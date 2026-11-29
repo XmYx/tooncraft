@@ -524,6 +524,8 @@ pub struct Project {
     pub comp: comp::CompGraph,
     /// Named poses of pegs, to put back on any frame.
     pub poses: Vec<pose::Pose>,
+    /// Bent drawings already made (see [`Project::bent_drawing`]); not part of the shot.
+    pub(crate) bends: deform::BendCache,
     next_drawing: u64,
     next_layer: u64,
 }
@@ -598,6 +600,7 @@ impl Project {
             rulers: rulers::Rulers::default(),
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
+            bends: Default::default(),
             light_table: LightTable::default(),
             sounds: Vec::new(),
             audio_tracks: Vec::new(),
@@ -636,6 +639,7 @@ impl Project {
             rulers: rulers::Rulers::default(),
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
+            bends: Default::default(),
             light_table: LightTable::default(),
             sounds: Vec::new(),
             audio_tracks: Vec::new(),
@@ -967,24 +971,50 @@ impl Project {
     }
 
     /// The drawing shown on a layer at a frame.
+    /// Layer `layer`'s drawing at `frame` as it is shown: bent by the layer's deformers when
+    /// any of them moves at that frame (see [`Project::bent_drawing`]).
+    pub fn shown_drawing(&self, layer: usize, frame: u32) -> Option<std::borrow::Cow<'_, Surface>> {
+        let d = self.layers.get(layer)?.drawing_at(frame)?;
+        self.bent_drawing(layer, d, frame)
+    }
+
+    /// Drawing `d` bent by layer `layer`'s deformers as they are at `frame` (the drawing itself
+    /// when none moves). Bends are kept in a small cache keyed by the layer, the drawing's
+    /// revision and the deformers' pose, so a frame drawn again (or the same drawing used by
+    /// several effects) is warped once. A bend that cannot be made shows the drawing unbent and
+    /// is counted in [`Project::bend_failures`].
+    pub fn bent_drawing(&self, layer: usize, d: DrawingId, frame: u32) -> Option<std::borrow::Cow<'_, Surface>> {
+        let l = self.layers.get(layer)?;
+        let s = self.drawing(d)?;
+        let Some(sig) = deform::signature(&l.deformers, frame) else { return Some(std::borrow::Cow::Borrowed(s)) };
+        let key = deform::BendKey { layer: l.id.0, drawing: d.0, revision: deform::revision(s), pose: sig };
+        if let Some(hit) = self.bends.get(&key) {
+            return Some(std::borrow::Cow::Owned(hit));
+        }
+        let Some(map) = deform::stack_map(&l.deformers, frame) else { return Some(std::borrow::Cow::Borrowed(s)) };
+        match tooncraft_raster::deform::warp(s, &map) {
+            Ok(bent) => {
+                self.bends.put(key, bent.clone());
+                Some(std::borrow::Cow::Owned(bent))
+            }
+            Err(_) => {
+                self.bends.failed();
+                Some(std::borrow::Cow::Borrowed(s))
+            }
+        }
+    }
+
+    /// How many bends could not be made (a broken pose or too much work) since the project was
+    /// loaded; the app tells the user when it grows.
+    pub fn bend_failures(&self) -> u64 {
+        self.bends.failures()
+    }
+
     pub fn drawing_at(&self, layer: usize, frame: u32) -> Option<DrawingId> {
         self.layers.get(layer)?.drawing_at(frame)
     }
 
     /// Drawings no cell of a layer or a library item refers to.
-    /// Layer `layer`'s drawing at `frame` as it is shown: bent by the layer's deformers when
-    /// any of them moves at that frame. A bend that cannot be made (a broken map, too much work)
-    /// shows the drawing unbent.
-    pub fn shown_drawing(&self, layer: usize, frame: u32) -> Option<std::borrow::Cow<'_, Surface>> {
-        let l = self.layers.get(layer)?;
-        let s = self.drawing(l.drawing_at(frame)?)?;
-        let Some(map) = deform::stack_map(&l.deformers, frame) else { return Some(std::borrow::Cow::Borrowed(s)) };
-        Some(match tooncraft_raster::deform::warp(s, &map) {
-            Ok(bent) => std::borrow::Cow::Owned(bent),
-            Err(_) => std::borrow::Cow::Borrowed(s),
-        })
-    }
-
     pub fn unused_drawings(&self) -> Vec<DrawingId> {
         let used: std::collections::BTreeSet<DrawingId> = self
             .layers
