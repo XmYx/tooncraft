@@ -1,7 +1,8 @@
 //! `tooncraft-cli control`: talk to a running ToonCraft window over its control channel
 //! (docs/control-protocol.md, "Control channel"). The window must allow it (Preferences ▸ General
 //! ▸ Let other programs control ToonCraft, or `tooncraft --control auto`); the token is read
-//! from the file the window wrote, which only this user can read.
+//! from the file the window wrote, which only this user can read, or from
+//! `TOONCRAFT_CONTROL_TOKEN` (`--token` also works but shows in the process list).
 
 use std::io::Read;
 

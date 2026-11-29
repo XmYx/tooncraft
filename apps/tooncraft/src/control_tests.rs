@@ -12,13 +12,24 @@ use crate::app::ToonApp;
 use crate::args::Cli;
 use crate::control::Channel;
 
-fn test_dir() -> Option<PathBuf> {
-    Some(std::env::temp_dir().join(format!("tooncraft-control-test-{}", std::process::id())))
+fn dir_named(test: &str) -> Option<PathBuf> {
+    Some(std::env::temp_dir().join(format!("tooncraft-control-{test}-{}", std::process::id())))
 }
 
-/// The token files go to a folder of the test's own, never the user's config.
-fn test_app() -> App {
-    App { name: "ToonCraft", data_dir: test_dir, env: |_| None, utc: |_| String::new(), default_port: tooncraft_interop::control::DEFAULT_PORT }
+// one folder per test (the App takes a plain fn): tests run in parallel and each removes its own
+fn dir_drive() -> Option<PathBuf> {
+    dir_named("drive")
+}
+fn dir_refuse() -> Option<PathBuf> {
+    dir_named("refuse")
+}
+fn dir_watch() -> Option<PathBuf> {
+    dir_named("watch")
+}
+
+/// The token files go to the test's own folder, never the user's config.
+fn test_app(data_dir: fn() -> Option<PathBuf>) -> App {
+    App { name: "ToonCraft", data_dir, env: |_| None, utc: |_| String::new(), default_port: tooncraft_interop::control::DEFAULT_PORT }
 }
 
 struct Gone(PathBuf);
@@ -58,10 +69,10 @@ fn exchange(app: &mut ToonApp, ctx: &egui::Context, lines: Vec<Value>) -> Vec<Va
 
 #[test]
 fn other_programs_drive_the_shot_through_commands_scripts_and_undo() {
-    let _gone = Gone(test_dir().unwrap());
+    let _gone = Gone(dir_drive().unwrap());
     let ctx = egui::Context::default();
     let mut app = ToonApp::with_context(&ctx, Cli::default()).without_autosave();
-    let ch = Channel::start_for(test_app(), Listen::Exact(0), || {}).unwrap();
+    let ch = Channel::start_for(test_app(dir_drive), Listen::Exact(0), || {}).unwrap();
     let token = ch.token().to_string();
     let token_file = ch.token_path().map(PathBuf::from).unwrap();
     assert_eq!(std::fs::read_to_string(&token_file).unwrap().trim(), token, "the token is in the file only the user reads");
@@ -104,10 +115,10 @@ fn other_programs_drive_the_shot_through_commands_scripts_and_undo() {
 
 #[test]
 fn a_connection_without_the_token_is_refused_and_nothing_runs() {
-    let _gone = Gone(test_dir().unwrap().with_extension("b"));
+    let _gone = Gone(dir_refuse().unwrap());
     let ctx = egui::Context::default();
     let mut app = ToonApp::with_context(&ctx, Cli::default()).without_autosave();
-    app.control = Some(Channel::start_for(test_app(), Listen::Exact(0), || {}).unwrap());
+    app.control = Some(Channel::start_for(test_app(dir_refuse), Listen::Exact(0), || {}).unwrap());
     let before = app.engine.project.clone();
     let replies = exchange(&mut app, &ctx, vec![json!({"token": "0".repeat(64), "method": "engine.apply", "params": {"cmd": "add_layer", "name": "x"}})]);
     assert_eq!(replies.len(), 1);
@@ -133,4 +144,49 @@ fn the_launch_flag_wins_over_the_setting_and_both_default_off() {
     assert_eq!(parse(&["--control", "27400"]), Ok(Launch::Run(Box::new(Cli { control: Some(27_400), ..Default::default() }))));
     assert!(parse(&["--control", "nope"]).is_err());
     assert!(parse(&["--control"]).is_err());
+}
+
+#[test]
+fn subscribers_hear_every_change_and_nothing_runs_mid_stroke() {
+    let _gone = Gone(dir_watch().unwrap());
+    let ctx = egui::Context::default();
+    let mut app = ToonApp::with_context(&ctx, Cli::default()).without_autosave();
+    app.control = Some(Channel::start_for(test_app(dir_watch), Listen::Exact(0), || {}).unwrap());
+    let token = app.control.as_ref().map(|c| c.token().to_string()).unwrap();
+    let r = exchange(&mut app, &ctx, vec![json!({"token": token, "method": "shot.revision"})]);
+    let first = r[0]["result"]["revision"].as_u64().unwrap();
+    assert_eq!(r[0]["result"]["document_id"], json!(app.engine.project.name));
+    // the revision is the engine's change counter: an edit and its undo both move it
+    app.run(tooncraft_engine::Command::AddLayer { name: "x".into(), index: None });
+    app.undo();
+    let r = exchange(&mut app, &ctx, vec![json!({"token": token, "method": "shot.revision"})]);
+    assert_eq!(r[0]["result"]["revision"].as_u64(), Some(first + 2));
+    // a request sent while a stroke is half drawn waits until the stroke ends
+    let port = app.control.as_ref().map(|c| c.port).unwrap();
+    let client = std::thread::spawn(move || {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+        writeln!(s, "{}", json!({"token": token, "method": "engine.apply", "params": {"cmd": "add_layer", "name": "after"}})).unwrap();
+        let mut reply = String::new();
+        BufReader::new(s).read_line(&mut reply).unwrap();
+        reply
+    });
+    let layers = app.engine.project.layers.len();
+    let brush = tooncraft_brush::Brush::preset(tooncraft_brush::BrushKind::Pencil);
+    app.engine.begin_stroke(0, 0, brush).unwrap();
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_millis(300) {
+        crate::control::serve(&mut app, &ctx);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(app.engine.project.layers.len(), layers, "nothing ran during the stroke");
+    app.engine.end_stroke().unwrap();
+    while !client.is_finished() {
+        assert!(start.elapsed() < Duration::from_secs(30));
+        crate::control::serve(&mut app, &ctx);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let reply: Value = serde_json::from_str(&client.join().unwrap()).unwrap();
+    assert_eq!(reply["ok"], json!(true), "{reply}");
+    assert_eq!(app.engine.project.layers.len(), layers + 1);
 }

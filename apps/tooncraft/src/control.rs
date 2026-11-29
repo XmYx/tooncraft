@@ -27,7 +27,8 @@ pub const PER_FRAME: usize = 32;
 /// The methods, what they take and what they do (`control.capabilities`).
 pub const METHODS: &[(&str, &str, Effect)] = &[
     ("shot.info", "the shot: name, file, size, rate, length, layers, current frame and layer", Effect::ReadsOnly),
-    ("shot.revision", "the shot's name and a number that moves on every change", Effect::ReadsOnly),
+    ("shot.revision", "the shot's name (document_id) and a number that moves on every change, undo and redo (revision)", Effect::ReadsOnly),
+    ("control.subscribe", "a shot.changed line on this connection each time the revision moves", Effect::ReadsOnly),
     ("engine.apply", "params: one command, as one line of a command file", Effect::Changes),
     ("engine.batch", "params {commands: [...], label?}: several commands as one undo step", Effect::Changes),
     ("script.run", "params {source, args?: {name: value}, label?}: run a script as one undo step", Effect::Changes),
@@ -74,9 +75,6 @@ pub struct Channel {
     pub port: u16,
     token: String,
     token_path: Option<PathBuf>,
-    /// Moves on every change of the shot's history (`shot.revision`).
-    revision: u64,
-    seen: (usize, usize, Option<String>),
     /// Where its token files are.
     app: App,
 }
@@ -105,7 +103,7 @@ impl Channel {
         let (tx, rx) = channel();
         let hub = Arc::new(Hub::new(Toon, wake, MAX_LINE));
         let stop = hub.listen_stoppable(listener, token.clone(), tx, false).map_err(|e| e.to_string())?;
-        Ok(Channel { requests: rx, stop: Some(stop), port, token, token_path, revision: 0, seen: (0, 0, None), app: a })
+        Ok(Channel { requests: rx, stop: Some(stop), port, token, token_path, app: a })
     }
 
     fn close(&mut self) {
@@ -165,11 +163,14 @@ pub fn sync(app: &mut ToonApp, ctx: &egui::Context) {
 
 /// Answer the requests waiting, at most [`PER_FRAME`] of them. Called once a frame.
 pub fn serve(app: &mut ToonApp, ctx: &egui::Context) {
-    let Some(ch) = app.control.as_mut() else { return };
-    let now = (app.engine.undo_len(), app.engine.redo_len(), app.engine.undo_label().map(str::to_string));
-    if now != ch.seen {
-        ch.seen = now;
-        ch.revision += 1;
+    let Some(ch) = app.control.as_ref() else { return };
+    // subscribed connections are sent shot.changed when the revision moves
+    if craft_control::DOCUMENT_WATCH.subscribed() {
+        craft_control::DOCUMENT_WATCH.publish(&app.engine.project.name, app.engine.changes());
+    }
+    // nothing runs in the middle of a stroke: requests wait their turn until it ends
+    if app.engine.is_stroking() {
+        return;
     }
     let batch: Vec<ControlRequest> = ch.requests.try_iter().take(PER_FRAME).collect();
     let more = !batch.is_empty();
@@ -195,7 +196,7 @@ pub fn serve(app: &mut ToonApp, ctx: &egui::Context) {
 pub fn answer(app: &mut ToonApp, method: &str, params: &Value) -> Result<Value, String> {
     match method {
         "shot.info" => Ok(info(app)),
-        "shot.revision" => Ok(json!({"document": app.engine.project.name, "revision": app.control.as_ref().map_or(0, |c| c.revision)})),
+        "shot.revision" | "control.subscribe" => Ok(json!({"document_id": app.engine.project.name, "revision": app.engine.changes()})),
         "engine.apply" => {
             let cmd: tooncraft_engine::Command = serde_json::from_value(params.clone()).map_err(|e| format!("not a command: {e}"))?;
             app.engine.apply(cmd).map_err(|e| e.to_string())?;
