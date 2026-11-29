@@ -24,7 +24,8 @@ fn each<F: Fn(usize, usize, [u8; 4]) -> [u8; 4] + Sync>(img: &mut RgbaImage, f: 
 /// Apply one table to red, green and blue: on the installed accelerator ([`crate::accel`])
 /// when it takes it, else on the CPU.
 pub(crate) fn lut(img: &mut RgbaImage, table: &[u8; 256]) {
-    if !crate::accel::try_lut(img, table) {
+    // an accelerator gets only a well-formed picture (the CPU skips a short tail itself)
+    if img.data.len() != img.width as usize * img.height as usize * 4 || !crate::accel::try_lut(img, table) {
         lut_cpu(img, table);
     }
 }

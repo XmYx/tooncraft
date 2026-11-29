@@ -1,15 +1,16 @@
 //! Effects on another device (the GPU): the seam.
 //!
-//! The heavy passes of the effects, Gaussian blur (soft blur, glow, drop shadow, light wrap,
-//! smooth) and lookup tables (levels, tone curve), can run on an [`Accelerator`]. With none
+//! Two heavy passes can run on an [`Accelerator`]: the blur of a whole picture (soft blur, glow,
+//! light wrap, smooth lines) and lookup tables (levels, tone curve). Blurs of a single alpha
+//! plane (drop shadow, outline and the other shape effects) stay on the CPU. With none
 //! installed, or when one declines a picture, the CPU code runs as before. The CPU code is the
 //! oracle: [`install_checked`] runs an accelerator over a fixed set of pictures and installs it
 //! only when every result is within [`BLUR_TOLERANCE`] / [`LUT_TOLERANCE`] of the CPU's.
 //!
 //! **The blur is ToonCraft's own:** three box passes per axis with the radii [`box_radii`] gives
-//! (an almost-Gaussian), not a true Gaussian kernel. A true Gaussian differs from it by up to 64
-//! levels on fine detail and small or very large radii, so an accelerator that blurs that way is
-//! refused: exports must not depend on which machine made them.
+//! (an almost-Gaussian), not a true Gaussian kernel. A true Gaussian differs from it
+//! (tens of levels on fine detail and at small or very large radii; the check refuses one), so an
+//! accelerator that blurs that way is refused: exports must not depend on which machine made them.
 //!
 //! The GPU accelerator itself comes from craft-libs (`craft-gpu-filters`,
 //! storytold/craft-libs#3384, not merged yet). Its `Lut` filter is this trait's `lut`; its blur
@@ -33,10 +34,11 @@ pub const LUT_TOLERANCE: u8 = 1;
 pub trait Accelerator: Send + Sync {
     /// Its name, for the status bar and logs.
     fn name(&self) -> &str;
-    /// The almost-Gaussian blur of standard deviation `sigma` pixels (0…[`crate::MAX_RADIUS`]):
+    /// The almost-Gaussian blur of standard deviation `sigma` pixels (always 0.3…[`crate::MAX_RADIUS`],
+    /// and the picture's data always `width × height × 4` bytes: the effects check first):
     /// three box passes along the rows, then three along the columns, with the radii
     /// [`box_radii`] gives, each box the rounded mean of its window; pixels outside the picture
-    /// are transparent. Nothing happens below a `sigma` of 0.3.
+    /// are transparent.
     fn blur(&self, img: &mut RgbaImage, sigma: f32) -> bool;
     /// `table` on the straight red, green and blue of every pixel, alpha kept, premultiplied again.
     fn lut(&self, img: &mut RgbaImage, table: &[u8; 256]) -> bool;
@@ -49,9 +51,14 @@ pub fn box_radii(sigma: f32) -> [usize; 3] {
 
 static CURRENT: RwLock<Option<Arc<dyn Accelerator>>> = RwLock::new(None);
 
-/// The installed accelerator, if any.
+/// The installed accelerator, if any. (A lock poisoned by a panic elsewhere is still read: it
+/// only ever holds a whole `Option`.)
 pub fn current() -> Option<Arc<dyn Accelerator>> {
-    CURRENT.read().ok().and_then(|a| a.clone())
+    CURRENT.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+}
+
+fn set(a: Option<Arc<dyn Accelerator>>) {
+    *CURRENT.write().unwrap_or_else(std::sync::PoisonError::into_inner) = a;
 }
 
 /// The installed accelerator's name.
@@ -61,16 +68,17 @@ pub fn installed() -> Option<String> {
 
 /// Stop using any accelerator (the CPU runs everything).
 pub fn uninstall() {
-    if let Ok(mut c) = CURRENT.write() {
-        *c = None;
-    }
+    set(None);
 }
 
-/// Why an accelerator was not installed.
+/// Why an accelerator was not installed. `name` is the accelerator's, `pass` the check that
+/// failed ("blur 2", "table 1").
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum Mismatch {
+    /// A channel of check picture `picture` came out `diff` levels away from the CPU's.
     #[error("{name}: {pass} differs from the CPU by {diff} on picture {picture}")]
     Differs { name: String, pass: String, picture: usize, diff: u8 },
+    /// The result has another width, height or byte count than the picture it was given.
     #[error("{name}: {pass} changed the picture's size")]
     Size { name: String, pass: String },
 }
@@ -130,7 +138,8 @@ fn compare(name: &str, pass: String, picture: usize, dev: &RgbaImage, cpu: &Rgba
 pub fn check(a: &dyn Accelerator) -> Result<(), Mismatch> {
     let name = a.name().to_string();
     for (pi, pic) in corpus().iter().enumerate() {
-        for sigma in [0.6f32, 2.0, 7.5] {
+        // the smallest blur, small, middling, wider than the pictures, the largest
+        for sigma in [0.3f32, 0.6, 2.0, 7.5, 60.0, crate::MAX_RADIUS] {
             let mut cpu = pic.clone();
             crate::blur::gaussian_cpu(&mut cpu, sigma);
             let mut dev = pic.clone();
@@ -153,9 +162,7 @@ pub fn check(a: &dyn Accelerator) -> Result<(), Mismatch> {
 /// [`check`] `a`, and install it when it agrees with the CPU (replacing any installed one).
 pub fn install_checked(a: Arc<dyn Accelerator>) -> Result<(), Mismatch> {
     check(a.as_ref())?;
-    if let Ok(mut c) = CURRENT.write() {
-        *c = Some(a);
-    }
+    set(Some(a));
     Ok(())
 }
 
@@ -287,6 +294,37 @@ mod tests {
         }
     }
 
+    /// Uninstalls when the test ends, also when it fails.
+    struct Uninstall;
+    impl Drop for Uninstall {
+        fn drop(&mut self) {
+            uninstall();
+        }
+    }
+
+    /// Records every sigma and picture size it is asked for, blurs nothing (declines).
+    #[derive(Default)]
+    struct Recorder {
+        asked: std::sync::Mutex<Vec<(f32, usize)>>,
+    }
+    impl Accelerator for Recorder {
+        fn name(&self) -> &str {
+            "recorder"
+        }
+        fn blur(&self, img: &mut RgbaImage, sigma: f32) -> bool {
+            if let Ok(mut a) = self.asked.lock() {
+                a.push((sigma, img.data.len()));
+            }
+            false
+        }
+        fn lut(&self, img: &mut RgbaImage, _: &[u8; 256]) -> bool {
+            if let Ok(mut a) = self.asked.lock() {
+                a.push((-1.0, img.data.len()));
+            }
+            false
+        }
+    }
+
     #[test]
     fn the_cpu_is_the_oracle() {
         assert_eq!(check(&Same::default()), Ok(()));
@@ -294,7 +332,20 @@ mod tests {
         assert!(matches!(check(&OffByTwo), Err(Mismatch::Differs { diff: 2, .. })), "declined blurs are fine, the tables are not");
         assert!(matches!(check(&Shrinks), Err(Mismatch::Size { .. })));
         // a true Gaussian is not ToonCraft's blur: exports would differ between machines
-        assert!(matches!(check(&TrueGaussian), Err(Mismatch::Differs { diff, .. }) if diff > 20), "{:?}", check(&TrueGaussian));
+        assert!(matches!(check(&TrueGaussian), Err(Mismatch::Differs { .. })));
+        // and by tens of levels at worst (the module docs say so)
+        let worst = corpus()
+            .iter()
+            .flat_map(|p| [0.6f32, 7.5].map(|sigma| (p.clone(), sigma)))
+            .map(|(p, sigma)| {
+                let (mut a, mut b) = (p.clone(), p);
+                TrueGaussian.blur(&mut a, sigma);
+                crate::blur::gaussian_cpu(&mut b, sigma);
+                diff(&a, &b)
+            })
+            .max()
+            .unwrap_or(0);
+        assert!(worst >= 20, "tens of levels apart: {worst}");
         // a refused accelerator is not installed
         assert!(install_checked(Arc::new(Broken)).is_err());
         assert_ne!(installed().as_deref(), Some("broken"));
@@ -304,6 +355,7 @@ mod tests {
     // tests running at the same time see the same pictures.
     #[test]
     fn effects_run_on_the_installed_accelerator_and_fall_back_when_it_declines() {
+        let _guard = Uninstall;
         let pic = || corpus().swap_remove(0);
         let blur = crate::Effect::new(crate::EffectKind::Blur { radius: 3.0 });
         let levels = crate::Effect::new(crate::EffectKind::Levels { in_black: 0.1, in_white: 0.9, gamma: 1.2, out_black: 0.0, out_white: 1.0 });
@@ -324,6 +376,25 @@ mod tests {
         crate::apply_stack(&mut out, &[blur, levels], 0, None);
         assert!(shy.calls.load(Ordering::SeqCst) >= 2, "asked first");
         assert_eq!(out, cpu, "then the CPU");
+        // only what the CPU would blur reaches it: no NaN, nothing below 0.3, at most
+        // MAX_RADIUS, and never a picture whose bytes do not match its size
+        let rec = Arc::new(Recorder::default());
+        install_checked(rec.clone()).unwrap();
+        if let Ok(mut a) = rec.asked.lock() {
+            a.clear();
+        }
+        for sigma in [f32::NAN, -3.0, 0.1, 0.29, 0.3, 1e9, f32::INFINITY] {
+            crate::blur::gaussian(&mut pic(), sigma);
+        }
+        let mut short = pic();
+        short.data.truncate(10);
+        crate::blur::gaussian(&mut short, 2.0);
+        crate::colour::lut(&mut short, &[0; 256]);
+        crate::colour::lut(&mut pic(), &[0; 256]);
+        // other tests run at the same time and may reach it too: keep this test's pictures
+        let full = pic().data.len();
+        let asked: Vec<(f32, usize)> = rec.asked.lock().map(|a| a.iter().copied().filter(|(_, n)| *n == full || *n == 10).collect()).unwrap_or_default();
+        assert_eq!(asked, [(0.3, full), (crate::MAX_RADIUS, full), (crate::MAX_RADIUS, full), (-1.0, full)]);
         uninstall();
         assert_eq!(installed(), None);
     }

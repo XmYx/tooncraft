@@ -9,11 +9,14 @@ use tooncraft_raster::{RgbaImage, over, premultiply, unpremultiply};
 
 use crate::par;
 
-/// Box radii of three passes approximating a Gaussian of standard deviation `sigma`.
+/// Box radii of three passes approximating a Gaussian of standard deviation `sigma` (at most
+/// [`crate::MAX_RADIUS`]).
 pub(crate) fn box_radii(sigma: f32) -> [usize; 3] {
     boxes(sigma.min(crate::MAX_RADIUS))
 }
 
+/// The radii of three box passes whose variance matches a Gaussian of standard deviation
+/// `sigma` (Kovesi): the first `m` passes `wl` wide, the rest `wl + 2`, radius `(width − 1) / 2`.
 fn boxes(sigma: f32) -> [usize; 3] {
     let s = sigma as f64;
     let n = 3.0;
@@ -128,6 +131,12 @@ pub(crate) fn support(sigma: f32) -> usize {
 /// Gaussian blur with standard deviation `sigma` pixels, in place: on the installed
 /// accelerator ([`crate::accel`]) when it takes it, else on the CPU.
 pub fn gaussian(img: &mut RgbaImage, sigma: f32) {
+    // the CPU blur does nothing below 0.3 (or for NaN) and stops growing at MAX_RADIUS; an
+    // accelerator gets only what the CPU would blur, and only a well-formed picture
+    if sigma.is_nan() || sigma < 0.3 || img.data.len() != img.width as usize * img.height as usize * 4 {
+        return;
+    }
+    let sigma = sigma.min(crate::MAX_RADIUS);
     if !crate::accel::try_blur(img, sigma) {
         gaussian_cpu(img, sigma);
     }
