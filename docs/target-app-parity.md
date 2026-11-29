@@ -125,7 +125,7 @@ name appears once per area; an area with rows has a `Weight:` line; an O row giv
 | Traditional 2D animator (rough to clean-up) | Preview | Keys and breakdowns, spacing charts, re-timing, pegs, XDTS exchange; no exposure-sheet view, no stroke rulers |
 | Ink-and-paint artist | No | Gap-closing fill across frames works; no palette files, linked colour models, lock-transparency or auto-paint |
 | Cut-out or rigged character animator | No | Pegs with pivots and easing work; no deformers, kinematics or drawing-swap rigs |
-| Compositor finishing shots in the app | Preview | Keyframable effect stack, mattes, colour key, ProRes with alpha; no node graph, particles or motion blur |
+| Compositor finishing shots in the app | Preview | Keyframable effect stack, mattes, colour key, particles, motion blur, a compositing graph and ProRes with alpha; no node view or GPU effects yet |
 | Studio pipeline (many shots, many people) | No | Command-line control and XDTS work; one shot per project, no scripting language, no shared asset database |
 
 ## Brush engine
@@ -155,12 +155,12 @@ Weight: 9
 | Smudge brush | all | D | M | Drags the layer's colour along the stroke; one undo step |
 | Blur and soften brush | TV CS PD | D | S | The Blur and Fine blur brushes (the smudge brush at full pickup): each pixel moves towards its neighbourhood's mean |
 | Thick paint with depth and lighting (impasto) | TV CS PD | M | L | |
-| Dual tips (a second tip or texture masking the first) | CS PD | M | M | |
+| Dual tips (a second tip or texture masking the first) | CS PD | D | M | Brush editor ▸ Dual tip: a round or image second tip, 1 to 8 copies per dab with their own size, scatter and turn, masking the first (both tips, the fainter, or cut out); kept in `.toonbrush` files with its image (`dual`, [format](toonbrush-format.md)) |
 | Scatter and spray brushes (many dabs per step) | TV CS PD | D | M | Dabs per step (1 to 32) with position jitter |
 | Pattern and ribbon brushes (an image repeated along the stroke) | TV CS | D | M | Tip layout in the brush editor: Pattern lays the image tip end to end, turned along the stroke; Ribbon stretches it along the stroke as one seamless band (`tip_mode`) |
 | Animated brushes (a tip that changes per dab or per frame) | TV CS | D | M | An image tip of several cells side by side (`tip_cells`), shown in turn, at random or by timeline frame (`tip_order`) |
 | Brush blend modes (paint as multiply, behind, and so on) | TV CS PD | D | S | Behind, only on paint, multiply, screen, overlay, darken, lighten and add |
-| Brushes at large sizes stay real time | all | P | M | Dry brushes up to 1000 px stay inside a 60 Hz frame per dab (airbrush 1000 px: 5.7 ms, chalk 1000 px: 8.6 ms, big dabs stamped on several threads); wet brushes are still single-threaded (watercolour 600 px: 22 ms a dab) ([performance.md](performance.md)) |
+| Brushes at large sizes stay real time | all | P | M | Every brush up to 1000 px stamps big dabs on several threads: dry, wet (watercolour, smudge, blur) and dual tips, and the watercolour edges at pen-up. Dry brushes stay inside a 60 Hz frame per dab (airbrush 1000 px 5.7 ms, chalk 1000 px 8.6 ms, lightly loaded machine). Wet brushes are measured only on a saturated machine so far (load 30–34 on 24 threads: watercolour 600 px 19.9 ms and 1000 px 36.0 ms a dab, blur 600 px 30.1 ms, watercolour pen-up 50–68 ms); an idle-machine run must show them inside 16.7 ms before this is D ([performance.md](performance.md)) |
 | Brush rendering on the GPU | TV CS PD | M | L | **Ours:** a craft-gpu dab path (RFC-0022) with the CPU path kept as the test oracle |
 | Import of Photoshop ABR brushes | CS PD | D | M | Tips and basic settings (spacing, diameter, angle; hardness and roundness of computed tips) from v1, v2 and v6+ files through the shared craft-psd reader, into the brush library or as `.toonbrush` files ([interop](interop.md)) |
 | Import of a vendor's own brush packages | CS PD | O | M | Out of scope: the native brush formats of Clip Studio and Procreate are proprietary and undocumented |
@@ -249,7 +249,7 @@ Weight: 7
 | Lock transparency (paint only where there is paint) | all | D | S | Per layer; brushes (also wet ones) only recolour paint, fills are refused |
 | Paint behind existing paint | TV CS | D | S | Brush option "Behind" (not for wet brushes); the fill already paints under |
 | Recolour line art across drawings | TV TB CS | D | M | Recolour Layer: one colour becomes another in every drawing of the layer, edges keep their softness, one undo step |
-| Colour management: working space, profiles, soft proof | TV CS | D | M | Scene ▸ Colour Management: the shot's working space (sRGB, Display P3, wide RGB, Rec. 2020, ROMM RGB, linear sRGB or an ICC file kept with the shot), assigned or converted (drawings, vector lines, swatches, paper; one undo step); the canvas through the display profile (a preference, built in or an ICC file); View ▸ Soft Proof through a press, grey or RGB profile or an ICC file, with rendering intent, black point compensation, paper white and a gamut warning; PNG, TIFF, JPEG and WebP exports carry the working space's profile, imported images are converted from theirs (`set_working_space`, `set_proof_setup`; craft-cms). Tiles are converted one by one on screen, so the soft proof of semi-transparent overlaps is close, not exact |
+| Colour management: working space, profiles, soft proof | TV CS | D | M | Scene ▸ Colour Management: the shot's working space (sRGB, Display P3, wide RGB, Rec. 2020, ROMM RGB, linear sRGB or an ICC file kept with the shot), assigned or converted (drawings, vector lines, swatches, paper; one undo step); the canvas through the display profile (a preference, built in or an ICC file); View ▸ Soft Proof through a press, grey or RGB profile or an ICC file, with rendering intent, black point compensation, paper white and a gamut warning; PNG, TIFF, JPEG and WebP stills and sequences carry the working space's profile (APNG, animated WebP, ORA and EXR are written untagged), imported images are converted from an RGB profile of theirs (`set_working_space`, `set_proof_setup`; craft-cms). Tiles are converted one by one on screen, so the soft proof of semi-transparent overlaps is close, not exact |
 | 16-bit colour drawings | TV CS | D | L | Scene ▸ Colour Management ▸ 16 bits per channel (`set_bit_depth`, one undo step): drawings keep 16 bits as the 8-bit pixels plus a residual plane (8-bit readers stay exact), saved with the shot and its paging; the pen, pencil, ink, chalk, airbrush and eraser paint at 16 bits (faint glazes add up instead of stalling), 16-bit PNG and TIFF import keeps 16 bits, and PNG and TIFF sequence exports composite and write 16 bits (Normal layers, opacity, pegs and the camera). Wet and smudge brushes, fills, effects, other blend modes and scaled exports work at 8 bits on 16-bit drawings, moving a pixel by less than half an 8-bit step; the canvas shows 8 bits |
 
 ## Layers
@@ -384,7 +384,7 @@ Weight: 7
 | Time effects: trails, frame blending, time remap | TV TB PD | D | M | Trails (up to 16 earlier pictures, fading), Frame blending (mix of the next frame) and Time remap (speed and start, keyable for ramps, reverse and holds) |
 | Transitions between cuts | TV TB PD | D | S | Transition effect: a layer comes in or leaves over a number of frames by dissolve, wipe, iris or push; a cut between two layers is one going out as the other comes in |
 | Effect presets and saved stacks | TV TB | D | S | Five built-in looks added as one undo step; any layer's stack saved to and opened from a .toonfx file |
-| Node compositing graph | TB | P | XL | The shot's compositing graph (layer, effect, blend, mask and output nodes) builds the frame when switched on: saved with the shot, loops refused, every edit one undo step (`edit_comp` command); no node view yet (it waits for the shared node editor, storytold/craft-libs#3337) |
+| Node compositing graph | TB | D | XL | The shot's compositing graph builds the frame when switched on: layer, colour, effect, blend, mask (by coverage or brightness), keyable transform and output nodes; effects read their background and map pictures from ports; any node can be built on its own for a viewer; saved with the shot, loops refused, memory capped, every edit one undo step (`edit_comp` command). The node view is the compositing-workspace row |
 
 ## Audio and lip-sync
 
@@ -402,7 +402,7 @@ Weight: 4
 | Export the sound mix | TV TB | D | S | WAV; MP4 carries the same mix as AAC |
 | Split and duplicate clips | TB CS PD | D | S | Split a clip at the current frame, or copy it to start there; one undo step each |
 | Record a voice track from the microphone | TB CS PD | M | M | craft-audio has no capture yet |
-| Mouth-chart lip-sync detection | TB | P | M | Offline, model-free rules; checked on synthetic sounds, not on a speech corpus |
+| Mouth-chart lip-sync detection | TB | P | M | Offline, model-free rules on linear-prediction formants, scaled by the voice's pitch so higher voices get the same mouths; checked on synthetic vowels at three voice heights, with noise and in glides, not yet on recorded speech |
 | Lip-sync from the typed line of dialogue | TB | D | M | Lip Sync panel ▸ Line of dialogue and Mouths from the Typed Line (`lip_sync_text`): spelling rules give the mouths, spread in order over the voiced frames of the sound, resting in silence, or held a set number of frames without sound; one undo step, edited in the sheet like any timing |
 | Lip-sync result as editable exposure keys | TB | D | S | |
 | Mouth timing sheets in and out | TB | D | S | Our text sheet and the common switch-data `.dat` |
@@ -452,7 +452,7 @@ Weight: 4
 | Headless command line: create, script, export, check | TV TB | D | M | `tooncraft-cli`; every action is an engine command |
 | Replay recorded actions (macros) | TV CS | D | M | Edit ▸ Record Macro keeps every command and stroke (undo takes a step out, redo puts it back) up to 256 steps, saved as a JSON-lines command file; Edit ▸ Play Macro… plays one back as a single undo step that changes nothing when a step fails; the same files run with `tooncraft-cli run` |
 | Batch processing of many shots | TV TB | D | S | `tooncraft-cli batch-script <script> <shots…> [--out-dir]` runs a script on every shot, reports each, carries on past a failing shot and fails the batch at the end; tested |
-| Embedded scripting language with an object API | TV TB | P | L | Rhai in `tooncraft-script`: commands through `run(#{cmd: …})`, the shot and layers as maps, sandboxed with limits, one undo step per run and a full rollback on failure (`tooncraft-cli run-script`, [scripting.md](scripting.md)); not yet in the app, and reading covers the shot, layers, exposures and notes only |
+| Embedded scripting language with an object API | TV TB | P | L | Rhai in `tooncraft-script`: commands through `run(#{cmd: …})` and an object API (the shot, layers and pegs as live handles whose property setters are commands), the current frame and layer, sandboxed with limits, one undo step per run and a full rollback on failure (`tooncraft-cli run-script`, [scripting.md](scripting.md)); not yet run from the app |
 | Control from other programs over a socket | TB | M | M | **Ours:** planned on craft-control with an MCP server for agents |
 | Custom tool buttons that run scripts | TV TB | M | S | |
 | Plugin interface for effects and tools | TV TB CS | M | L | |

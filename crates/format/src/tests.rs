@@ -244,3 +244,14 @@ fn a_16_bit_shot_keeps_its_residuals_and_an_8_bit_one_writes_none() {
     let flat_back = from_bytes(&to_bytes(&flat).unwrap()).unwrap();
     assert!(!flat_back.is_deep() && flat_back.drawing(d).unwrap().tiles().all(|(_, t)| t.fine().is_none()));
 }
+
+#[test]
+fn an_oversized_profile_entry_is_not_read_and_the_shot_falls_back_to_srgb() {
+    use tooncraft_doc::colour::{MAX_PROFILE_BYTES, ProfileChoice};
+    let mut p = sample();
+    // larger than the cap: the reader stops at MAX_PROFILE_BYTES instead of loading it
+    p.colour.working = ProfileChoice { id: String::new(), name: "huge".into(), icc: Some(std::sync::Arc::new(vec![1; MAX_PROFILE_BYTES + 1])), file: None };
+    let back = from_bytes(&to_bytes(&p).unwrap()).unwrap();
+    assert!(back.colour.working.is_srgb());
+    assert_eq!(back.layers.len(), p.layers.len());
+}

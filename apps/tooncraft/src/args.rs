@@ -31,6 +31,7 @@ Options:
   --rulers                   start with a straight ruler and two-point perspective rulers on
   --vector-lines             show View ▸ Vector Lines (the centre lines of vector drawings)
   --soft-proof               soft proofing on the canvas with the gamut warning (View ▸ Soft Proof)
+  --dual-tip                 give the chalk a dual tip and open the brush editor's Dual tip section
   --thumbnails               start with drawing thumbnails in the timeline
   --light                    light theme
   --fx <IDS>                 add effects to the current layer (comma-separated ids such as lens_flare,
@@ -69,6 +70,7 @@ pub struct Cli {
     pub rulers: bool,
     pub vector_lines: bool,
     pub soft_proof: bool,
+    pub dual_tip: bool,
     /// Effect ids added to the current layer at launch (screenshots).
     pub fx: Vec<String>,
     /// A right-click menu to open at start (for screenshots of the menus).
@@ -140,6 +142,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Launch, String> {
             "--rulers" => cli.rulers = true,
             "--vector-lines" => cli.vector_lines = true,
             "--soft-proof" => cli.soft_proof = true,
+            "--dual-tip" => cli.dual_tip = true,
             "--thumbnails" => cli.thumbnails = true,
             "--select" => {
                 let v = it.next().ok_or("--select needs A..B")?;

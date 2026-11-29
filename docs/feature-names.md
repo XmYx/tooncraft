@@ -45,6 +45,7 @@ are due in the pull request that proposes ToonCraft. Until then every label is p
 | Key, Breakdown, Inbetween, Spacing chart, Add Inbetweens, Re-time Between Keys, Timing preset, On ones / twos, Slow start / end | Traditional animation terms and our wording | Use (common) |
 | Clip to the layer below, Fold, Lock, Show layers labelled | Descriptive | Use |
 | Peg, Hangs from, Pivot, Motion path | Traditional animation terms (the peg bar) and generic motion words | Use (common) |
+| Colour Management, Working space, Assign / Convert to profile, Display profile, Soft Proof, Gamut warning, Rendering intent, Black point compensation | Standard colour-management terms (ICC specification) used descriptively by many apps | Use (common) |
 | Ease in, Ease out, Ease in and out, Hold, Custom curve | Generic animation timing words | Use (common) |
 | Depth, Shake, Add Shake Here | Generic film words | Use |
 | Fill every drawing of the layer | Our wording | Use |
@@ -55,6 +56,7 @@ are due in the pull request that proposes ToonCraft. Until then every label is p
 | Drawing Library (panel), Add Frames to Library, Insert Item, Insert Item Linked, Remove from Library | Generic library words and our wording | Use (common) |
 | Animated WebP (lossless or lossy), WebP Image, TGA Sequence, TIFF Sequence, Layered PSD / PSB, All Frames | Format names (rule 3: formats we support) and our wording | Use |
 | Dynamics, Curve, Scatter, Jitter, Tip shape, Roundness, Tip angle | Generic brush words; our wording for the per-input response curves | Use |
+| Dual tip, Second tip; masking "Both tips", "The fainter tip", "Cut out by the second tip" | Plain words for a second tip masking the first; avoids the reference apps' names for it | Use |
 | Grain texture, Grain from Image, Canvas weave, Speckle, Clouds | Descriptive | Use |
 | Wet mixing, Colour pickup, Watercolour, Smudge, Smear fade | Generic painting words | Use (common) |
 | Undo History, Step, Recent colours, Blur, Fine blur | Generic words | Use (common) |
