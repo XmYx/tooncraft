@@ -47,18 +47,7 @@ fn catalog() -> Vec<Bindable> {
 
 /// Where the user's shortcut changes are kept.
 pub fn overrides_path() -> Option<PathBuf> {
-    if let Some(d) = std::env::var_os("TOONCRAFT_CONFIG_DIR").filter(|d| !d.is_empty()) {
-        return Some(PathBuf::from(d).join("shortcuts.json"));
-    }
-    let home = |v: &str| std::env::var_os(v).filter(|d| !d.is_empty()).map(PathBuf::from);
-    let base = if cfg!(target_os = "windows") {
-        home("APPDATA").map(|d| d.join("ToonCraft"))
-    } else if cfg!(target_os = "macos") {
-        home("HOME").map(|d| d.join("Library/Application Support/ToonCraft"))
-    } else {
-        home("XDG_CONFIG_HOME").or_else(|| home("HOME").map(|h| h.join(".config"))).map(|d| d.join("tooncraft"))
-    };
-    base.map(|b| b.join("shortcuts.json"))
+    tooncraft_interop::control::config_dir().map(|d| d.join("shortcuts.json"))
 }
 
 pub struct Keys {

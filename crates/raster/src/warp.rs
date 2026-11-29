@@ -28,6 +28,8 @@ impl Surface {
         }
         let (ox, oy) = (origin.0 as f32, origin.1 as f32);
         let (sw, sh) = (self.width(), self.height());
+        let deep = dst.fine.is_some() && tint.is_none();
+        let o16 = (opacity.clamp(0.0, 1.0) * 65535.0).round() as u16;
         for (index, _) in self.tiles() {
             let (tx, ty) = self.tile_coords(index);
             let (x0, y0) = ((tx * TILE) as f32, (ty * TILE) as f32);
@@ -50,6 +52,15 @@ impl Surface {
                     let (sx, sy) = inv.apply(x as f32 + 0.5 + ox, y as f32 + 0.5 + oy);
                     // each output pixel belongs to the one tile its source position falls in
                     if !(sx >= x0 && sx < x1 && sy >= y0 && sy < y1) {
+                        continue;
+                    }
+                    if deep {
+                        let s = self.sample16(sx, sy);
+                        if s[3] != 0 {
+                            let i = y as usize * dst.width as usize + x as usize;
+                            let d = crate::deep::get(&dst.data, dst.fine.as_deref(), i);
+                            crate::deep::put(&mut dst.data, dst.fine.as_deref_mut(), i, crate::deep::over16(d, crate::deep::scale16(s, o16)));
+                        }
                         continue;
                     }
                     let s = self.sample(sx, sy);
@@ -187,6 +198,24 @@ impl Surface {
             }
         }
         visits
+    }
+
+    /// Bilinear sample in premultiplied RGBA16 (see [`Surface::sample`]).
+    pub fn sample16(&self, x: f32, y: f32) -> [u16; 4] {
+        let (fx, fy) = (x - 0.5, y - 0.5);
+        let (x0, y0) = (fx.floor(), fy.floor());
+        let (wx, wy) = (fx - x0, fy - y0);
+        let (ix, iy) = (x0 as i64, y0 as i64);
+        let get = |x: i64, y: i64| self.pixel16(x, y).map(|c| c as f32);
+        let (p00, p10, p01, p11) = (get(ix, iy), get(ix + 1, iy), get(ix, iy + 1), get(ix + 1, iy + 1));
+        let mut out = [0u16; 4];
+        for k in 0..4 {
+            let top = p00[k] + (p10[k] - p00[k]) * wx;
+            let bottom = p01[k] + (p11[k] - p01[k]) * wx;
+            out[k] = (top + (bottom - top) * wy).round().clamp(0.0, 65535.0) as u16;
+        }
+        let a = out[3];
+        [out[0].min(a), out[1].min(a), out[2].min(a), a]
     }
 
     /// Bilinear sample at a position in pixels (centres at +0.5); transparent outside.
