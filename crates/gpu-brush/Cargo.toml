@@ -18,7 +18,7 @@ tooncraft-raster = { workspace = true }
 # No backend is turned on here: the app's device (eframe's) brings its own.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
-pollster = "0.4"
+pollster = "1.0"
 
 [dev-dependencies]
 tooncraft-brush = { workspace = true }
