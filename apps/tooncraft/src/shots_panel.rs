@@ -33,28 +33,43 @@ pub fn panel(app: &mut ToonApp, ui: &mut Ui) {
     let at = list.iter().position(|s| s.current).unwrap_or(0);
     ui.label(if list.len() == 1 { tl!("One shot in this project").to_string() } else { tlf!("{n} shots in this project", n = list.len()) });
     let mut go = None;
+    let mut nest = None;
     egui::ScrollArea::vertical().id_salt("shots-list").max_height(ui.available_height() * 0.6).show(ui, |ui| {
         for (i, s) in list.iter().enumerate() {
-            let text = tlf!("{n}. {name} ({frames} frames)", n = i + 1, name = s.name.clone(), frames = s.length);
-            let r = ui.selectable_label(s.current, text).on_hover_text(tl!("Edit this shot"));
-            if r.clicked() && !s.current {
-                go = Some(s.id);
-            }
-            // the shot menu acts on the edited shot: right-click edits the shot first
-            if r.secondary_clicked() && !s.current {
-                go = Some(s.id);
-            }
-            if s.current {
-                crate::context_menus::attach(ui, &r, "shot", |ui| {
-                    crate::menus::context(ui, app, MENU);
-                });
-            }
+            ui.horizontal(|ui| {
+                let text = tlf!("{n}. {name} ({frames} frames)", n = i + 1, name = s.name.clone(), frames = s.length);
+                let r = ui.selectable_label(s.current, text).on_hover_text(tl!("Edit this shot"));
+                // the shot menu acts on the edited shot: right-click edits the shot first
+                if (r.clicked() || r.secondary_clicked()) && !s.current {
+                    go = Some(s.id);
+                }
+                if s.current {
+                    crate::context_menus::attach(ui, &r, "shot", |ui| {
+                        crate::menus::context(ui, app, MENU);
+                    });
+                }
+                if !s.current
+                    && ui
+                        .small_button(tlf!("Nest {name} Here", name = s.name.clone()))
+                        .on_hover_text(tl!("Show this shot as a layer of the edited shot, from the current frame"))
+                        .clicked()
+                {
+                    nest = Some(s.id);
+                }
+            });
         }
     });
     if let Some(id) = go {
         switch(app, id);
         return;
     }
+    if let Some(shot) = nest {
+        let start = app.frame;
+        if app.run(Command::NestShot { shot, start, looped: false }) {
+            app.layer = app.engine.project.layers.len().saturating_sub(1);
+        }
+    }
+    nested_layers(app, ui);
     ui.separator();
     // the edited shot's name, applied when the field is left or Enter is pressed
     let typed = ui.data_mut(|d| d.get_temp::<(ShotId, String)>(name_id()));
@@ -100,6 +115,31 @@ pub fn panel(app: &mut ToonApp, ui: &mut Ui) {
     });
 }
 
+/// The edited shot's nested-sequence layers: where each starts and whether it loops.
+fn nested_layers(app: &mut ToonApp, ui: &mut Ui) {
+    let nested: Vec<(usize, String, tooncraft_doc::shots::Sequence)> =
+        app.engine.project.layers.iter().enumerate().filter_map(|(i, l)| l.sequence.map(|s| (i, l.name.clone(), s))).collect();
+    if nested.is_empty() {
+        return;
+    }
+    ui.separator();
+    ui.label(tl!("Shots nested in this shot"));
+    let last = app.engine.project.length().max(1);
+    for (layer, name, s) in nested {
+        ui.horizontal(|ui| {
+            ui.label(name.clone());
+            let mut start = s.start + 1;
+            let l = ui.label(tl!("Starts at frame"));
+            let r = ui.add(egui::DragValue::new(&mut start).range(1..=last)).labelled_by(l.id);
+            let mut looped = s.looped;
+            let c = ui.checkbox(&mut looped, tlf!("Loop {name}", name = name.clone()));
+            let changed = (r.changed() && !r.dragged()) || r.drag_stopped() || c.changed();
+            if changed && (start - 1 != s.start || looped != s.looped) {
+                app.run(Command::SetLayerSequence { layer, sequence: Some(tooncraft_doc::shots::Sequence { start: start - 1, looped, ..s }) });
+            }
+        });
+    }
+}
 /// Where the edited shot sits in the list, and the list's length.
 fn place(app: &ToonApp) -> (usize, usize) {
     let list = app.engine.project.shot_list();
@@ -174,8 +214,52 @@ pub const MENU: &[&str] = &[
     "shot.previous",
     "shot.next",
     crate::menus::SEP,
+    "shot.nest_next",
+    "shot.sequence_start_here",
+    "shot.sequence_loop",
+    crate::menus::SEP,
     "shot.move_up",
     "shot.move_down",
     crate::menus::SEP,
     "shot.remove",
 ];
+
+/// `shot.nest_next`: the shot after the edited one (or the one before) as a new layer here, from
+/// the current frame.
+pub fn nest_next(app: &mut ToonApp) {
+    let (at, _) = place(app);
+    let list = app.engine.project.shot_list();
+    let Some(shot) = list.get(at + 1).or_else(|| at.checked_sub(1).and_then(|i| list.get(i))).map(|s| s.id) else { return };
+    let start = app.frame;
+    if app.run(Command::NestShot { shot, start, looped: false }) {
+        app.layer = app.engine.project.layers.len().saturating_sub(1);
+    }
+}
+
+/// The current layer's nested sequence, if it shows another shot.
+fn current_sequence(app: &ToonApp) -> Option<tooncraft_doc::shots::Sequence> {
+    app.engine.project.layers.get(app.layer).and_then(|l| l.sequence)
+}
+
+/// `shot.sequence_start_here`: the current nested-shot layer starts at the current frame.
+pub fn sequence_start_here(app: &mut ToonApp) {
+    if let Some(s) = current_sequence(app) {
+        let (layer, start) = (app.layer, app.frame);
+        app.run(Command::SetLayerSequence { layer, sequence: Some(tooncraft_doc::shots::Sequence { start, ..s }) });
+    }
+}
+
+/// `shot.sequence_loop`: loop the current nested-shot layer, or not.
+pub fn sequence_loop(app: &mut ToonApp) {
+    if let Some(s) = current_sequence(app) {
+        let layer = app.layer;
+        app.run(Command::SetLayerSequence { layer, sequence: Some(tooncraft_doc::shots::Sequence { looped: !s.looped, ..s }) });
+    }
+}
+
+pub fn is_nested_layer(app: &ToonApp) -> Result<(), String> {
+    if current_sequence(app).is_some() { Ok(()) } else { Err(tl!("The current layer does not show another shot").to_string()) }
+}
+pub fn is_looped(app: &ToonApp) -> bool {
+    current_sequence(app).is_some_and(|s| s.looped)
+}
