@@ -332,6 +332,10 @@ pub static ALL: &[Cmd] = &[
         }),
         |a| a.engine.project.onion.enabled,
     ),
+    cmd("camera.open", tlm!("Camera Capture…"), Some(Icon::Camera), G::File, NoKey, |a, _, _| a.camera.open = true),
+    when(cmd("camera.capture", tlm!("Capture Frame"), None, G::File, NoKey, |a, _, _| crate::camera_capture::capture(a)), |a| {
+        if a.camera.live.is_some() { Ok(()) } else { Err(tl!("Start a camera or a watched folder first").to_string()) }
+    }),
     when(cmd("view.curves_fit", tlm!("Fit Curves View"), None, G::View, NoKey, |a, _, _| crate::curves::command_fit(a)), crate::curves::has_curves),
     when(cmd("view.curves_zoom_in", tlm!("Zoom Curves In"), None, G::View, NoKey, |a, _, _| crate::curves::command_zoom(a, 0.8)), crate::curves::has_curves),
     when(cmd("view.curves_zoom_out", tlm!("Zoom Curves Out"), None, G::View, NoKey, |a, _, _| crate::curves::command_zoom(a, 1.25)), crate::curves::has_curves),
