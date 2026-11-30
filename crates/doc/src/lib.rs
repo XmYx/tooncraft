@@ -32,7 +32,7 @@ pub mod sound;
 pub mod symmetry;
 pub mod timing;
 
-pub use camera::{Camera, CameraCut, CameraKey, CameraValue, Shake, ShotCamera};
+pub use camera::{Camera, CameraCut, CameraKey, CameraValue, Shake, ShotCamera, TurnKey, View3d};
 pub use exposure::{Cell, ExposureError, reverse_cells};
 pub use markers::{MAX_MARKER_TEXT, MAX_MARKERS, MAX_NAME, parse_timecode, timecode};
 pub use onion::{
@@ -40,7 +40,7 @@ pub use onion::{
     PickError, Pin, PinShift,
 };
 pub use peg::{Channel, Ease, Peg, PegId, PegKey};
-pub use render::{RenderOptions, render_camera, render_comp_node, render_frame, render_region};
+pub use render::{RenderOptions, render_camera, render_comp_node, render_frame, render_region, render_space};
 pub use sound::{AudioTrack, Soundtrack, VolumeKey};
 pub use timing::{Mark, TimingPreset};
 pub use tooncraft_raster::select::Affine;
@@ -145,6 +145,8 @@ pub enum DocError {
     TooManyShots,
     #[error("the shot being edited cannot be removed; switch to another shot first")]
     CurrentShot,
+    #[error("too many {0} (at most 10000)")]
+    TooMany(&'static str),
     #[error("no keys were given to move")]
     NoKeysChosen,
 }

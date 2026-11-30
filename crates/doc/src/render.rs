@@ -4,6 +4,7 @@
 //! drawn on its own (through its transform), run through its effect stack (which may read the
 //! composite under it), and then composited with its opacity and blend mode.
 
+use tooncraft_raster::projective::Warp;
 use tooncraft_raster::select::Affine;
 use tooncraft_raster::{BlendMode, RgbaImage, Surface, premultiply};
 
@@ -94,15 +95,16 @@ fn background8(p: &Project, origin: (u32, u32), w: u32, h: u32, paper: bool) -> 
     img
 }
 
-fn draw(s: &Surface, img: &mut RgbaImage, origin: (u32, u32), t: Option<&Affine>, opacity: f32, tint: Option<[u8; 3]>) {
+fn draw(s: &Surface, img: &mut RgbaImage, origin: (u32, u32), t: Option<&Warp>, opacity: f32, tint: Option<[u8; 3]>) {
     match t {
         None => s.composite_region(img, origin.0, origin.1, opacity, tint),
-        Some(t) => s.composite_affine(img, origin, t, opacity, tint),
+        Some(t) => s.composite_warp(img, origin, t, opacity, tint),
     }
 }
 
 /// `t`, or nothing when it is the identity (the fast, exact copy).
-fn non_identity(t: Affine) -> Option<Affine> {
+fn non_identity(t: Warp) -> Option<Warp> {
+    let t = t.simplified();
     if t.is_identity(1e-6) { None } else { Some(t) }
 }
 
@@ -119,12 +121,12 @@ pub fn render_region(p: &Project, frame: u32, rect: (u32, u32, u32, u32), o: Ren
     }
     let mut img = background(p, (x, y), w, h, o.paper, o.deep);
     let space = o.space.unwrap_or(Affine::IDENTITY);
-    let map = |li: usize, f: u32| non_identity(p.layer_transform(li, f).then(&space));
+    let map = |li: usize, f: u32| non_identity(Warp::Affine(p.layer_transform(li, f).then(&space)));
     if o.light_table && p.light_table.enabled {
         for pin in &p.light_table.pins {
             let Some(li) = p.layer_index(pin.layer) else { continue };
             if let Some(s) = p.drawing_at(li, pin.frame).and_then(|d| p.drawing(d)) {
-                let t = p.pin_transform(li, pin).then(&space);
+                let t = Warp::Affine(p.pin_transform(li, pin).then(&space));
                 draw(s, &mut img, (x, y), non_identity(t).as_ref(), p.light_table.opacity, Some(p.light_table.tint));
             }
         }
@@ -185,7 +187,7 @@ pub fn render_region(p: &Project, frame: u32, rect: (u32, u32, u32, u32), o: Ren
 /// layer, `Some(None)`: drawn as is). Layers a matte clips are composited on their own and cut
 /// by the matte; the matte itself is not drawn. A layer with clipping layers above it is
 /// composited with them as a group (see [`crate::Layer::clip`]).
-fn layers(p: &Project, frame: u32, img: &mut RgbaImage, origin: (u32, u32), o: RenderOptions, map: impl Fn(usize, u32) -> Option<Option<Affine>>) {
+fn layers(p: &Project, frame: u32, img: &mut RgbaImage, origin: (u32, u32), o: RenderOptions, map: impl Fn(usize, u32) -> Option<Option<Warp>>) {
     let only = o.only_layer;
     let owners = p.matte_owners();
     let (w, h) = (img.width, img.height);
@@ -272,7 +274,7 @@ fn draw_layer(
     o: RenderOptions,
     mode: BlendMode,
     opacity: f32,
-    map: &impl Fn(usize, u32) -> Option<Option<Affine>>,
+    map: &impl Fn(usize, u32) -> Option<Option<Warp>>,
 ) {
     let Some(layer) = p.layers.get(li) else { return };
     // a nested sequence shows another shot's frame instead of a drawing
@@ -345,7 +347,7 @@ fn time_picture(
     origin: (u32, u32),
     (w, h): (u32, u32),
     time: &[tooncraft_fx::EffectKind],
-    map: &impl Fn(usize, u32) -> Option<Option<Affine>>,
+    map: &impl Fn(usize, u32) -> Option<Option<Warp>>,
 ) -> RgbaImage {
     use tooncraft_fx::EffectKind as K;
     let last = p.length().saturating_sub(1);
@@ -396,10 +398,8 @@ fn time_picture(
 }
 
 /// `a` and `b` mixed `t` of the way, entry by entry (`None`: the identity).
-fn lerp_affine(a: Option<Affine>, b: Option<Affine>, t: f32) -> Affine {
-    let (a, b) = (a.unwrap_or(Affine::IDENTITY), b.unwrap_or(Affine::IDENTITY));
-    let l = |x: f32, y: f32| x + (y - x) * t;
-    Affine { a: l(a.a, b.a), b: l(a.b, b.b), c: l(a.c, b.c), d: l(a.d, b.d), tx: l(a.tx, b.tx), ty: l(a.ty, b.ty) }
+fn lerp_warp(a: Option<Warp>, b: Option<Warp>, t: f32) -> Warp {
+    a.unwrap_or(Warp::IDENTITY).lerp(&b.unwrap_or(Warp::IDENTITY), t)
 }
 
 /// Layer `li`'s drawing at `frame` averaged over `samples` transforms of a shutter `shutter`
@@ -414,15 +414,14 @@ fn motion_blur(
     (w, h): (u32, u32),
     shutter: f32,
     samples: u32,
-    map: &impl Fn(usize, u32) -> Option<Option<Affine>>,
+    map: &impl Fn(usize, u32) -> Option<Option<Warp>>,
 ) -> Option<RgbaImage> {
     let s = p.layers.get(li)?.drawing_at(frame).and_then(|d| p.drawing(d))?;
     let now = map(li, frame)?;
     let next = if frame + 1 < p.length() { map(li, frame + 1).unwrap_or(now) } else { now };
     let prev = frame.checked_sub(1).and_then(|f| map(li, f)).unwrap_or(now);
-    let id = |t: Option<Affine>| t.unwrap_or(Affine::IDENTITY);
-    let same = |a: Affine, b: Affine| [a.a - b.a, a.b - b.b, a.c - b.c, a.d - b.d, a.tx - b.tx, a.ty - b.ty].iter().all(|d| d.abs() < 1e-4);
-    if same(id(next), id(now)) && same(id(prev), id(now)) {
+    let id = |t: Option<Warp>| t.unwrap_or(Warp::IDENTITY);
+    if id(next).same(&id(now)) && id(prev).same(&id(now)) {
         return None;
     }
     let n = samples.clamp(2, tooncraft_fx::MAX_BLUR_SAMPLES);
@@ -430,7 +429,7 @@ fn motion_blur(
     let mut one = RgbaImage::transparent(w, h);
     for i in 0..n {
         let at = -shutter / 2.0 + shutter * i as f32 / (n - 1) as f32;
-        let t = if at >= 0.0 { lerp_affine(now, next, at.min(1.0)) } else { lerp_affine(now, prev, (-at).min(1.0)) };
+        let t = if at >= 0.0 { lerp_warp(now, next, at.min(1.0)) } else { lerp_warp(now, prev, (-at).min(1.0)) };
         one.data.fill(0);
         draw(s, &mut one, origin, non_identity(t).as_ref(), 1.0, None);
         for (acc, v) in sum.iter_mut().zip(&one.data) {
@@ -465,7 +464,7 @@ fn adjust(
     origin: (u32, u32),
     o: RenderOptions,
     opacity: f32,
-    map: &impl Fn(usize, u32) -> Option<Option<Affine>>,
+    map: &impl Fn(usize, u32) -> Option<Option<Warp>>,
 ) {
     let Some(layer) = p.layers.get(li) else { return };
     if !o.effects || !tooncraft_fx::is_active(&layer.effects) {
@@ -506,7 +505,7 @@ fn source_images(
     origin: (u32, u32),
     size: (u32, u32),
     part: (u32, u32, u32, u32),
-    map: &impl Fn(usize, u32) -> Option<Option<Affine>>,
+    map: &impl Fn(usize, u32) -> Option<Option<Warp>>,
 ) -> Vec<(u64, RgbaImage)> {
     let Some(layer) = p.layers.get(li) else { return Vec::new() };
     tooncraft_fx::source_layers(&layer.effects)
@@ -531,7 +530,7 @@ fn apply_matte(
     img: &mut RgbaImage,
     origin: (u32, u32),
     o: RenderOptions,
-    map: &impl Fn(usize, u32) -> Option<Option<Affine>>,
+    map: &impl Fn(usize, u32) -> Option<Option<Warp>>,
 ) {
     let Some(ml) = p.layers.get(m) else { return };
     let (visible, opacity) = p.effective_at(ml, frame);
@@ -618,9 +617,41 @@ pub fn render_camera(p: &Project, frame: u32, o: RenderOptions) -> RgbaImage {
         let depth = p.layers.get(li).map(|l| l.depth).unwrap_or(0.0);
         // the camera of this frame's cut, at the frame being drawn (time effects draw other
         // frames through the same camera, so a trail never crosses a cut)
-        let cam = camera.layer_map(f, w, h, depth)?;
-        Some(Some(p.layer_transform(li, f).then(&cam)))
+        let cam = camera.layer_warp(f, w, h, depth)?;
+        Some(Some(cam.after(&p.layer_transform(li, f))))
     });
+    out
+}
+
+/// Most pixels a space picture may have.
+pub const MAX_SPACE_PIXELS: u64 = 4096 * 4096;
+
+/// The layered scene seen from anywhere: each visible layer's drawing at `frame` (through its
+/// pegs, without effects) as a card at its depth, filmed through `view` onto a transparent
+/// `w`×`h` picture, farthest card first. The second view's Space look shows the shot this way,
+/// with the camera drawn in it. Mattes, adjustment layers and hidden layers are left out.
+pub fn render_space(p: &Project, frame: u32, view: &crate::camera::View3d, (w, h): (u32, u32)) -> RgbaImage {
+    if w == 0 || h == 0 || w as u64 * h as u64 > MAX_SPACE_PIXELS {
+        return RgbaImage::transparent(w.min(1), h.min(1));
+    }
+    let mut out = RgbaImage::transparent(w, h);
+    let (cw, ch) = (p.width() as f32, p.height() as f32);
+    // the cards in order, farthest from the eye first (by the card's centre)
+    let mut cards: Vec<(f64, usize)> = p
+        .layers
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.matte.is_none() && !l.adjustment && p.effective_at(l, frame).0)
+        .map(|(li, l)| (view.to_camera(view.card_point(cw / 2.0, ch / 2.0, l.depth))[2], li))
+        .collect();
+    cards.sort_by(|a, b| b.0.total_cmp(&a.0));
+    for (_, li) in cards {
+        let Some(layer) = p.layers.get(li) else { continue };
+        let Some(s) = layer.drawing_at(frame).and_then(|d| p.drawing(d)) else { continue };
+        let opacity = p.effective_at(layer, frame).1;
+        let map = Warp::Projective(view.plane(layer.depth)).after(&p.layer_transform(li, frame));
+        s.composite_warp(&mut out, (0, 0), &map, opacity, None);
+    }
     out
 }
 
@@ -749,6 +780,32 @@ mod tests {
         assert!(moved.pixel(22, 12)[0] < 50, "the drawing plane slides 10 px");
         let far = moved.pixel(16, 12)[0];
         assert!(far > 50 && far < 200, "the far plane slides 5 px: {far}");
+    }
+
+    #[test]
+    fn the_space_picture_shows_cards_at_their_depth_from_anywhere() {
+        let (mut p, _) = dot_project();
+        p.layers[0].depth = 1.0;
+        // straight on from the camera's rest position, the space picture is the flat frame's
+        let rest = p.camera.view3d(0, p.width(), p.height());
+        let flat = render_frame(&p, 0, RenderOptions { paper: false, ..Default::default() });
+        let space = render_space(&p, 0, &rest, (p.width(), p.height()));
+        let diff = flat.data.iter().zip(&space.data).filter(|(a, b)| (**a as i32 - **b as i32).abs() > 2).count();
+        assert!(diff < 40, "{diff} bytes differ");
+        // turned left, the dot moves right and stays in view
+        let mut cam = crate::Camera::default();
+        cam.set_turn(crate::TurnKey { frame: 0, pan: -20.0, tilt: 0.0, fov: crate::camera::DEFAULT_FOV });
+        let side = render_space(&p, 0, &cam.view3d(0, p.width(), p.height()), (p.width(), p.height()));
+        let ink_x = |img: &RgbaImage| {
+            let xs: Vec<u32> =
+                (0..img.height).flat_map(|y| (0..img.width).map(move |x| (x, y))).filter(|(x, y)| img.pixel(*x, *y)[3] > 0).map(|(x, _)| x).collect();
+            (xs.len(), xs.iter().sum::<u32>() as f32 / xs.len().max(1) as f32)
+        };
+        let ((n0, x0), (n1, x1)) = (ink_x(&space), ink_x(&side));
+        assert!(n0 > 0 && n1 > 0 && x1 > x0 + 5.0, "{n0} {x0} → {n1} {x1}");
+        // hostile sizes give an empty picture, not a huge one
+        assert_eq!(render_space(&p, 0, &rest, (0, 10)).width, 0);
+        assert!(render_space(&p, 0, &rest, (100_000, 100_000)).data.len() <= 4);
     }
 
     #[test]

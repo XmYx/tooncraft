@@ -1,0 +1,1 @@
+- 2026-11-29: Graph editor: zoom, pan and Fit View, box choosing, tangents dragged on the curve, and effect settings keyed in the Curves panel (`move_effect_keys`, `remove_effect_keys`).
