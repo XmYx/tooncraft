@@ -2092,6 +2092,9 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
         }
         Command::ExportRig { peg, path, frame } => {
             frame_ok(e, frame)?;
+            if !std::path::Path::new(&path).extension().is_some_and(|x| x.eq_ignore_ascii_case("glb")) {
+                return Err(EngineError::Import(format!("{path}: a rig for 3D apps is written as a .glb file")));
+            }
             let sk = crate::rig_exchange::skeleton_from_pegs(&e.project, peg, frame, frame).ok_or(DocError::NoPeg(peg.0))?;
             let bytes = crate::rig_exchange::skeleton_glb(&sk)?;
             craft_atomic::atomic_write(std::path::Path::new(&path), &bytes).map_err(|err| EngineError::Import(format!("{path}: {err}")))?;

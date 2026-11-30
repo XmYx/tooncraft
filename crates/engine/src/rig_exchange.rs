@@ -9,7 +9,9 @@
 //! frame become the joint's placement (1 unit is [`PIXELS_PER_UNIT`] canvas pixels, y up).
 //!
 //! The file formats themselves are read and written by `craft-mesh`; this module only knows the
-//! neutral [`Skeleton`]. Everything is bounded: [`MAX_JOINTS`] joints, frames cut to the shot,
+//! neutral [`Skeleton`]. glTF and GLB bring their skins and animation; FBX brings its node
+//! hierarchy in the rest pose only (the shared FBX reader reads no skins or animation stacks).
+//! Going out, pivots and turns are written; peg scale and skew are not. Everything is bounded: [`MAX_JOINTS`] joints, frames cut to the shot,
 //! parent links that loop or point outside are cut.
 
 use tooncraft_doc::peg::{self, MAX_PEG_DEPTH, PegId, PegKey};
@@ -317,11 +319,12 @@ fn sample(c: &craft_mesh::Channel, width: usize, time: f32) -> Option<Vec<f64>> 
     if i >= n {
         return at(n - 1);
     }
-    let (a, b) = (at(i - 1)?, at(i)?);
+    let before = i.checked_sub(1)?;
+    let (a, b) = (at(before)?, at(i)?);
     if c.interpolation == craft_mesh::Interpolation::Step {
         return Some(a);
     }
-    let (ta, tb) = (*c.times.get(i - 1)?, *c.times.get(i)?);
+    let (ta, tb) = (*c.times.get(before)?, *c.times.get(i)?);
     let t = if tb > ta { ((time - ta) / (tb - ta)) as f64 } else { 0.0 };
     let mut v: Vec<f64> = a.iter().zip(&b).map(|(x, y)| x + (y - x) * t).collect();
     if width == 4 {
@@ -338,10 +341,38 @@ fn sample(c: &craft_mesh::Channel, width: usize, time: f32) -> Option<Vec<f64>> 
     Some(v)
 }
 
+/// Most node-frame steps (local placements plus their channel keys) one import may take.
+pub const MAX_SAMPLE_WORK: u64 = 50_000_000;
+/// Most joint placements (joints × frames) one import may keep.
+pub const MAX_PLACEMENTS: usize = 1_000_000;
+/// Deepest node hierarchy taken in.
+pub const MAX_DEPTH: usize = 64;
+
+/// Whether a channel can be sampled: it names a node that is there, its key times are finite and
+/// never go back, and it has exactly the values its keys need, all finite.
+fn usable(c: &craft_mesh::Channel, nodes: usize) -> bool {
+    let width = match c.path {
+        craft_mesh::ChannelPath::Rotation => 4,
+        _ => 3,
+    };
+    let per_key = width * if c.interpolation == craft_mesh::Interpolation::CubicSpline { 3 } else { 1 };
+    c.node < nodes
+        && !c.times.is_empty()
+        && c.times.iter().all(|t| t.is_finite())
+        && c.times.windows(2).all(|w| w[0] <= w[1])
+        && c.values.len() == c.times.len().saturating_mul(per_key)
+        && c.values.iter().all(|v| v.is_finite())
+}
+
 /// A scene's skeleton: the joints of its first skin, or every node when it has none; each
 /// joint's parent is its nearest ancestor that is a joint; world placements sampled at `fps`
 /// over the scene's first animation (or the rest pose alone), at most `max_frames` frames.
-pub fn skeleton_from_scene(scene: &craft_mesh::Scene, fps: f64, max_frames: usize) -> Option<Skeleton> {
+///
+/// Hostile input is bounded before any work: channels that cannot be sampled are left out,
+/// a hierarchy deeper than [`MAX_DEPTH`] or a loop is refused, and the sampling work and the
+/// placements kept are checked against [`MAX_SAMPLE_WORK`] and [`MAX_PLACEMENTS`] first. Each
+/// frame computes every node's local placement once and composes them parents first.
+pub fn skeleton_from_scene(scene: &craft_mesh::Scene, fps: f64, max_frames: usize) -> std::result::Result<Skeleton, String> {
     let n = scene.nodes.len();
     let mut parent: Vec<Option<usize>> = vec![None; n];
     for (i, node) in scene.nodes.iter().enumerate() {
@@ -354,67 +385,80 @@ pub fn skeleton_from_scene(scene: &craft_mesh::Scene, fps: f64, max_frames: usiz
             }
         }
     }
+    // depth of every node, refusing loops and hierarchies deeper than pegs can follow
+    let mut depth: Vec<usize> = vec![0; n];
+    for (i, d) in depth.iter_mut().enumerate() {
+        let mut at = parent.get(i).copied().flatten();
+        let mut steps = 0;
+        while let Some(p) = at {
+            steps += 1;
+            if steps > MAX_DEPTH || p == i {
+                return Err(format!("the node hierarchy is deeper than {MAX_DEPTH} or loops"));
+            }
+            at = parent.get(p).copied().flatten();
+        }
+        *d = steps;
+    }
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by_key(|i| depth.get(*i).copied().unwrap_or(0));
     let joints: Vec<usize> = match scene.skins.first() {
         Some(s) if !s.joints.is_empty() => s.joints.iter().copied().filter(|j| *j < n).take(MAX_JOINTS).collect(),
         _ => (0..n.min(MAX_JOINTS)).collect(),
     };
     if joints.is_empty() {
-        return None;
+        return Err("it holds no joints".into());
     }
-    let anim = scene.animations.first();
-    let length = anim.map(|a| a.channels.iter().filter_map(|c| c.times.last().copied()).fold(0.0f32, f32::max)).unwrap_or(0.0);
+    // the first animation's usable channels, by node
+    let mut by_node: Vec<Vec<&craft_mesh::Channel>> = vec![Vec::new(); n];
+    let mut keys = 0u64;
+    if let Some(a) = scene.animations.first() {
+        for c in a.channels.iter().filter(|c| usable(c, n)) {
+            keys = keys.saturating_add(c.times.len() as u64);
+            if let Some(v) = by_node.get_mut(c.node) {
+                v.push(c);
+            }
+        }
+    }
+    let length = by_node.iter().flatten().filter_map(|c| c.times.last().copied()).fold(0.0f32, f32::max);
     let fps = if fps.is_finite() && fps > 0.0 { fps } else { 24.0 };
-    let count = ((length as f64 * fps).floor() as usize + 1).clamp(1, max_frames.clamp(1, MAX_SAMPLED_FRAMES));
+    let count = ((length as f64 * fps).floor().min(MAX_SAMPLED_FRAMES as f64) as usize + 1).clamp(1, max_frames.clamp(1, MAX_SAMPLED_FRAMES));
+    // budgets, before anything is sampled or kept
+    let work = (count as u64).saturating_mul((n as u64).saturating_add(keys.min(u64::MAX / 2)));
+    if work > MAX_SAMPLE_WORK {
+        return Err(format!("its animation is too much to sample ({count} frames of {n} nodes)"));
+    }
+    if count.saturating_mul(joints.len()) > MAX_PLACEMENTS {
+        return Err(format!("{count} frames of {} joints is more than can be kept", joints.len()));
+    }
     let local = |node: usize, time: f32| -> Mat4 {
         let Some(nd) = scene.nodes.get(node) else { return IDENTITY };
         let Some(mut trs) = nd.trs else { return nd.transform };
-        if let Some(a) = anim {
-            for c in a.channels.iter().filter(|c| c.node == node) {
-                match c.path {
-                    craft_mesh::ChannelPath::Translation => {
-                        if let Some(v) = sample(c, 3, time) {
-                            trs.translation = [v[0], v[1], v[2]];
-                        }
+        for c in by_node.get(node).into_iter().flatten() {
+            match c.path {
+                craft_mesh::ChannelPath::Translation => {
+                    if let Some(v) = sample(c, 3, time) {
+                        trs.translation = [v[0], v[1], v[2]];
                     }
-                    craft_mesh::ChannelPath::Rotation => {
-                        if let Some(v) = sample(c, 4, time) {
-                            trs.rotation = [v[0], v[1], v[2], v[3]];
-                        }
+                }
+                craft_mesh::ChannelPath::Rotation => {
+                    if let Some(v) = sample(c, 4, time) {
+                        trs.rotation = [v[0], v[1], v[2], v[3]];
                     }
-                    craft_mesh::ChannelPath::Scale => {
-                        if let Some(v) = sample(c, 3, time) {
-                            trs.scale = [v[0], v[1], v[2]];
-                        }
+                }
+                craft_mesh::ChannelPath::Scale => {
+                    if let Some(v) = sample(c, 3, time) {
+                        trs.scale = [v[0], v[1], v[2]];
                     }
                 }
             }
         }
         trs.matrix()
     };
-    let world = |node: usize, time: f32| -> Mat4 {
-        let mut m = local(node, time);
-        let mut at = parent.get(node).copied().flatten();
-        let mut steps = 0;
-        while let Some(p) = at {
-            steps += 1;
-            if steps > 64 {
-                break;
-            }
-            m = craft_mesh::mat_mul(&local(p, time), &m);
-            at = parent.get(p).copied().flatten();
-        }
-        m
-    };
     let joint_parent = |node: usize| -> Option<usize> {
         let mut at = parent.get(node).copied().flatten();
-        let mut steps = 0;
         while let Some(p) = at {
             if let Some(k) = joints.iter().position(|j| *j == p) {
                 return Some(k);
-            }
-            steps += 1;
-            if steps > 64 {
-                return None;
             }
             at = parent.get(p).copied().flatten();
         }
@@ -422,8 +466,28 @@ pub fn skeleton_from_scene(scene: &craft_mesh::Scene, fps: f64, max_frames: usiz
     };
     let list: Vec<Joint> =
         joints.iter().map(|j| Joint { name: scene.nodes.get(*j).map(|nd| nd.name.clone()).unwrap_or_default(), parent: joint_parent(*j) }).collect();
-    let frames = (0..count).map(|f| joints.iter().map(|j| world(*j, (f as f64 / fps) as f32)).collect()).collect();
-    Skeleton { joints: list, frames }.sanitized(max_frames)
+    let mut frames: Vec<Vec<Mat4>> = Vec::with_capacity(count);
+    let mut world: Vec<Mat4> = vec![IDENTITY; n];
+    for f in 0..count {
+        let time = (f as f64 / fps) as f32;
+        for &i in &order {
+            let l = local(i, time);
+            let w = match parent.get(i).copied().flatten().and_then(|p| world.get(p)) {
+                Some(pw) => craft_mesh::mat_mul(pw, &l),
+                None => l,
+            };
+            if let Some(slot) = world.get_mut(i) {
+                *slot = w;
+            }
+        }
+        let placed: Vec<Mat4> = joints.iter().map(|j| world.get(*j).copied().unwrap_or(IDENTITY)).collect();
+        // a frame that cannot be placed would shift every frame after it: refuse instead
+        if !placed.iter().all(finite) {
+            return Err(format!("frame {} of its animation does not give finite placements", f + 1));
+        }
+        frames.push(placed);
+    }
+    Skeleton { joints: list, frames }.sanitized(max_frames).ok_or_else(|| "it holds no joints".into())
 }
 
 /// Read a glTF (`.gltf` with embedded buffers, `.glb`) or FBX file's skeleton (see
@@ -443,7 +507,7 @@ pub fn read_skeleton(path: &std::path::Path, fps: f64, max_frames: usize) -> Res
         _ => craft_mesh::gltf::read(&bytes, &limits, &mut craft_mesh::no_external),
     }
     .map_err(|e| EngineError::Import(format!("{shown}: {e}")))?;
-    skeleton_from_scene(&scene, fps, max_frames).ok_or_else(|| EngineError::Import(format!("{shown} holds no joints")))
+    skeleton_from_scene(&scene, fps, max_frames).map_err(|why| EngineError::Import(format!("{shown}: {why}")))
 }
 
 /// A skeleton's rest pose (its first frame) as a GLB of nodes in a hierarchy, one per joint,
@@ -656,7 +720,7 @@ mod tests {
         assert!((s2.0 - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-3 && (s2.1 - (2.0 - std::f64::consts::FRAC_1_SQRT_2)).abs() < 1e-3, "{s2:?}");
         // capped to the shot
         assert_eq!(skeleton_from_scene(&leg_scene(), 4.0, 2).unwrap().frames.len(), 2);
-        assert!(skeleton_from_scene(&craft_mesh::Scene::default(), 24.0, 10).is_none());
+        assert!(skeleton_from_scene(&craft_mesh::Scene::default(), 24.0, 10).is_err());
     }
 
     #[test]
@@ -726,5 +790,69 @@ mod command_tests {
         assert!(b.apply(Command::ImportRig { path: junk.to_string_lossy().into_owned(), plane: Default::default(), frame: 0 }).is_err());
         assert!(b.apply(Command::ImportRig { path: "x.glb".into(), plane: Default::default(), frame: 99 }).is_err(), "past the end");
         assert_eq!((b.undo_len(), b.project.pegs.len()), (depth, 0));
+    }
+
+    #[test]
+    fn hostile_scenes_are_bounded_before_any_work() {
+        // a NaN first key time, keys that go back and a short value list: those channels are left out
+        let mut sc = super::tests_support::leg();
+        let good = sc.animations[0].channels[0].clone();
+        let mut nan = good.clone();
+        nan.times = vec![f32::NAN, 1.0];
+        let mut back = good.clone();
+        back.times = vec![1.0, 0.0];
+        let mut short = good.clone();
+        short.values.pop();
+        sc.animations[0].channels = vec![nan, back, short];
+        let sk = super::skeleton_from_scene(&sc, 24.0, 100).unwrap();
+        assert_eq!(sk.frames.len(), 1, "no usable channel: the rest pose alone");
+        // a hierarchy deeper than pegs follow is refused
+        let deep = craft_mesh::Scene {
+            nodes: (0..80).map(|i| craft_mesh::Node { children: if i < 79 { vec![i + 1] } else { vec![] }, ..super::tests_support::node("n") }).collect(),
+            roots: vec![0],
+            ..Default::default()
+        };
+        assert!(super::skeleton_from_scene(&deep, 24.0, 10).unwrap_err().contains("deeper"));
+        // ten thousand channels on a long clip: over the budget, refused before sampling
+        let mut heavy = super::tests_support::leg();
+        let mut long = good.clone();
+        long.times = vec![0.0, 1000.0];
+        heavy.animations[0].channels = vec![long; 10_000];
+        assert!(super::skeleton_from_scene(&heavy, 24.0, super::MAX_SAMPLED_FRAMES).is_err());
+        // a placement that is not finite is refused, not dropped (it would shift the timing)
+        let mut bad = super::tests_support::leg();
+        bad.nodes[2].trs = None;
+        bad.nodes[2].transform[12] = f64::INFINITY;
+        assert!(super::skeleton_from_scene(&bad, 24.0, 10).is_err());
+    }
+}
+
+#[cfg(test)]
+mod tests_support {
+    pub fn node(name: &str) -> craft_mesh::Node {
+        craft_mesh::Node { name: name.into(), transform: super::IDENTITY, trs: None, camera: None, light: None, mesh: None, skin: None, children: vec![] }
+    }
+
+    /// The leg scene of the tests: a hip, a thigh swinging a quarter turn over a second, a shin.
+    pub fn leg() -> craft_mesh::Scene {
+        use craft_mesh::{Animation, Channel, ChannelPath, Interpolation, Trs};
+        let at = |name: &str, t: [f64; 3], children: Vec<usize>| {
+            let trs = Trs { translation: t, rotation: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3] };
+            craft_mesh::Node { transform: trs.matrix(), trs: Some(trs), children, ..node(name) }
+        };
+        let h = std::f32::consts::FRAC_1_SQRT_2;
+        let swing = Channel {
+            node: 1,
+            path: ChannelPath::Rotation,
+            interpolation: Interpolation::Linear,
+            times: vec![0.0, 1.0],
+            values: vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, h, h],
+        };
+        craft_mesh::Scene {
+            nodes: vec![at("Hip", [0.0, 2.0, 0.0], vec![1]), at("Thigh", [0.0, 0.0, 0.0], vec![2]), at("Shin", [0.0, -1.0, 0.0], vec![])],
+            roots: vec![0],
+            animations: vec![Animation { name: "Kick".into(), channels: vec![swing] }],
+            ..Default::default()
+        }
     }
 }
