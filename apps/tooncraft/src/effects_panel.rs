@@ -124,21 +124,21 @@ pub fn shape_from_selection(sel: &[(f32, f32)]) -> Vec<[f32; 2]> {
     tooncraft_fx::resample_closed(&pts, tooncraft_fx::MASK_SHAPE_POINTS)
 }
 
-fn num(ui: &mut egui::Ui, label: &str, v: &mut f32, range: std::ops::RangeInclusive<f32>, speed: f64) -> bool {
+pub(crate) fn num(ui: &mut egui::Ui, label: &str, v: &mut f32, range: std::ops::RangeInclusive<f32>, speed: f64) -> bool {
     let l = ui.label(label);
     let r = ui.add(egui::DragValue::new(v).range(range).speed(speed).max_decimals(2)).labelled_by(l.id).changed();
     ui.end_row();
     r
 }
 
-fn colour(ui: &mut egui::Ui, id: &str, label: &str, c: &mut [u8; 3]) -> bool {
+pub(crate) fn colour(ui: &mut egui::Ui, id: &str, label: &str, c: &mut [u8; 3]) -> bool {
     ui.label(label);
     let r = crate::color::swatch_edit(ui, id, label, c);
     ui.end_row();
     r
 }
 
-fn check(ui: &mut egui::Ui, label: &str, v: &mut bool) -> bool {
+pub(crate) fn check(ui: &mut egui::Ui, label: &str, v: &mut bool) -> bool {
     ui.label("");
     let r = ui.checkbox(v, label).changed();
     ui.end_row();
@@ -146,7 +146,7 @@ fn check(ui: &mut egui::Ui, label: &str, v: &mut bool) -> bool {
 }
 
 /// Edit the parameters in place; true when one changed.
-fn params(ui: &mut egui::Ui, id: usize, k: &mut EffectKind, cx: &ParamContext) -> bool {
+pub(crate) fn params(ui: &mut egui::Ui, id: usize, k: &mut EffectKind, cx: &ParamContext) -> bool {
     let mut ch = false;
     let cid = format!("fx-colour-{id}");
     egui::Grid::new(("fx-params", id)).num_columns(2).spacing(vec2(8.0, 4.0)).show(ui, |ui| match k {

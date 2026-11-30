@@ -72,6 +72,20 @@ fn convert_all(e: &mut Engine, c: &Converter) {
     e.project.paper.color = c.rgb(e.project.paper.color);
 }
 
+/// 16 or 8 bits per channel for the shot's drawings (one undo step).
+pub(crate) fn set_bit_depth(e: &mut Engine, deep: bool) -> Result<()> {
+    if e.is_stroking() {
+        return Err(EngineError::Busy);
+    }
+    if e.project.is_deep() == deep {
+        return Ok(());
+    }
+    let before = Box::new(e.project.clone());
+    e.project.set_deep(deep);
+    e.push(Entry { label: if deep { "16-bit drawings".into() } else { "8-bit drawings".into() }, parts: vec![Part::Whole(before)] });
+    Ok(())
+}
+
 /// The soft-proof setup (a view setting stored with the shot, not an undo step).
 pub(crate) fn set_proof(e: &mut Engine, proof: ProfileChoice, intent: RenderIntent, black_point: bool, paper_white: bool, gamut_warning: bool) -> Result<()> {
     let proof = load(proof)?;
