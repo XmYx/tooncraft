@@ -23,12 +23,20 @@ Celsys, Savage Interactive or any other vendor.
 | `assets/app-icon/tooncraft-1024.png` | ToonCraft contributors | Rendered from `assets/app-icon/tooncraft.svg` by `cargo xtask icons` | MIT OR Apache-2.0 (`assets/app-icon/LICENSE.txt`) | Store listings, macOS icon source |
 | `assets/app-icon/tooncraft.ico` | ToonCraft contributors | PNG-in-ICO of the rendered sizes 16–256, by `cargo xtask icons` | MIT OR Apache-2.0 (`assets/app-icon/LICENSE.txt`) | Windows installer |
 | `assets/app-icon/tooncraft.icns` | ToonCraft contributors | PNG-in-ICNS of the rendered sizes 16–1024, by `cargo xtask icons` | MIT OR Apache-2.0 (`assets/app-icon/LICENSE.txt`) | macOS app bundle |
-| `docs/images/tooncraft-draw.png` | ToonCraft contributors | Original work: ToonCraft screenshot (`--demo --frame 7 --layout drawing --tool ink --screenshot`) of the built-in demo shot, code-drawn in `crates/engine/src/demo.rs` | MIT OR Apache-2.0 | README |
-| `docs/images/tooncraft-time.png` | ToonCraft contributors | Original work: ToonCraft screenshot (`--demo --frame 7 --layout timing --loop 4..14 --screenshot`) of the built-in demo shot | MIT OR Apache-2.0 | README |
-| `docs/images/tooncraft-sheet.png` | ToonCraft contributors | Original work: ToonCraft screenshot (`--demo --frame 7 --layout sheet --screenshot`) of the built-in demo shot | MIT OR Apache-2.0 | README |
-| `docs/images/tooncraft-cell-menu.png` | ToonCraft contributors | Original work: ToonCraft screenshot (`--demo --frame 7 --context-menu cell --screenshot`) of the built-in demo shot | MIT OR Apache-2.0 | README |
-| `docs/images/tooncraft-onion.png` | ToonCraft contributors | Original work: ToonCraft screenshot (`--demo --frame 7 --context-menu onion --screenshot`) of the built-in demo shot | MIT OR Apache-2.0 | README |
-| `docs/images/tooncraft-tool-flyout.png` | ToonCraft contributors | Original work: ToonCraft screenshot (`--demo --frame 7 --context-menu tool --screenshot`) of the built-in demo shot | MIT OR Apache-2.0 | README |
+| `docs/images/tooncraft-draw.png` | ToonCraft contributors | Original work: ToonCraft screenshot (`--demo --frame 7 --layout drawing --tool ink --screenshot`) of the built-in demo shot, code-drawn in `crates/engine/src/demo.rs` | MIT OR Apache-2.0 | README, guide |
+| `docs/images/tooncraft-time.png` | ToonCraft contributors | Original work: ToonCraft screenshot (`--demo --frame 7 --layout timing --loop 4..14 --screenshot`) of the built-in demo shot | MIT OR Apache-2.0 | README, guide |
+| `docs/images/tooncraft-sheet.png` | ToonCraft contributors | Original work: ToonCraft screenshot (`--demo --frame 7 --layout sheet --screenshot`) of the built-in demo shot | MIT OR Apache-2.0 | README, guide |
+| `docs/images/tooncraft-cell-menu.png` | ToonCraft contributors | Original work: ToonCraft screenshot (`--demo --frame 7 --context-menu cell --screenshot`) of the built-in demo shot | MIT OR Apache-2.0 | README, guide |
+| `docs/images/tooncraft-onion.png` | ToonCraft contributors | Original work: ToonCraft screenshot (`--demo --frame 7 --context-menu onion --screenshot`) of the built-in demo shot | MIT OR Apache-2.0 | README, guide |
+| `docs/images/tooncraft-tool-flyout.png` | ToonCraft contributors | Original work: ToonCraft screenshot (`--demo --frame 7 --context-menu tool --screenshot`) of the built-in demo shot | MIT OR Apache-2.0 | README, guide |
+| `docs/images/tooncraft-rig.png` | ToonCraft contributors | Original work: ToonCraft screenshot (`--demo --frame 7 --rig --screenshot`, cropped to the top left) of the built-in demo shot | MIT OR Apache-2.0 | README, guide |
+| `docs/images/tooncraft-camera-3d.png` | ToonCraft contributors | Original work: ToonCraft screenshot (`--demo --frame 7 --camera-3d --second-view space --screenshot`) of the built-in demo shot | MIT OR Apache-2.0 | README, guide |
+| `docs/images/tooncraft-graph-editor.png` | ToonCraft contributors | Original work: ToonCraft screenshot (`--demo --frame 7 --camera-curves --screenshot`) of the built-in demo shot | MIT OR Apache-2.0 | README, guide |
+| `docs/images/tooncraft-compositing.png` | ToonCraft contributors | Original work: ToonCraft screenshot (`--demo --frame 7 --layout compositing --comp effect:glow,transform --screenshot`) of the built-in demo shot | MIT OR Apache-2.0 | README, guide |
+| `docs/images/tooncraft-script.png` | ToonCraft contributors | Original work: ToonCraft screenshot (`--demo --frame 7 --layout scripting --screenshot`) of the built-in demo shot | MIT OR Apache-2.0 | README, guide |
+| `docs/images/tooncraft-poses.png` | ToonCraft contributors | Original work: ToonCraft screenshot (`--demo --frame 7 --poses --screenshot`) of the built-in demo shot | MIT OR Apache-2.0 | guide |
+| `docs/images/tooncraft-review.png` | ToonCraft contributors | Original work: ToonCraft screenshot (`--demo --frame 7 --review --screenshot`) of the built-in demo shot | MIT OR Apache-2.0 | guide |
+| `docs/images/tooncraft-dual-tip.png` | ToonCraft contributors | Original work: ToonCraft screenshot (`--demo --frame 7 --dual-tip --screenshot`) of the built-in demo shot | MIT OR Apache-2.0 | guide |
 
 Code-drawn content (the demo shot *Bouncing ball*, the tool icons in `apps/tooncraft/src/icons.rs`
 the built-in brush settings in `crates/engine/src/library.rs` and the built-in grain textures Paper,

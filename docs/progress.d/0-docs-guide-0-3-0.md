@@ -1,0 +1,1 @@
+- 2026-11-30: A task-oriented user guide (docs/guide.md); the README rewritten as an overview with install steps for every release file, macOS included; screenshots retaken and eight added for rigging, the 3D camera, the graph editor, compositing, scripting, poses, review and dual tips.
