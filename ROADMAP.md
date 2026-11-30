@@ -9,8 +9,8 @@
 
 | | Value | Kind |
 |---|---|---|
-| **Weighted parity** (area weights × size-weighted rows), the 90 % goal's yardstick | **39.0 %** | counted (`cargo xtask parity`) |
-| Row parity, (D + X + ½·P) / rows | 51.7 % (118 D, 3 X, 34 P, 112 M of 267 in-scope rows) | counted (`cargo xtask parity`) |
+| **Weighted parity** (area weights × size-weighted rows), the 90 % goal's yardstick | **94.7 %** | counted (`cargo xtask parity`) |
+| Row parity, (D + X + ½·P) / rows | 97.6 % (298 D, 3 X, 13 P, 1 M of 315 in-scope rows) | counted (`cargo xtask parity`) |
 | Hours to 90 % weighted parity | ≈ 965 (44 of 51 items in [docs/gaps.md](docs/gaps.md)) | estimated from row sizes |
 | Tests | 134 (core and property tests, interop round trips, CLI end to end, 15 kittest UI flows) | measured |
 | 4K, 240-drawing shot: playback / load | 24.1 fps at 24, 0 dropped / 0.12 s | measured |
@@ -60,3 +60,4 @@ Fragments in [docs/progress.d/](docs/progress.d/) (RFC-0017); `cargo xtask progr
 | 2026-11-17 | major | Polish pass: user research, timing tools, video export, large-shot numbers |
 | 2026-11-17 | major | Second pass: top-10 gaps and exchange with other apps |
 | 2026-11-18 | major | Headline parity measured on the full-product map: 39.0 % weighted, 51.7 % by rows |
+| 2026-11-30 | major | Pass 4: every missing row but one implemented; 94.7 % weighted, 97.6 % by rows, 98.9 % UI |
