@@ -55,6 +55,30 @@ fn lock(m: &Mutex<Play>) -> std::sync::MutexGuard<'_, Play> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// An output stream of samples of type `T`, filled as `f32` by `fill` and converted.
+fn output_converted<T, F, E>(dev: &cpal::Device, config: cpal::StreamConfig, mut fill: F, err: E) -> Result<cpal::Stream, cpal::Error>
+where
+    T: cpal::SizedSample + cpal::FromSample<f32>,
+    F: FnMut(&mut [f32]) + Send + 'static,
+    E: FnMut(cpal::Error) + Send + 'static,
+{
+    use cpal::Sample;
+    use cpal::traits::DeviceTrait;
+    let mut tmp: Vec<f32> = Vec::new();
+    dev.build_output_stream(
+        config,
+        move |b: &mut [T], _: &_| {
+            tmp.resize(b.len(), 0.0);
+            fill(&mut tmp);
+            for (o, s) in b.iter_mut().zip(&tmp) {
+                *o = s.clamp(-1.0, 1.0).to_sample::<T>();
+            }
+        },
+        err,
+        None,
+    )
+}
+
 impl Sound {
     /// Mix the shot's sound again when a clip, a track or the timing changed. The mix covers
     /// the whole shot from frame 0, so its offset is 0.
@@ -109,8 +133,8 @@ impl Sound {
             let dev = cpal::default_host().default_output_device().ok_or("no sound output device")?;
             let cfg = dev.default_output_config().map_err(|e| e.to_string())?;
             let channels = cfg.channels().max(1) as usize;
-            let rate = cfg.sample_rate().0.max(1) as f64;
-            let config: cpal::StreamConfig = cfg.clone().into();
+            let rate = cfg.sample_rate().max(1) as f64;
+            let config: cpal::StreamConfig = cfg.into();
             let state = self.state.clone();
             let fill = move |out: &mut [f32]| {
                 let mut st = lock(&state);
@@ -142,13 +166,13 @@ impl Sound {
                     }
                 }
             };
-            let err = |e: cpal::StreamError| log::warn!("sound output: {e}");
+            let err = |e: cpal::Error| log::warn!("sound output: {e}");
             let stream = match cfg.sample_format() {
-                cpal::SampleFormat::F32 => dev.build_output_stream(&config, move |b: &mut [f32], _| fill(b), err, None),
+                cpal::SampleFormat::F32 => dev.build_output_stream(config, move |b: &mut [f32], _| fill(b), err, None),
                 cpal::SampleFormat::I16 => {
                     let mut tmp = Vec::new();
                     dev.build_output_stream(
-                        &config,
+                        config,
                         move |b: &mut [i16], _| {
                             tmp.resize(b.len(), 0.0);
                             fill(&mut tmp);
@@ -160,6 +184,10 @@ impl Sound {
                         None,
                     )
                 }
+                // cpal 0.18 prefers the widest format a device offers, so these can now be the default
+                cpal::SampleFormat::I24 => output_converted::<cpal::I24, _, _>(&dev, config, fill, err),
+                cpal::SampleFormat::I32 => output_converted::<i32, _, _>(&dev, config, fill, err),
+                cpal::SampleFormat::F64 => output_converted::<f64, _, _>(&dev, config, fill, err),
                 f => return Err(format!("unsupported sound output format {f:?}")),
             }
             .map_err(|e| e.to_string())?;
