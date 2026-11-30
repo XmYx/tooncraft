@@ -123,6 +123,8 @@ pub enum EngineError {
     NoLineArt(u32),
     #[error("there is no library item {0}")]
     NoLibraryItem(usize),
+    #[error("read only: {0}")]
+    ReadOnly(String),
     #[error("there is no comment {0}")]
     NoComment(u64),
     #[error("a comment needs some text")]
@@ -192,6 +194,8 @@ pub struct Engine {
     pub line_style: tooncraft_vector::LineStyle,
     /// Set when a pixel edit turned a vector drawing into pixels; see [`Engine::take_lines_to_pixels`].
     lines_to_pixels: bool,
+    /// Why the shot cannot be changed now (someone else has it checked out); `None`: it can.
+    read_only: Option<String>,
 }
 
 impl Engine {
@@ -210,6 +214,24 @@ impl Engine {
             line_style: Default::default(),
             lines_to_pixels: false,
             recording: None,
+            read_only: None,
+        }
+    }
+
+    /// Refuse every change (commands, strokes, undo and redo) with `why`, or allow them again
+    /// (`None`). A shot someone else has checked out opens like this.
+    pub fn set_read_only(&mut self, why: Option<String>) {
+        self.read_only = why;
+    }
+
+    pub fn read_only(&self) -> Option<&str> {
+        self.read_only.as_deref()
+    }
+
+    fn check_writable(&self) -> Result<()> {
+        match &self.read_only {
+            Some(why) => Err(EngineError::ReadOnly(why.clone())),
+            None => Ok(()),
         }
     }
 
@@ -270,6 +292,7 @@ impl Engine {
     }
 
     pub fn undo(&mut self) -> Result<()> {
+        self.check_writable()?;
         self.undo_inner()?;
         if let Some(r) = &mut self.recording {
             r.undone();
@@ -290,6 +313,7 @@ impl Engine {
     }
 
     pub fn redo(&mut self) -> Result<()> {
+        self.check_writable()?;
         self.redo_inner()?;
         if let Some(r) = &mut self.recording {
             r.redone();
@@ -434,6 +458,7 @@ impl Engine {
 
     /// Start painting on a layer at a frame.
     pub fn begin_stroke(&mut self, layer: usize, frame: u32, brush: Brush) -> Result<()> {
+        self.check_writable()?;
         self.begin_stroke_inner(layer, frame, brush)?;
         if let Some(r) = &mut self.recording {
             r.stroke_begins(layer, frame, brush);
@@ -693,6 +718,7 @@ impl Engine {
         if self.live.is_some() {
             return Err(EngineError::Busy);
         }
+        self.check_writable()?;
         let copy = self.recording.as_ref().map(|_| cmd.clone());
         let r = command::apply(self, cmd);
         // colour layers follow their line layers whatever the command changed
@@ -720,6 +746,8 @@ mod layerops_tests;
 mod library_tests;
 #[cfg(test)]
 mod menu_tests;
+#[cfg(test)]
+mod read_only_tests;
 #[cfg(test)]
 mod review_tests;
 #[cfg(test)]
