@@ -52,6 +52,9 @@ pub mod review;
 pub mod rig;
 #[cfg(test)]
 mod rig_tests;
+pub mod scan;
+#[cfg(test)]
+mod scan_tests;
 pub mod select;
 pub mod shapes;
 pub mod text;

@@ -200,8 +200,8 @@ fn json_round_trip_and_hostile_values() {
 
 #[test]
 fn degenerate_images_are_left_alone() {
-    let mut empty = RgbaImage { width: 0, height: 0, data: Vec::new() };
-    let mut wrong = RgbaImage { width: 5, height: 5, data: vec![0; 7] };
+    let mut empty = RgbaImage { width: 0, height: 0, data: Vec::new(), fine: None };
+    let mut wrong = RgbaImage { width: 5, height: 5, data: vec![0; 7], fine: None };
     for k in EffectKind::catalogue(5, 5) {
         apply(&mut empty, &k, 0, None);
         apply(&mut wrong, &k, 0, None);

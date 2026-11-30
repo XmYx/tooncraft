@@ -64,6 +64,7 @@ pub fn drawing_menu(app: &mut ToonApp, ui: &mut egui::Ui) {
     if ui.button(tl!("Key Previous Drawing From Here")).clicked() {
         app.swap_from_here(false);
     }
+    crate::menus::item(ui, app, "layer.clean_scans");
     ui.separator();
     if ui.button(tl!("Previous Drawing")).clicked() {
         app.step_drawing(false);

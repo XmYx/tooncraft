@@ -276,6 +276,12 @@ pub struct ToonApp {
     pub recent_files: crate::start_screen::Recent,
     /// The Script panel: the editor, its arguments and the log.
     pub script: crate::script_panel::State,
+    /// The control channel, while other programs may control ToonCraft.
+    pub control: Option<crate::control::Channel>,
+    /// What the channel was last started for (`None`: off).
+    pub control_wanted: Option<craft_control::auth::Listen>,
+    /// `--control`: a port, or 0 for the usual one.
+    pub control_port: Option<u16>,
     /// Tool scripts and plugins from the user's folders.
     pub plugins: crate::plugins_ui::State,
     pub start: crate::start_screen::Start,
@@ -330,6 +336,8 @@ pub struct ToonApp {
     pub timeline_scroll: egui::Vec2,
     /// Timeline zoom, timecode switch and the marker note being typed.
     pub tl: crate::timeline_extras::State,
+    /// The Compositing panel's viewer.
+    pub comp_ui: crate::comp_panel::CompUi,
     /// The other corner of the exposure-sheet selection (layer, frame); the current cell is the
     /// first corner. `None`: just the current cell.
     pub sel_anchor: Option<(usize, u32)>,
@@ -379,8 +387,12 @@ pub struct ToonApp {
     pub shape_drag: Option<((f32, f32), (f32, f32))>,
     /// Shape modes, lasso fill, gradient, symmetry, hold to straighten, grid snapping.
     pub aids: crate::draw_aids::DrawAids,
+    /// The Clean Up Scans window.
+    pub scan_ui: crate::scan_ui::ScanUi,
     /// The review pen and the Review panel's state.
     pub review: crate::review_ui::ReviewUi,
+    /// The Asset Library panel's state.
+    pub assets: crate::asset_library::Assets,
     /// Colour management on the canvas: the display profile, soft proofing.
     pub colour_view: crate::colour_manage::ColourView,
     /// Paint-bucket clicks fill the point in every drawing of the layer.
@@ -502,6 +514,9 @@ impl ToonApp {
             export_memory: Default::default(),
             find: Default::default(),
             script: Default::default(),
+            control: None,
+            control_wanted: None,
+            control_port: cli.control,
             // screenshots read the folders only from a settings folder given on purpose
             plugins: crate::plugins_ui::State::new(!cfg!(test) && (cli.screenshot.is_none() || std::env::var_os("TOONCRAFT_CONFIG_DIR").is_some())),
             import_dialog: None,
@@ -532,6 +547,7 @@ impl ToonApp {
             canvas_focus_request: false,
             timeline_scroll: egui::Vec2::ZERO,
             tl: Default::default(),
+            comp_ui: Default::default(),
             sel_anchor: None,
             cell_clipboard: None,
             last_stroke_end: None,
@@ -555,7 +571,9 @@ impl ToonApp {
             shape: tooncraft_engine::shapes::ShapeKind::Line,
             shape_drag: None,
             aids: crate::draw_aids::DrawAids::default(),
+            scan_ui: Default::default(),
             review: crate::review_ui::ReviewUi::default(),
+            assets: crate::asset_library::Assets::default(),
             colour_view: Default::default(),
             fill_every_frame: false,
             thumbnails: false,
@@ -584,6 +602,7 @@ impl ToonApp {
         }
         match cli.open.as_deref() {
             Some("preferences") => app.preferences.open = true,
+            Some("scans") => app.scan_ui.open = true,
             Some("colour") => app.colour_view.open = true,
             Some("pen") => {
                 app.preferences.open = true;
@@ -795,6 +814,9 @@ impl ToonApp {
         }
         if !cli.fx.is_empty() {
             crate::effects_panel::launch(&mut app, &cli.fx);
+        }
+        if let Some(ids) = &cli.comp {
+            crate::comp_panel::launch(&mut app, ids);
         }
         if let Some(target) = cli.context_menu.as_deref() {
             crate::context_menus::prepare_launch(&mut app, target);
@@ -1328,6 +1350,17 @@ impl ToonApp {
         }
     }
 
+    /// Open a copy of the shot at `p` as a new shot that has not been saved anywhere yet.
+    pub fn open_template(&mut self, p: &Path) {
+        match open_checked(p) {
+            Ok(e) => {
+                self.replace_engine(e, None);
+                self.set_status(tlf!("New shot from {file}", file = p.display()));
+            }
+            Err(e) => self.set_status(e),
+        }
+    }
+
     pub fn open(&mut self, p: &Path) {
         match open_checked(p) {
             Ok(e) => {
@@ -1528,6 +1561,8 @@ impl ToonApp {
 
     /// Per-frame logic outside drawing: playback clock, autosave.
     pub fn tick(&mut self, ctx: &egui::Context) {
+        crate::control::sync(self, ctx);
+        crate::control::serve(self, ctx);
         // WinTab's queued pen packets (Windows, WinTab mode); nothing elsewhere
         let focused = ctx.input(|i| i.focused);
         self.tablet.poll(focused);
@@ -2133,6 +2168,7 @@ impl ToonApp {
         crate::scene_menus::window(self, ctx);
         crate::unsaved::window(self, ctx);
         crate::canvas_tools::dialog(self, ctx);
+        crate::scan_ui::window(self, ctx);
         crate::colour_manage::window(self, ctx);
         crate::tool_palettes::radial(self, ctx);
         if let Some(offer) = &self.recovery {

@@ -8,11 +8,62 @@ pub struct RgbaImage {
     pub height: u32,
     /// Premultiplied RGBA8, row-major, `width·height·4` bytes.
     pub data: Vec<u8>,
+    /// 16-bit residuals beside `data` (see [`crate::deep`]); `None` for an 8-bit image.
+    pub fine: Option<Vec<i8>>,
 }
 
 impl RgbaImage {
     pub fn transparent(width: u32, height: u32) -> Self {
-        Self { width, height, data: vec![0; width as usize * height as usize * 4] }
+        Self { width, height, data: vec![0; width as usize * height as usize * 4], fine: None }
+    }
+
+    /// A transparent image that keeps 16 bits per channel.
+    pub fn transparent_deep(width: u32, height: u32) -> Self {
+        let n = width as usize * height as usize * 4;
+        Self { width, height, data: vec![0; n], fine: Some(vec![0; n]) }
+    }
+
+    /// A transparent image as deep as `like`.
+    pub fn transparent_like(like: &RgbaImage) -> Self {
+        if like.fine.is_some() { Self::transparent_deep(like.width, like.height) } else { Self::transparent(like.width, like.height) }
+    }
+
+    /// From premultiplied RGBA16 values (`width·height·4` of them).
+    pub fn from_rgba16(width: u32, height: u32, px: &[u16]) -> Self {
+        let mut img = Self::transparent_deep(width, height);
+        for (i, p) in px.as_chunks::<4>().0.iter().enumerate().take(width as usize * height as usize) {
+            crate::deep::put(&mut img.data, img.fine.as_deref_mut(), i, *p);
+        }
+        img
+    }
+
+    pub fn is_deep(&self) -> bool {
+        self.fine.is_some()
+    }
+
+    /// Keep 16 bits per channel from now on (the residuals start at 0).
+    pub fn make_deep(&mut self) {
+        if self.fine.is_none() {
+            self.fine = Some(vec![0; self.data.len()]);
+        }
+    }
+
+    /// Premultiplied RGBA16 pixel (the 8-bit value widened in an 8-bit image).
+    pub fn pixel16(&self, x: u32, y: u32) -> [u16; 4] {
+        if x >= self.width {
+            return [0; 4];
+        }
+        crate::deep::get(&self.data, self.fine.as_deref(), y as usize * self.width as usize + x as usize)
+    }
+
+    /// Straight (non-premultiplied) RGBA16 values, for 16-bit encoders.
+    pub fn to_straight16(&self) -> Vec<u16> {
+        let n = self.data.len() / 4;
+        let mut out = Vec::with_capacity(n * 4);
+        for i in 0..n {
+            out.extend_from_slice(&crate::deep::unpremultiply16(crate::deep::get(&self.data, self.fine.as_deref(), i)));
+        }
+        out
     }
 
     pub fn filled(width: u32, height: u32, premultiplied: [u8; 4]) -> Self {
@@ -20,7 +71,7 @@ impl RgbaImage {
         for _ in 0..width as usize * height as usize {
             data.extend_from_slice(&premultiplied);
         }
-        Self { width, height, data }
+        Self { width, height, data, fine: None }
     }
 
     pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
@@ -46,11 +97,28 @@ impl RgbaImage {
         if top.width != self.width || top.height != self.height {
             return;
         }
+        if self.fine.is_some() {
+            self.composite_deep(top, 65535);
+            return;
+        }
         for (d, s) in self.data.as_chunks_mut::<4>().0.iter_mut().zip(top.data.as_chunks::<4>().0.iter()) {
             if s[3] != 0 {
                 let o = over([d[0], d[1], d[2], d[3]], [s[0], s[1], s[2], s[3]]);
                 d.copy_from_slice(&o);
             }
+        }
+    }
+
+    /// `top` (same size) over this deep image at opacity `o` (0 … 65535), in 16 bits.
+    fn composite_deep(&mut self, top: &RgbaImage, o: u16) {
+        let n = self.data.len().min(top.data.len()) / 4;
+        for i in 0..n {
+            if top.data.get(i * 4 + 3).is_none_or(|a| *a == 0) {
+                continue;
+            }
+            let s = crate::deep::scale16(crate::deep::get(&top.data, top.fine.as_deref(), i), o);
+            let d = crate::deep::get(&self.data, self.fine.as_deref(), i);
+            crate::deep::put(&mut self.data, self.fine.as_deref_mut(), i, crate::deep::over16(d, s));
         }
     }
 
@@ -75,6 +143,11 @@ impl RgbaImage {
         if o == 0 {
             return;
         }
+        if self.fine.is_some() && mode == BlendMode::Normal {
+            let o16 = (if opacity.is_finite() { opacity.clamp(0.0, 1.0) } else { 1.0 } * 65535.0).round() as u16;
+            self.composite_deep(top, o16);
+            return;
+        }
         for (d, s) in self.data.as_chunks_mut::<4>().0.iter_mut().zip(top.data.as_chunks::<4>().0.iter()) {
             if s[3] != 0 {
                 let s = if o == 255 { *s } else { crate::pixel::scale_alpha(*s, o) };
@@ -90,6 +163,22 @@ impl RgbaImage {
             return;
         }
         let w = top.width.min(self.width - x) as usize;
+        if self.fine.is_some() && mode == BlendMode::Normal {
+            let o16 = (if opacity.is_finite() { opacity.clamp(0.0, 1.0) } else { 1.0 } * 65535.0).round() as u16;
+            for row in 0..top.height.min(self.height - y) as usize {
+                for col in 0..w {
+                    let ti = row * top.width as usize + col;
+                    if top.data.get(ti * 4 + 3).is_none_or(|a| *a == 0) {
+                        continue;
+                    }
+                    let di = (y as usize + row) * self.width as usize + x as usize + col;
+                    let s = crate::deep::scale16(crate::deep::get(&top.data, top.fine.as_deref(), ti), o16);
+                    let d = crate::deep::get(&self.data, self.fine.as_deref(), di);
+                    crate::deep::put(&mut self.data, self.fine.as_deref_mut(), di, crate::deep::over16(d, s));
+                }
+            }
+            return;
+        }
         let (sw, tw) = (self.width as usize * 4, top.width as usize * 4);
         for row in 0..top.height.min(self.height - y) as usize {
             let d0 = (y as usize + row) * sw + x as usize * 4;
@@ -126,11 +215,16 @@ impl RgbaImage {
         let y = y.min(self.height);
         let w = w.min(self.width - x);
         let h = h.min(self.height - y);
-        let mut out = RgbaImage::transparent(w, h);
+        let mut out = if self.fine.is_some() { RgbaImage::transparent_deep(w, h) } else { RgbaImage::transparent(w, h) };
         let (sw, ow) = (self.width as usize * 4, w as usize * 4);
         for row in 0..h as usize {
             let s = (y as usize + row) * sw + x as usize * 4;
             if let (Some(src), Some(dst)) = (self.data.get(s..s + ow), out.data.get_mut(row * ow..(row + 1) * ow)) {
+                dst.copy_from_slice(src);
+            }
+            if let (Some(f), Some(o)) = (&self.fine, &mut out.fine)
+                && let (Some(src), Some(dst)) = (f.get(s..s + ow), o.get_mut(row * ow..(row + 1) * ow))
+            {
                 dst.copy_from_slice(src);
             }
         }
