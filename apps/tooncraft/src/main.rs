@@ -26,6 +26,9 @@ mod cameras_ui_tests;
 mod canvas;
 mod canvas_header;
 mod canvas_tools;
+mod checkout;
+#[cfg(test)]
+mod checkout_ui_tests;
 mod clone_tool;
 #[cfg(test)]
 mod clone_ui_tests;
@@ -170,6 +173,8 @@ mod shell_chrome_ui_tests;
 mod shell_ui_tests;
 mod sound;
 mod sound_panel;
+#[cfg(test)]
+mod space_ui_tests;
 mod start_screen;
 mod status_strip;
 #[cfg(test)]
@@ -204,6 +209,8 @@ mod tool_rail;
 mod top_bar;
 #[cfg(test)]
 mod touch_ui_tests;
+#[cfg(test)]
+mod track_ui_tests;
 #[cfg(test)]
 mod ui_tests;
 mod unsaved;
