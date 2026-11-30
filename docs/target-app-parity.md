@@ -23,34 +23,34 @@ refreshes the block with `cargo xtask parity --write` in a separate PR). Numbers
 <!-- parity:start -->
 | | Value | Kind |
 |---|---|---|
-| In-scope feature rows | 314 | counted |
-| Done / exceeds / partial / missing | 267 / 3 / 16 / 28 | counted |
+| In-scope feature rows | 315 | counted |
+| Done / exceeds / partial / missing | 298 / 3 / 13 / 1 | counted |
 | Out of scope (not in any denominator) | 4 | counted |
-| **Row parity**, (D + X + ½·P) / rows | **88.5 %** | counted |
-| **Weighted parity**, area weights × size-weighted rows | **75.7 %** | counted |
-| Size-weighted parity over all rows, no area weights | 74.8 % | counted |
-| **UI parity**, rows of the reference-layout area | **94.7 %** | counted |
+| **Row parity**, (D + X + ½·P) / rows | **97.6 %** | counted |
+| **Weighted parity**, area weights × size-weighted rows | **94.7 %** | counted |
+| Size-weighted parity over all rows, no area weights | 94.7 % | counted |
+| **UI parity**, rows of the reference-layout area | **98.9 %** | counted |
 
 | Area | Weight | Rows | D | X | P | M | Out | Row parity | Effort parity |
 |---|---|---|---|---|---|---|---|---|---|
-| Brush engine | 9 (9 %) | 29 | 25 | 0 | 1 | 3 | 1 | 88 % | 78 % |
+| Brush engine | 9 (9 %) | 29 | 26 | 0 | 3 | 0 | 1 | 95 % | 90 % |
 | Paper and textures | 3 (3 %) | 10 | 10 | 0 | 0 | 0 | 0 | 100 % | 100 % |
-| Drawing tools | 7 (7 %) | 17 | 14 | 0 | 2 | 1 | 0 | 88 % | 63 % |
+| Drawing tools | 7 (7 %) | 17 | 17 | 0 | 0 | 0 | 0 | 100 % | 100 % |
 | Selection and transform | 5 (5 %) | 14 | 14 | 0 | 0 | 0 | 0 | 100 % | 100 % |
-| Colour and paint | 7 (7 %) | 18 | 15 | 0 | 0 | 3 | 0 | 83 % | 67 % |
+| Colour and paint | 7 (7 %) | 18 | 17 | 0 | 1 | 0 | 0 | 97 % | 93 % |
 | Layers | 6 (6 %) | 13 | 13 | 0 | 0 | 0 | 0 | 100 % | 100 % |
-| Timeline and exposure sheet | 9 (9 %) | 20 | 17 | 0 | 1 | 2 | 0 | 88 % | 70 % |
+| Timeline and exposure sheet | 9 (9 %) | 20 | 18 | 0 | 2 | 0 | 0 | 95 % | 88 % |
 | Onion skin and light table | 4 (4 %) | 11 | 11 | 0 | 0 | 0 | 0 | 100 % | 100 % |
-| Animation tools | 9 (9 %) | 18 | 10 | 1 | 3 | 4 | 0 | 69 % | 48 % |
-| Camera | 4 (4 %) | 8 | 6 | 0 | 0 | 2 | 0 | 75 % | 60 % |
-| Effects and compositing | 7 (7 %) | 22 | 21 | 0 | 1 | 0 | 0 | 98 % | 90 % |
-| Audio and lip-sync | 4 (4 %) | 14 | 12 | 0 | 1 | 1 | 0 | 89 % | 83 % |
-| Import, export and pipeline | 7 (7 %) | 28 | 24 | 0 | 1 | 3 | 1 | 88 % | 78 % |
-| Scripting and automation | 4 (4 %) | 7 | 3 | 0 | 1 | 3 | 0 | 50 % | 44 % |
+| Animation tools | 9 (9 %) | 19 | 16 | 1 | 2 | 0 | 0 | 95 % | 90 % |
+| Camera | 4 (4 %) | 8 | 8 | 0 | 0 | 0 | 0 | 100 % | 100 % |
+| Effects and compositing | 7 (7 %) | 22 | 22 | 0 | 0 | 0 | 0 | 100 % | 100 % |
+| Audio and lip-sync | 4 (4 %) | 14 | 13 | 0 | 1 | 0 | 0 | 96 % | 94 % |
+| Import, export and pipeline | 7 (7 %) | 28 | 28 | 0 | 0 | 0 | 1 | 100 % | 100 % |
+| Scripting and automation | 4 (4 %) | 7 | 7 | 0 | 0 | 0 | 0 | 100 % | 100 % |
 | UI and workspace | 5 (5 %) | 14 | 12 | 1 | 1 | 0 | 0 | 96 % | 94 % |
-| UI parity with the reference layout | 5 (5 %) | 47 | 44 | 0 | 1 | 2 | 0 | 95 % | 81 % |
-| Tablet and input | 4 (4 %) | 9 | 6 | 0 | 3 | 0 | 1 | 83 % | 85 % |
-| Collaboration and review | 2 (2 %) | 5 | 2 | 0 | 0 | 3 | 1 | 40 % | 22 % |
+| UI parity with the reference layout | 5 (5 %) | 47 | 46 | 0 | 1 | 0 | 0 | 99 % | 94 % |
+| Tablet and input | 4 (4 %) | 9 | 7 | 0 | 2 | 0 | 1 | 89 % | 90 % |
+| Collaboration and review | 2 (2 %) | 5 | 5 | 0 | 0 | 0 | 1 | 100 % | 100 % |
 | Stability and performance | 4 (4 %) | 10 | 8 | 1 | 0 | 1 | 0 | 90 % | 75 % |
 <!-- parity:end -->
 
