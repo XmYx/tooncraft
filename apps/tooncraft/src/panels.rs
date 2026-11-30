@@ -760,6 +760,7 @@ pub fn camera(app: &mut ToonApp, ui: &mut egui::Ui) {
         }
     });
     crate::pegs::shakes(app, ui);
+    turn(app, ui, index);
     ui.separator();
     let keys: Vec<u32> = crate::camera_path::edited(app).keys.iter().map(|k| k.frame).collect();
     egui::ScrollArea::vertical().id_salt("camera-keys").show(ui, |ui| {
@@ -767,6 +768,66 @@ pub fn camera(app: &mut ToonApp, ui: &mut egui::Ui) {
             if ui.selectable_label(f == frame, tlf!("Key at frame {n}", n = f + 1)).clicked() {
                 app.frame = f;
             }
+        }
+    });
+}
+
+/// The value a held field shows: what is being dragged or typed in it, or `current`.
+pub fn held_value(ui: &egui::Ui, id: egui::Id, current: f32) -> f32 {
+    ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(current)
+}
+
+/// Commit a held field's edit once: a drag is kept until it ends, typing or arrow keys until the
+/// field loses focus (Enter); then the new value, if it changed. One undo step per edit, however
+/// many frames the drag took.
+pub fn held_commit(ui: &egui::Ui, id: egui::Id, r: &egui::Response, value: f32, current: f32) -> Option<f32> {
+    let busy = (r.dragged() || r.has_focus()) && !r.drag_stopped() && !r.lost_focus();
+    if busy {
+        ui.data_mut(|d| d.insert_temp(id, value));
+        return None;
+    }
+    ui.data_mut(|d| d.remove::<f32>(id));
+    (value.is_finite() && value != current).then_some(value)
+}
+
+/// The camera's 3D turn at the current frame: pan, tilt and lens, typed, keyed apart from the
+/// centre and zoom keys (a turned camera films each layer as a card at its depth).
+fn turn(app: &mut ToonApp, ui: &mut egui::Ui, index: usize) {
+    use tooncraft_doc::camera::{MAX_FOV, MAX_TILT, MIN_FOV};
+    let frame = app.frame;
+    let cam = crate::camera_path::edited(app);
+    let here = cam.turns.iter().any(|k| k.frame == frame);
+    let mut k = cam.turn_at(frame);
+    ui.add_space(4.0);
+    let tip = tl!("Turn the camera in 3D: the layers stand as cards at their depth, so a pan or tilt shows them from an angle");
+    ui.label(egui::RichText::new(tl!("3D turn")).strong()).on_hover_text(tip);
+    let mut changed = false;
+    egui::Grid::new("camera-turn-grid").num_columns(2).spacing(vec2(8.0, 5.0)).show(ui, |ui| {
+        for (name, tip, v, speed, range) in [
+            (tl!("Pan"), tl!("Turn the camera right (negative: left)"), &mut k.pan, 0.25, -3600.0..=3600.0),
+            (tl!("Tilt"), tl!("Turn the camera up (negative: down)"), &mut k.tilt, 0.25, -MAX_TILT..=MAX_TILT),
+            (tl!("Lens"), tl!("Field of view across the frame; 53.1° films the flat camera's view"), &mut k.fov, 0.25, MIN_FOV..=MAX_FOV),
+        ] {
+            let l = ui.label(name);
+            let id = ui.make_persistent_id(("camera-turn", name));
+            let mut held = held_value(ui, id, *v);
+            let r = ui.add(egui::DragValue::new(&mut held).speed(speed).range(range).suffix("°").max_decimals(1)).labelled_by(l.id).on_hover_text(tip);
+            if let Some(nv) = held_commit(ui, id, &r, held, *v) {
+                *v = nv;
+                changed = true;
+            }
+            ui.end_row();
+        }
+    });
+    if changed {
+        app.run(Command::SetCameraTurn { frame, pan: k.pan, tilt: k.tilt, fov: k.fov, camera: index });
+    }
+    ui.horizontal(|ui| {
+        if ui.button(tl!("Set Turn Key")).on_hover_text(tl!("Key the camera's pan, tilt and lens at this frame")).clicked() {
+            app.run(Command::SetCameraTurn { frame, pan: k.pan, tilt: k.tilt, fov: k.fov, camera: index });
+        }
+        if ui.add_enabled(here, egui::Button::new(tl!("Remove Turn Key"))).clicked() {
+            app.run(Command::RemoveCameraTurn { frame, camera: index });
         }
     });
 }
