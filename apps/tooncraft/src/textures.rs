@@ -35,6 +35,8 @@ pub struct TileTextures {
     pub budget: usize,
     /// Uploads in the current frame (statistics).
     pub uploads: usize,
+    /// The (picture, tile) pairs drawn in the current frame: what the canvas shows (tests).
+    pub drawn: Vec<(DrawingId, u32)>,
     /// The colour conversion every untinted tile is shown through (display profile, soft
     /// proof; see `colour_manage`), `None` to show the colours as they are.
     look: Option<std::sync::Arc<tooncraft_doc::colour::Converter>>,
@@ -49,7 +51,7 @@ const OPTIONS: TextureOptions = TextureOptions {
 
 impl Default for TileTextures {
     fn default() -> Self {
-        Self { map: HashMap::new(), paper: None, frame: 0, budget: 768 << 20, uploads: 0, look: None }
+        Self { map: HashMap::new(), paper: None, frame: 0, budget: 768 << 20, uploads: 0, look: None, drawn: Vec::new() }
     }
 }
 
@@ -57,6 +59,7 @@ impl TileTextures {
     pub fn begin_frame(&mut self) {
         self.frame += 1;
         self.uploads = 0;
+        self.drawn.clear();
     }
 
     pub fn bytes(&self) -> usize {
@@ -67,6 +70,9 @@ impl TileTextures {
     /// With `outline`, the texture shows only the outline of the tile's paint (onion skin).
     pub fn get(&mut self, ctx: &egui::Context, drawing: DrawingId, index: u32, tile: &Tile, tint: Option<[u8; 3]>, outline: bool) -> TextureId {
         let key = Key { drawing, tile: index, tint, outline };
+        if self.drawn.len() < 65_536 {
+            self.drawn.push((drawing, index));
+        }
         let look = self.look.as_deref();
         let img = |t: &Tile| if outline { image(&tooncraft_raster::reframe::outline(t), tint, look) } else { image(t, tint, look) };
         let frame = self.frame;

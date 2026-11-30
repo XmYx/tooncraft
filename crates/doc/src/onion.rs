@@ -375,6 +375,7 @@ mod tests {
             mask: None,
             adjustment: false,
             reference: false,
+            deformers: Vec::new(),
             sequence: None,
             guide: false,
             model: None,

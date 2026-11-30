@@ -207,6 +207,8 @@ struct ProjectJson {
     rulers: tooncraft_doc::rulers::Rulers,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     poses: Vec<tooncraft_doc::pose::Pose>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    controllers: Vec<tooncraft_doc::controller::Controller>,
     #[serde(default, skip_serializing_if = "tooncraft_doc::comp::CompGraph::is_empty")]
     comp: tooncraft_doc::comp::CompGraph,
     #[serde(default, skip_serializing_if = "tooncraft_doc::review::Review::is_empty")]
@@ -300,6 +302,7 @@ pub fn to_bytes(p: &Project) -> Result<Vec<u8>> {
             library: p.library.clone(),
             rulers: p.rulers.clone(),
             poses: p.poses.clone(),
+            controllers: p.controllers.clone(),
             comp: p.comp.clone(),
             review: p.review.clone(),
             colour: p.colour.clone(),
@@ -504,6 +507,7 @@ fn decode(bytes: &[u8], paging: Option<(&std::sync::Arc<tooncraft_doc::paging::P
     }
     p.colour = colour.sanitized();
     p.poses = pj.poses.into_iter().take(tooncraft_doc::pose::MAX_POSES).map(tooncraft_doc::pose::Pose::sanitized).collect();
+    p.controllers = pj.controllers.into_iter().take(tooncraft_doc::controller::MAX_CONTROLLERS).map(tooncraft_doc::controller::Controller::sanitized).collect();
     let none = std::collections::BTreeSet::new();
     for d in &m.drawings {
         let want = 8 + d.tiles as u64 * (4 + TILE_BYTES as u64);

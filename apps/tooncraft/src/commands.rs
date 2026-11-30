@@ -250,6 +250,8 @@ pub static ALL: &[Cmd] = &[
     tool!("tool.shape", "Shapes", Shape, "U"),
     tool!("tool.gradient", "Gradient", Gradient, "G"),
     when(cmd("tool.contour", tlm!("Contour"), Some(Icon::Contour), G::Tool, Remap("Shift+P"), pick_tool), not_stroking),
+    when(cmd("tool.morph", tlm!("Morph"), Some(Icon::Morph), G::Tool, Remap("Shift+B"), pick_tool), not_stroking),
+    when(cmd("tool.rig", tlm!("Rigging"), Some(Icon::Rig), G::Tool, Remap("B"), pick_tool), not_stroking),
     when(cmd("tool.liquify", tlm!("Liquify"), Some(Icon::Liquify), G::Tool, Remap("Shift+K"), pick_tool), not_stroking),
     when(cmd("tool.clone", tlm!("Clone stamp"), Some(Icon::CloneStamp), G::Tool, Remap("J"), pick_tool), not_stroking),
     tool!("tool.hand", "Hand", Hand, "H"),
@@ -268,6 +270,22 @@ pub static ALL: &[Cmd] = &[
     toggle(cmd("select.quick_mask", tlm!("Quick Mask"), None, G::Select, Remap("Shift+Q"), |a, _, _| crate::quick_mask::toggle(a)), crate::quick_mask::is_on),
     cmd("select.invert", tlm!("Invert selection"), None, G::Select, Remap("Ctrl+Shift+I"), |a, _, _| crate::selection_tools::invert(a)),
     cmd("frame.swap_next", tlm!("Show the next drawing of the layer here"), None, G::Frame, Remap("Ctrl+Alt+Down"), |a, _, _| a.swap_step(true)),
+    when(
+        cmd("frame.swap_from_here_next", tlm!("Key the next drawing of the layer from here"), None, G::Frame, NoKey, |a, _, _| a.swap_from_here(true)),
+        not_stroking,
+    ),
+    when(
+        cmd("frame.swap_from_here_prev", tlm!("Key the previous drawing of the layer from here"), None, G::Frame, NoKey, |a, _, _| a.swap_from_here(false)),
+        not_stroking,
+    ),
+    when(
+        cmd("rig.save_template", tlm!("Save Rig Template"), Some(Icon::Rig), G::Layer, NoKey, |a, _, _| crate::rig_library::save_selected(a)),
+        crate::rig_library::can_save,
+    ),
+    when(
+        cmd("rig.insert_template", tlm!("Insert Rig Template…"), Some(Icon::Rig), G::Layer, NoKey, |a, _, _| crate::rig_library::insert_from_file(a)),
+        not_stroking,
+    ),
     cmd("frame.swap_prev", tlm!("Show the previous drawing of the layer here"), None, G::Frame, Remap("Ctrl+Alt+Up"), |a, _, _| a.swap_step(false)),
     cmd("flip.toggle", tlm!("Add or remove this frame from the flip set"), None, G::Frame, Remap("Ctrl+Alt+Enter"), |a, _, _| a.toggle_flip()),
     cmd("flip.next", tlm!("Flip to the next chosen frame"), None, G::Frame, Remap("Ctrl+Alt+Right"), |a, _, _| a.flip_step(true)),
@@ -842,8 +860,8 @@ mod tests {
         ] {
             assert!(get(id).is_some_and(|c| matches!(c.key, Key::Remap(_))), "{id}");
         }
-        // 51, then the zoom and rotate-view tools, then the radial menu, then the clone stamp, then quick mask, then liquify, then the contour tool, then Run Script, then the nine tool script slots
-        assert_eq!(remappable().count(), 68);
+        // 51, then the zoom and rotate-view tools, then the radial menu, then the clone stamp, then quick mask, then liquify, then the contour tool, then Run Script, then the nine tool script slots, then rigging, then morph
+        assert_eq!(remappable().count(), 70);
     }
 
     #[test]

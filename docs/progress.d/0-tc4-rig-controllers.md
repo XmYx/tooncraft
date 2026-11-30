@@ -1,0 +1,1 @@
+- 2026-11-29: Master controllers: a slider in the Pegs panel drives the rig between poses from the pose library, keying the blend on pegs and deformers as one undo step; poses now hold deformer points too.

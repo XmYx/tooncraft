@@ -25,7 +25,7 @@ fn sample() -> Project {
     p.cameras.push(tooncraft_doc::ShotCamera { name: "Close".into(), camera: close });
     p.camera_cuts.push(tooncraft_doc::CameraCut { frame: 3, camera: 1 });
     let key = tooncraft_doc::PegKey { x: 12.0, angle: 30.0, ..tooncraft_doc::PegKey::rest(0) };
-    p.poses.push(tooncraft_doc::pose::Pose { name: "Wave".into(), keys: vec![(tooncraft_doc::PegId(4), key)] });
+    p.poses.push(tooncraft_doc::pose::Pose { name: "Wave".into(), keys: vec![(tooncraft_doc::PegId(4), key)], deformers: Vec::new() });
     let at = chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();
     p.review.comments.push(tooncraft_doc::review::Comment {
         id: 0,
@@ -198,7 +198,10 @@ fn version_names() {
 fn hostile_poses_are_capped_and_repaired_on_load() {
     let mut p = sample();
     let bad = tooncraft_doc::PegKey { x: 1.0e30, ..tooncraft_doc::PegKey::rest(9) };
-    p.poses = vec![tooncraft_doc::pose::Pose { name: " Slump ".into(), keys: vec![(tooncraft_doc::PegId(1), bad)] }; tooncraft_doc::pose::MAX_POSES + 3];
+    p.poses = vec![
+        tooncraft_doc::pose::Pose { name: " Slump ".into(), keys: vec![(tooncraft_doc::PegId(1), bad)], deformers: Vec::new() };
+        tooncraft_doc::pose::MAX_POSES + 3
+    ];
     let q = from_bytes(&to_bytes(&p).unwrap()).unwrap();
     assert_eq!(q.poses.len(), tooncraft_doc::pose::MAX_POSES);
     assert_eq!(q.poses[0].name, "Slump");

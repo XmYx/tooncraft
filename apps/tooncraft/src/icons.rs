@@ -29,6 +29,8 @@ pub enum Icon {
     Gradient,
     CloneStamp,
     Contour,
+    Rig,
+    Morph,
     Liquify,
     Hand,
     Transform,
@@ -124,7 +126,7 @@ pub enum Icon {
 
 #[allow(dead_code, reason = "the shared icon family: the UI-pass shell, canvas and menu code draws from all of it; the tests paint every glyph")]
 impl Icon {
-    pub const ALL: [Icon; 98] = [
+    pub const ALL: [Icon; 100] = [
         Icon::Pencil,
         Icon::Ink,
         Icon::Airbrush,
@@ -139,6 +141,8 @@ impl Icon {
         Icon::Gradient,
         Icon::CloneStamp,
         Icon::Contour,
+        Icon::Rig,
+        Icon::Morph,
         Icon::Liquify,
         Icon::Hand,
         Icon::Transform,
@@ -243,6 +247,8 @@ impl Icon {
             Icon::Gradient => tl!("Gradient"),
             Icon::CloneStamp => tl!("Clone stamp"),
             Icon::Contour => tl!("Contour"),
+            Icon::Rig => tl!("Rigging"),
+            Icon::Morph => tl!("Morph"),
             Icon::Liquify => tl!("Liquify"),
             Icon::Hand => tl!("Hand"),
             Icon::Transform => tl!("Transform layer"),
@@ -349,6 +355,8 @@ impl From<Tool> for Icon {
             Tool::Gradient => Icon::Gradient,
             Tool::Clone => Icon::CloneStamp,
             Tool::Contour => Icon::Contour,
+            Tool::Rig => Icon::Rig,
+            Tool::Morph => Icon::Morph,
             Tool::Liquify => Icon::Liquify,
             Tool::Hand => Icon::Hand,
             Tool::Transform => Icon::Transform,
@@ -573,6 +581,24 @@ impl Glyph {
                 }
                 for p in pts {
                     self.rect((p.0 - 0.14, p.1 - 0.14), (p.0 + 0.14, p.1 + 0.14));
+                }
+            }
+            Icon::Morph => {
+                // one line bending into another, with the inbetweens faint between them
+                for (k, y) in [(0, -0.6f32), (1, 0.0), (2, 0.6)] {
+                    let bow = 0.5 * k as f32;
+                    self.line((-0.9, y), (0.0, y - bow + 0.5));
+                    self.line((0.0, y - bow + 0.5), (0.9, y));
+                }
+            }
+            Icon::Rig => {
+                // a bent bone chain: three joints and two bones
+                let pts = [(-0.85, 0.7), (-0.1, -0.2), (0.8, 0.35)];
+                for w in pts.windows(2) {
+                    self.line(w[0], w[1]);
+                }
+                for p in pts {
+                    self.circle(p, 0.17);
                 }
             }
             Icon::Liquify => {

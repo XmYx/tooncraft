@@ -13,6 +13,7 @@
 
 pub mod coverage;
 pub mod deep;
+pub mod deform;
 pub mod fill;
 mod image;
 mod pixel;

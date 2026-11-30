@@ -1,0 +1,1 @@
+- 2026-11-29: Deformers: bone chains, curves and envelopes bend a layer's drawings at render time, laid out and posed per frame with the new Rigging tool (B); one undo step per change.
