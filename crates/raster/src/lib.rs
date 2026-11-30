@@ -12,9 +12,12 @@
 #![forbid(unsafe_code)]
 
 pub mod coverage;
+pub mod deep;
+pub mod deform;
 pub mod fill;
 mod image;
 mod pixel;
+pub mod projective;
 pub mod reframe;
 pub mod select;
 mod warp;
@@ -61,19 +64,26 @@ fn next_revision() -> u64 {
 #[derive(Clone, Debug)]
 pub struct Tile {
     px: Vec<u8>,
+    /// 16-bit residuals (see [`deep`]); `None` is all zero.
+    fine: Option<Vec<i8>>,
     rev: u64,
 }
 
 impl PartialEq for Tile {
     fn eq(&self, other: &Self) -> bool {
+        let zero = |f: &Option<Vec<i8>>| f.as_ref().is_none_or(|f| f.iter().all(|r| *r == 0));
         self.px == other.px
+            && match (&self.fine, &other.fine) {
+                (Some(a), Some(b)) => a == b,
+                (a, b) => zero(a) && zero(b),
+            }
     }
 }
 
 impl Tile {
     /// A transparent tile.
     pub fn transparent() -> Self {
-        Self { px: vec![0; TILE_BYTES], rev: next_revision() }
+        Self { px: vec![0; TILE_BYTES], fine: None, rev: next_revision() }
     }
 
     /// A tile from exactly [`TILE_BYTES`] premultiplied bytes. Colour channels above alpha are
@@ -88,7 +98,46 @@ impl Tile {
             p[1] = p[1].min(a);
             p[2] = p[2].min(a);
         }
-        Ok(Self { px, rev: next_revision() })
+        Ok(Self { px, fine: None, rev: next_revision() })
+    }
+
+    /// A tile from 8-bit bytes and a residual plane of [`deep::FINE_BYTES`] (file formats).
+    pub fn from_deep_bytes(px: Vec<u8>, fine: Vec<i8>) -> Result<Self, RasterError> {
+        if fine.len() != deep::FINE_BYTES {
+            return Err(RasterError::BadTile(fine.len()));
+        }
+        let mut t = Self::from_bytes(px)?;
+        t.fine = Some(fine);
+        Ok(t)
+    }
+
+    /// The 16-bit residuals, if the tile has any.
+    pub fn fine(&self) -> Option<&[i8]> {
+        self.fine.as_deref()
+    }
+
+    /// The 8-bit pixels and the residual plane, made when `deep` and missing. Callers keep
+    /// colour ≤ alpha.
+    pub fn planes_mut(&mut self, deep: bool) -> (&mut [u8], Option<&mut [i8]>) {
+        if deep && self.fine.is_none() {
+            self.fine = Some(vec![0; deep::FINE_BYTES]);
+        }
+        (&mut self.px, self.fine.as_deref_mut())
+    }
+
+    /// Forget the residuals (back to 8 bits).
+    pub fn drop_fine(&mut self) {
+        self.fine = None;
+    }
+
+    /// Pixel at (`x`, `y`) in premultiplied RGBA16.
+    pub fn pixel16(&self, x: u32, y: u32) -> [u16; 4] {
+        deep::get(&self.px, self.fine.as_deref(), (y.min(TILE - 1) * TILE + x.min(TILE - 1)) as usize)
+    }
+
+    /// Bytes this tile holds.
+    pub fn memory_bytes(&self) -> usize {
+        TILE_BYTES + self.fine.as_ref().map_or(0, |f| f.len())
     }
 
     pub fn bytes(&self) -> &[u8] {
@@ -130,6 +179,8 @@ pub struct Surface {
     rows: u32,
     tiles: BTreeMap<u32, Arc<Tile>>,
     capture: Option<BTreeMap<u32, Option<Arc<Tile>>>>,
+    /// Painting keeps 16 bits per channel (see [`deep`]).
+    deep: bool,
 }
 
 impl Surface {
@@ -137,7 +188,7 @@ impl Surface {
         if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
             return Err(RasterError::BadSize(width, height));
         }
-        Ok(Self { width, height, cols: width.div_ceil(TILE), rows: height.div_ceil(TILE), tiles: BTreeMap::new(), capture: None })
+        Ok(Self { width, height, cols: width.div_ceil(TILE), rows: height.div_ceil(TILE), tiles: BTreeMap::new(), capture: None, deep: false })
     }
 
     pub fn width(&self) -> u32 {
@@ -184,7 +235,36 @@ impl Surface {
 
     /// Bytes of pixel data this surface references (shared tiles counted in full).
     pub fn memory_bytes(&self) -> u64 {
-        self.tiles.len() as u64 * TILE_BYTES as u64
+        self.tiles.values().map(|t| t.memory_bytes() as u64).sum()
+    }
+
+    /// Whether painting keeps 16 bits per channel.
+    pub fn is_deep(&self) -> bool {
+        self.deep
+    }
+
+    /// Paint with 16 bits per channel from now on, or back to 8 (which drops the residuals).
+    pub fn set_deep(&mut self, deep: bool) {
+        if self.deep && !deep {
+            for t in self.tiles.values_mut() {
+                if t.fine.is_some() {
+                    Arc::make_mut(t).fine = None;
+                }
+            }
+        }
+        self.deep = deep;
+    }
+
+    /// Premultiplied RGBA16 pixel, transparent outside the canvas.
+    pub fn pixel16(&self, x: i64, y: i64) -> [u16; 4] {
+        if x < 0 || y < 0 || x >= self.width as i64 || y >= self.height as i64 {
+            return [0; 4];
+        }
+        let (x, y) = (x as u32, y as u32);
+        match self.tile_index(x / TILE, y / TILE).and_then(|i| self.tiles.get(&i)) {
+            Some(t) => t.pixel16(x % TILE, y % TILE),
+            None => [0; 4],
+        }
     }
 
     /// Start recording the state of every tile before its first write.
@@ -291,6 +371,23 @@ impl Surface {
                 continue;
             }
             let span = (x1 - cx0) as usize;
+            if dst.fine.is_some() && tint.is_none() {
+                // 16 bits: the tile's residuals and the destination's
+                let o16 = (opacity.clamp(0.0, 1.0) * 65535.0).round() as u16;
+                for y in cy0..y1 {
+                    let ti = (y - y0) as usize * TILE as usize + (cx0 - x0) as usize;
+                    let di = (y - ry0) as usize * w + (cx0 - rx0) as usize;
+                    for k in 0..span {
+                        if tile.px.get((ti + k) * 4 + 3).is_none_or(|a| *a == 0) {
+                            continue;
+                        }
+                        let s = deep::scale16(deep::get(&tile.px, tile.fine.as_deref(), ti + k), o16);
+                        let d = deep::get(&dst.data, dst.fine.as_deref(), di + k);
+                        deep::put(&mut dst.data, dst.fine.as_deref_mut(), di + k, deep::over16(d, s));
+                    }
+                }
+                continue;
+            }
             for y in cy0..y1 {
                 let trow = (y - y0) as usize;
                 let tcol = (cx0 - x0) as usize;
@@ -318,7 +415,12 @@ impl Surface {
 
     /// The whole surface as one premultiplied image.
     pub fn to_image(&self) -> RgbaImage {
-        let mut img = RgbaImage::transparent(self.width, self.height);
+        // a drawing with 16-bit residuals gives a 16-bit picture
+        let mut img = if self.deep || self.tiles.values().any(|t| t.fine.is_some()) {
+            RgbaImage::transparent_deep(self.width, self.height)
+        } else {
+            RgbaImage::transparent(self.width, self.height)
+        };
         self.composite_into(&mut img, 1.0, None);
         img
     }
@@ -348,6 +450,13 @@ impl Surface {
                             any = true;
                             let i = ((row * TILE + col) * 4) as usize;
                             tile.px[i..i + 4].copy_from_slice(&p);
+                            if let Some(f) = &img.fine {
+                                let o = (y as usize * img.width as usize + x as usize) * 4;
+                                let t = tile.fine.get_or_insert_with(|| vec![0; deep::FINE_BYTES]);
+                                if let (Some(d), Some(s)) = (t.get_mut(i..i + 4), f.get(o..o + 4)) {
+                                    d.copy_from_slice(s);
+                                }
+                            }
                         }
                     }
                 }

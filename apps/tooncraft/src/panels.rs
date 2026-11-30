@@ -259,7 +259,15 @@ pub(crate) fn use_preset(app: &mut ToonApp, path: &std::path::Path) {
 }
 
 pub(crate) fn apply_preset(app: &mut ToonApp, preset: tooncraft_engine::preset::Preset) {
-    let tooncraft_engine::preset::Preset { name, mut brush, tip, grain } = preset;
+    let tooncraft_engine::preset::Preset { name, mut brush, tip, grain, dual } = preset;
+    if let Some(t) = dual {
+        let id = next_tip_id(app);
+        if app.run(tooncraft_engine::Command::AddTip { id, name: t.name, width: t.width, height: t.height, alpha: t.alpha })
+            && let Some(d) = brush.dual.as_mut()
+        {
+            d.tip = Some(id);
+        }
+    }
     if let Some(t) = tip {
         let id = next_tip_id(app);
         if app.run(tooncraft_engine::Command::AddTip { id, name: t.name, width: t.width, height: t.height, alpha: t.alpha }) {
@@ -319,6 +327,7 @@ fn tips_and_presets(app: &mut ToonApp, ui: &mut egui::Ui, kind: BrushKind) {
             let brush = tooncraft_brush::Brush { color: app.color, ..app.brushes[BrushKind::ALL.iter().position(|k| *k == kind).unwrap_or(0)] };
             let tip = brush.tip.and_then(|i| app.engine.project.tips.get(&i)).map(|t| (**t).clone());
             let grain = brush.grain_image.and_then(|i| app.engine.project.tips.get(&i)).map(|t| (**t).clone());
+            let dual = brush.dual.and_then(|d| d.tip).and_then(|i| app.engine.project.tips.get(&i)).map(|t| (**t).clone());
             let dir = preset_dir();
             if let Some(d) = &dir {
                 let _ = std::fs::create_dir_all(d);
@@ -331,7 +340,7 @@ fn tips_and_presets(app: &mut ToonApp, ui: &mut egui::Ui, kind: BrushKind) {
             }
             if let Some(f) = dialog.save_file() {
                 let n = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-                match tooncraft_engine::preset::Preset::new(&n, &brush, tip.as_ref(), grain.as_ref()).save(&f) {
+                match tooncraft_engine::preset::Preset::new(&n, &brush, tip.as_ref(), grain.as_ref()).with_dual(dual.as_ref()).save(&f) {
                     Ok(()) => app.set_status(tlf!("Saved brush {name}", name = n)),
                     Err(e) => app.set_status(e),
                 }
@@ -371,6 +380,7 @@ pub fn layers(app: &mut ToonApp, ui: &mut egui::Ui) {
     crate::layers_list::rows(app, ui);
     ui.separator();
     layer_properties(app, ui);
+    crate::model_ui::section(app, ui);
     ui.separator();
     let unused = app.engine.project.unused_drawings().len();
     ui.label(tlf!("{drawings} drawings ({unused} not exposed)", drawings = app.engine.project.drawing_count(), unused = unused));
@@ -751,6 +761,8 @@ pub fn camera(app: &mut ToonApp, ui: &mut egui::Ui) {
         }
     });
     crate::pegs::shakes(app, ui);
+    turn(app, ui, index);
+    focus(app, ui, index);
     ui.separator();
     let keys: Vec<u32> = crate::camera_path::edited(app).keys.iter().map(|k| k.frame).collect();
     egui::ScrollArea::vertical().id_salt("camera-keys").show(ui, |ui| {
@@ -758,6 +770,111 @@ pub fn camera(app: &mut ToonApp, ui: &mut egui::Ui) {
             if ui.selectable_label(f == frame, tlf!("Key at frame {n}", n = f + 1)).clicked() {
                 app.frame = f;
             }
+        }
+    });
+}
+
+/// The value a held field shows: what is being dragged or typed in it, or `current`.
+pub fn held_value(ui: &egui::Ui, id: egui::Id, current: f32) -> f32 {
+    ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(current)
+}
+
+/// Commit a held field's edit once: a drag is kept until it ends, typing or arrow keys until the
+/// field loses focus (Enter); then the new value, if it changed. One undo step per edit, however
+/// many frames the drag took.
+pub fn held_commit(ui: &egui::Ui, id: egui::Id, r: &egui::Response, value: f32, current: f32) -> Option<f32> {
+    let busy = (r.dragged() || r.has_focus()) && !r.drag_stopped() && !r.lost_focus();
+    if busy {
+        ui.data_mut(|d| d.insert_temp(id, value));
+        return None;
+    }
+    ui.data_mut(|d| d.remove::<f32>(id));
+    (value.is_finite() && value != current).then_some(value)
+}
+
+/// The camera's 3D turn at the current frame: pan, tilt and lens, typed, keyed apart from the
+/// centre and zoom keys (a turned camera films each layer as a card at its depth).
+fn turn(app: &mut ToonApp, ui: &mut egui::Ui, index: usize) {
+    use tooncraft_doc::camera::{MAX_FOV, MAX_TILT, MIN_FOV};
+    let frame = app.frame;
+    let cam = crate::camera_path::edited(app);
+    let here = cam.turns.iter().any(|k| k.frame == frame);
+    let mut k = cam.turn_at(frame);
+    ui.add_space(4.0);
+    let tip = tl!("Turn the camera in 3D: the layers stand as cards at their depth, so a pan or tilt shows them from an angle");
+    ui.label(egui::RichText::new(tl!("3D turn")).strong()).on_hover_text(tip);
+    let mut changed = false;
+    egui::Grid::new("camera-turn-grid").num_columns(2).spacing(vec2(8.0, 5.0)).show(ui, |ui| {
+        for (name, tip, v, speed, range) in [
+            (tl!("Pan"), tl!("Turn the camera right (negative: left)"), &mut k.pan, 0.25, -3600.0..=3600.0),
+            (tl!("Tilt"), tl!("Turn the camera up (negative: down)"), &mut k.tilt, 0.25, -MAX_TILT..=MAX_TILT),
+            (tl!("Lens"), tl!("Field of view across the frame; 53.1° films the flat camera's view"), &mut k.fov, 0.25, MIN_FOV..=MAX_FOV),
+        ] {
+            let l = ui.label(name);
+            let id = ui.make_persistent_id(("camera-turn", name));
+            let mut held = held_value(ui, id, *v);
+            let r = ui.add(egui::DragValue::new(&mut held).speed(speed).range(range).suffix("°").max_decimals(1)).labelled_by(l.id).on_hover_text(tip);
+            if let Some(nv) = held_commit(ui, id, &r, held, *v) {
+                *v = nv;
+                changed = true;
+            }
+            ui.end_row();
+        }
+    });
+    if changed {
+        app.run(Command::SetCameraTurn { frame, pan: k.pan, tilt: k.tilt, fov: k.fov, camera: index });
+    }
+    ui.horizontal(|ui| {
+        if ui.button(tl!("Set Turn Key")).on_hover_text(tl!("Key the camera's pan, tilt and lens at this frame")).clicked() {
+            app.run(Command::SetCameraTurn { frame, pan: k.pan, tilt: k.tilt, fov: k.fov, camera: index });
+        }
+        if ui.add_enabled(here, egui::Button::new(tl!("Remove Turn Key"))).clicked() {
+            app.run(Command::RemoveCameraTurn { frame, camera: index });
+        }
+    });
+}
+
+/// The camera's depth of field at the current frame: the depth in focus and how much the rest
+/// blurs, typed, keyed apart from the other camera keys.
+fn focus(app: &mut ToonApp, ui: &mut egui::Ui, index: usize) {
+    use tooncraft_doc::camera::{MAX_DEPTH, MAX_FOCUS_BLUR, MIN_DEPTH};
+    let frame = app.frame;
+    let cam = crate::camera_path::edited(app);
+    let here = cam.focus.iter().any(|k| k.frame == frame);
+    let mut k = cam.focus_at(frame).unwrap_or(tooncraft_doc::FocusKey { frame, depth: 0.0, blur: 0.0 });
+    ui.add_space(4.0);
+    let tip = tl!("Layers at the focus depth stay sharp; the farther a layer is from it, the softer the camera films it");
+    ui.label(egui::RichText::new(tl!("Depth of field")).strong()).on_hover_text(tip);
+    let mut changed = false;
+    egui::Grid::new("camera-focus-grid").num_columns(2).spacing(vec2(8.0, 5.0)).show(ui, |ui| {
+        for (name, tip, v, speed, range, suffix) in [
+            (tl!("Focus depth"), tl!("The layer depth that is sharp (0 is the drawing plane)"), &mut k.depth, 0.02, MIN_DEPTH..=MAX_DEPTH, ""),
+            (tl!("Blur"), tl!("How soft the far distance gets; 0 keeps everything sharp"), &mut k.blur, 0.1, 0.0..=MAX_FOCUS_BLUR, " px"),
+        ] {
+            let l = ui.label(name);
+            let id = ui.make_persistent_id(("camera-focus", name));
+            let mut held = held_value(ui, id, *v);
+            let r = ui.add(egui::DragValue::new(&mut held).speed(speed).range(range).suffix(suffix).max_decimals(2)).labelled_by(l.id).on_hover_text(tip);
+            if let Some(nv) = held_commit(ui, id, &r, held, *v) {
+                *v = nv;
+                changed = true;
+            }
+            ui.end_row();
+        }
+    });
+    if changed {
+        app.run(Command::SetCameraFocus { frame, depth: k.depth, blur: k.blur, camera: index });
+    }
+    ui.horizontal_wrapped(|ui| {
+        let layer = app.engine.project.layers.get(app.layer).map(|l| (l.name.clone(), l.depth));
+        if let Some((name, depth)) = layer
+            && ui.button(tl!("Focus on Current Layer")).on_hover_text(tlf!("Make “{layer}” the sharp depth", layer = name)).clicked()
+        {
+            let blur = if k.blur > 0.0 { k.blur } else { 8.0 };
+            app.run(Command::SetCameraFocus { frame, depth, blur, camera: index });
+        }
+        if ui.add_enabled(here, egui::Button::new(tl!("Remove Focus Key"))).clicked() {
+            app.run(Command::RemoveCameraFocus { frame, camera: index });
         }
     });
 }

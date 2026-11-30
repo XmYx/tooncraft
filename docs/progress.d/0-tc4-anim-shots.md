@@ -1,0 +1,1 @@
+- 2026-11-29: Several shots in one project: Window > Shots adds, copies, renames, moves, removes and switches shots, saved together in one `.toon` (`add_shot`, `switch_shot` and friends).

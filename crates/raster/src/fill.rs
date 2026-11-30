@@ -440,7 +440,7 @@ mod tests {
     #[test]
     fn seed_outside_or_huge_reference() {
         assert_eq!(flood(&square(0), (0, 0), (99, 1), FillOptions::default()).unwrap(), None);
-        let big = RgbaImage { width: 8000, height: 6000, data: Vec::new() };
+        let big = RgbaImage { width: 8000, height: 6000, data: Vec::new(), fine: None };
         assert!(flood(&big, (0, 0), (1, 1), FillOptions::default()).is_err());
     }
 

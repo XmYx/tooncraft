@@ -1,0 +1,1 @@
+- 2026-11-29: A free 3D camera: turn keys pan and tilt the camera and set its lens, so it films each layer as a card at its depth, and the Second View's Space look shows the layered scene and the camera in 3D from anywhere, with Film from Here.

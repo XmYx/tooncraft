@@ -1,0 +1,1 @@
+- 2026-11-30: Parity headline refreshed after pass 4: 94.7 % weighted, 97.6 % by rows (298 done, 3 exceed, 13 partial, 1 missing of 315), 98.9 % UI.

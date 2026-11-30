@@ -16,7 +16,9 @@ tooncraft-vector = { workspace = true }
 tooncraft-brush = { workspace = true }
 tooncraft-fx = { workspace = true }
 tooncraft-lipsync = { workspace = true }
+craft-cms = { workspace = true }
 serde = { workspace = true }
+chrono = { workspace = true }
 log = { workspace = true }
 thiserror = { workspace = true }
 

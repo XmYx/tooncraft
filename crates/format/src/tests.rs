@@ -25,7 +25,19 @@ fn sample() -> Project {
     p.cameras.push(tooncraft_doc::ShotCamera { name: "Close".into(), camera: close });
     p.camera_cuts.push(tooncraft_doc::CameraCut { frame: 3, camera: 1 });
     let key = tooncraft_doc::PegKey { x: 12.0, angle: 30.0, ..tooncraft_doc::PegKey::rest(0) };
-    p.poses.push(tooncraft_doc::pose::Pose { name: "Wave".into(), keys: vec![(tooncraft_doc::PegId(4), key)] });
+    p.poses.push(tooncraft_doc::pose::Pose { name: "Wave".into(), keys: vec![(tooncraft_doc::PegId(4), key)], deformers: Vec::new() });
+    let at = chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+    p.review.comments.push(tooncraft_doc::review::Comment {
+        id: 0,
+        frame: 2,
+        author: "Director".into(),
+        at,
+        text: "Hold the blink\ntwo frames longer".into(),
+        resolved: false,
+        replies: vec![tooncraft_doc::review::Reply { author: "Ann".into(), at, text: "Done".into() }],
+    });
+    p.review.notes.push(tooncraft_doc::review::Note { frame: 2, colour: [230, 40, 40, 255], width: 3.0, points: vec![(10.0, 10.0), (40.0, 30.0)] });
+    p.review.next_id = 1;
     p
 }
 
@@ -186,9 +198,158 @@ fn version_names() {
 fn hostile_poses_are_capped_and_repaired_on_load() {
     let mut p = sample();
     let bad = tooncraft_doc::PegKey { x: 1.0e30, ..tooncraft_doc::PegKey::rest(9) };
-    p.poses = vec![tooncraft_doc::pose::Pose { name: " Slump ".into(), keys: vec![(tooncraft_doc::PegId(1), bad)] }; tooncraft_doc::pose::MAX_POSES + 3];
+    p.poses = vec![
+        tooncraft_doc::pose::Pose { name: " Slump ".into(), keys: vec![(tooncraft_doc::PegId(1), bad)], deformers: Vec::new() };
+        tooncraft_doc::pose::MAX_POSES + 3
+    ];
     let q = from_bytes(&to_bytes(&p).unwrap()).unwrap();
     assert_eq!(q.poses.len(), tooncraft_doc::pose::MAX_POSES);
     assert_eq!(q.poses[0].name, "Slump");
     assert_eq!((q.poses[0].keys[0].1.x, q.poses[0].keys[0].1.frame), (1.0e6, 0));
+}
+
+#[test]
+fn several_shots_round_trip_and_one_shot_files_stay_as_they_were() {
+    let mut p = sample();
+    let one = to_bytes(&p).unwrap();
+    let json = |bytes: &[u8]| -> serde_json::Value {
+        let mut zip = craft_zip::Archive::open(bytes, craft_zip::Limits { max_entries: 1000, max_total_bytes: 1 << 30 }).unwrap();
+        serde_json::from_slice(&zip.read("project.json", 1 << 26).unwrap().unwrap()).unwrap()
+    };
+    assert!(json(&one).get("shots").is_none() && json(&one).get("shot_id").is_none(), "a one-shot file has no shot list");
+    let second = p.add_shot("Second", 12, None).unwrap();
+    let mut third = p.add_shot("Third", 6, Some(0)).unwrap();
+    p.switch_shot(second).unwrap();
+    let d = p.add_drawing(None).unwrap();
+    p.layers[0].set_key(0, d);
+    let bytes = to_bytes(&p).unwrap();
+    let q = from_bytes(&bytes).unwrap();
+    assert_eq!(q, p, "every shot, its order and which one is edited come back");
+    assert_eq!(q.shot_list().iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Third", "Bounce", "Second"]);
+    validate(&bytes).unwrap();
+    // and the shots switch after loading
+    let mut q = q;
+    q.switch_shot(third).unwrap();
+    assert_eq!(q.name, "Third");
+    third = q.shot_id;
+    assert_eq!(third, q.shot_list()[0].id);
+}
+
+#[test]
+fn a_shot_list_inside_a_shot_is_ignored() {
+    // a hostile file: its one waiting shot carries a shot list of its own
+    let mut inner = sample();
+    inner.add_shot("deep", 2, None).unwrap();
+    let inner_bytes = to_bytes(&inner).unwrap();
+    let mut p = sample();
+    let id = p.add_shot("Inner", 4, None).unwrap();
+    let bytes = to_bytes(&p).unwrap();
+    let limits = craft_zip::Limits { max_entries: 1000, max_total_bytes: 1 << 30 };
+    let mut zip = craft_zip::Archive::open(&bytes, limits).unwrap();
+    let names: Vec<String> = zip.names().map(|n| n.into_owned()).collect();
+    let mut out = craft_zip::Writer::new();
+    for n in names {
+        let data = zip.read(&n, 1 << 30).unwrap().unwrap();
+        let data = if n == format!("shots/{}.toon", id.0) { inner_bytes.clone() } else { data };
+        let c = if n == "mimetype" { craft_zip::Compression::Stored } else { craft_zip::Compression::Deflated };
+        out.add(&n, &data, c).unwrap();
+    }
+    let q = from_bytes(&out.finish().unwrap()).unwrap();
+    assert!(q.shot(id).is_some_and(|s| s.shots.is_empty() && s.shot_id == id), "no lists inside lists");
+    // a listed shot whose entry is missing is a damaged file, not a crash
+    let mut out = craft_zip::Writer::new();
+    let mut zip = craft_zip::Archive::open(&bytes, limits).unwrap();
+    let names: Vec<String> = zip.names().map(|n| n.into_owned()).collect();
+    for n in names.iter().filter(|n| !n.starts_with("shots/")) {
+        let data = zip.read(n, 1 << 30).unwrap().unwrap();
+        let c = if n == "mimetype" { craft_zip::Compression::Stored } else { craft_zip::Compression::Deflated };
+        out.add(n, &data, c).unwrap();
+    }
+    assert!(matches!(from_bytes(&out.finish().unwrap()), Err(FormatError::Damaged(_))));
+}
+
+#[test]
+fn nested_shots_round_trip() {
+    let mut p = sample();
+    let walk = p.add_shot("Walk", 6, None).unwrap();
+    p.layers[0].sequence = Some(tooncraft_doc::shots::Sequence { shot: walk, start: 3, looped: true });
+    let q = from_bytes(&to_bytes(&p).unwrap()).unwrap();
+    assert_eq!(q.layers[0].sequence, p.layers[0].sequence);
+    assert_eq!(q, p);
+}
+
+#[test]
+fn hostile_review_is_capped_and_repaired_on_load() {
+    let mut p = sample();
+    let c = p.review.comments[0].clone();
+    p.review.comments = vec![c; tooncraft_doc::review::MAX_COMMENTS + 2];
+    p.review.notes[0].frame = 900;
+    let q = from_bytes(&to_bytes(&p).unwrap()).unwrap();
+    assert_eq!(q.review.comments.len(), tooncraft_doc::review::MAX_COMMENTS);
+    let ids: std::collections::BTreeSet<u64> = q.review.comments.iter().map(|c| c.id).collect();
+    assert_eq!(ids.len(), q.review.comments.len(), "every comment keeps its own id");
+    assert!(q.review.notes.is_empty(), "a note past the shot's end is dropped");
+}
+
+#[test]
+fn colour_settings_and_a_loaded_profile_round_trip() {
+    use tooncraft_doc::colour::{Builtin, ColourSettings, ProfileChoice, RenderIntent};
+    let mut p = sample();
+    // a profile loaded from a file (here: the bytes of a built-in one) travels with the shot
+    let loaded = ProfileChoice::loaded(Builtin::DisplayP3.profile().to_bytes().to_vec()).unwrap();
+    p.colour = ColourSettings { working: loaded.clone(), intent: RenderIntent::Perceptual, gamut_warning: true, ..Default::default() };
+    let back = from_bytes(&to_bytes(&p).unwrap()).unwrap();
+    assert_eq!(back.colour.working.icc.as_deref(), loaded.icc.as_deref());
+    assert_eq!(back.colour.working.name, loaded.name);
+    assert_eq!(back.colour.intent, RenderIntent::Perceptual);
+    assert!(back.colour.gamut_warning && back.colour.proof.as_builtin() == Some(Builtin::CoatedFogra39));
+    // a shot without colour settings writes none and reads the defaults
+    let plain = from_bytes(&to_bytes(&sample()).unwrap()).unwrap();
+    assert!(plain.colour.is_default());
+}
+
+#[test]
+fn a_damaged_profile_in_a_shot_falls_back_to_srgb_and_keeps_the_shot() {
+    use tooncraft_doc::colour::ProfileChoice;
+    let mut p = sample();
+    p.colour.working = ProfileChoice { id: String::new(), name: "broken".into(), icc: Some(std::sync::Arc::new(vec![7; 300])), file: None };
+    p.colour.proof = ProfileChoice { id: "no-such-profile".into(), ..ProfileChoice::default() };
+    let back = from_bytes(&to_bytes(&p).unwrap()).unwrap();
+    assert!(back.colour.working.is_srgb());
+    assert_eq!(back.colour.proof, tooncraft_doc::colour::ColourSettings::default().proof);
+    assert_eq!(back.layers.len(), p.layers.len());
+}
+
+#[test]
+fn a_16_bit_shot_keeps_its_residuals_and_an_8_bit_one_writes_none() {
+    let mut p = sample();
+    p.set_deep(true);
+    let d = p.drawing_ids().next().unwrap();
+    {
+        let s = p.drawing_mut(d).unwrap();
+        let t = s.tile_mut(3).unwrap();
+        let (px, fine) = t.planes_mut(true);
+        tooncraft_raster::deep::put(px, fine, 7, [1234, 2345, 3456, 40000]);
+    }
+    let bytes = to_bytes(&p).unwrap();
+    let back = from_bytes(&bytes).unwrap();
+    assert!(back.is_deep());
+    assert_eq!(back.drawing(d).unwrap().pixel16(199, 0), [1234, 2345, 3456, 40000]);
+    assert_eq!(back.drawing(d), p.drawing(d));
+    // an 8-bit shot writes no residuals
+    let mut flat = p.clone();
+    flat.set_deep(false);
+    let flat_back = from_bytes(&to_bytes(&flat).unwrap()).unwrap();
+    assert!(!flat_back.is_deep() && flat_back.drawing(d).unwrap().tiles().all(|(_, t)| t.fine().is_none()));
+}
+
+#[test]
+fn an_oversized_profile_entry_is_not_read_and_the_shot_falls_back_to_srgb() {
+    use tooncraft_doc::colour::{MAX_PROFILE_BYTES, ProfileChoice};
+    let mut p = sample();
+    // larger than the cap: the reader stops at MAX_PROFILE_BYTES instead of loading it
+    p.colour.working = ProfileChoice { id: String::new(), name: "huge".into(), icc: Some(std::sync::Arc::new(vec![1; MAX_PROFILE_BYTES + 1])), file: None };
+    let back = from_bytes(&to_bytes(&p).unwrap()).unwrap();
+    assert!(back.colour.working.is_srgb());
+    assert_eq!(back.layers.len(), p.layers.len());
 }

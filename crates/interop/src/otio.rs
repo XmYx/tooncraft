@@ -18,6 +18,8 @@ fn range(start: u32, duration: u32, rate: f64) -> Value {
 
 /// The shot as an OpenTimelineIO timeline, pretty-printed JSON.
 pub fn to_json(p: &Project) -> String {
+    // guide layers are drawn over, never exported
+    let p = &*p.without_guides();
     let rate = p.fps().max(1) as f64;
     let len = p.length();
     let mut tracks = Vec::new();

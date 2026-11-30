@@ -117,6 +117,23 @@ fn ink_paint_layout() -> Layout<Pane> {
     Layout { root: Some(root), floating: Vec::new() }
 }
 
+/// Compositing: the canvas as the viewer, the compositing graph wide on the right with the
+/// effects and layers behind it, a short timeline.
+fn compositing_layout() -> Layout<Pane> {
+    use craft_ui::docking::Node;
+    use craft_ui::layout::{SplitAxis, SplitSize};
+    let tabs = |p: &[Pane]| Node::Tabs { panels: p.to_vec(), active: 0 };
+    let centre = Node::Split {
+        axis: SplitAxis::Vertical,
+        size: SplitSize::FixedSecond(170.0),
+        first: Box::new(tabs(&[Pane::Canvas])),
+        second: Box::new(tabs(&[Pane::Timeline, Pane::Curves])),
+    };
+    let right = tabs(&[Pane::Compositing, Pane::Effects, Pane::Layers, Pane::History]);
+    let root = Node::Split { axis: SplitAxis::Horizontal, size: SplitSize::FixedSecond(460.0), first: Box::new(centre), second: Box::new(right) };
+    Layout { root: Some(root), floating: Vec::new() }
+}
+
 /// The exposure sheet down the right side, as on paper, next to the canvas.
 fn sheet_layout() -> Layout<Pane> {
     use craft_ui::docking::Node;
@@ -133,6 +150,27 @@ fn sheet_layout() -> Layout<Pane> {
     Layout { root: Some(root), floating: Vec::new() }
 }
 
+/// Scripting: the canvas, and the Script panel (editor and log) with the undo history beside it.
+fn scripting_layout() -> Layout<Pane> {
+    use craft_ui::docking::Node;
+    use craft_ui::layout::{SplitAxis, SplitSize};
+    let tabs = |p: &[Pane]| Node::Tabs { panels: p.to_vec(), active: 0 };
+    let centre = Node::Split {
+        axis: SplitAxis::Vertical,
+        size: SplitSize::FixedSecond(180.0),
+        first: Box::new(tabs(&[Pane::Canvas])),
+        second: Box::new(tabs(&[Pane::Timeline])),
+    };
+    let right = Node::Split {
+        axis: SplitAxis::Vertical,
+        size: SplitSize::Ratio(0.72),
+        first: Box::new(tabs(&[Pane::Script])),
+        second: Box::new(tabs(&[Pane::History, Pane::Layers])),
+    };
+    let root = Node::Split { axis: SplitAxis::Horizontal, size: SplitSize::FixedSecond(520.0), first: Box::new(centre), second: Box::new(right) };
+    Layout { root: Some(root), floating: Vec::new() }
+}
+
 /// A built-in layout by its launch name (`--layout`).
 pub fn layout_by_name(name: &str) -> Option<Layout<Pane>> {
     Some(match name {
@@ -140,6 +178,8 @@ pub fn layout_by_name(name: &str) -> Option<Layout<Pane>> {
         "timing" => timing_layout(),
         "ink-paint" => ink_paint_layout(),
         "sheet" => sheet_layout(),
+        "compositing" => compositing_layout(),
+        "scripting" => scripting_layout(),
         _ => return None,
     })
 }

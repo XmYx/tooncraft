@@ -109,7 +109,7 @@ fn poses_are_saved_applied_renamed_and_removed_as_undo_steps() {
     // a pose whose pegs are all gone is refused
     e.apply(Command::RemovePose { index: 0 }).unwrap();
     assert!(e.project.poses.is_empty());
-    e.project.poses.push(tooncraft_doc::pose::Pose { name: "Lost".into(), keys: vec![(PegId(77), tooncraft_doc::PegKey::rest(0))] });
+    e.project.poses.push(tooncraft_doc::pose::Pose { name: "Lost".into(), keys: vec![(PegId(77), tooncraft_doc::PegKey::rest(0))], deformers: Vec::new() });
     let before = e.project.clone();
     assert!(e.apply(Command::ApplyPose { index: 0, frame: 1 }).is_err());
     assert_eq!(e.project, before);
@@ -188,4 +188,89 @@ fn cameras_and_cuts_are_undo_steps_and_removing_a_camera_renumbers_its_cuts() {
         e.apply(Command::AddCamera { name: "More".into(), from: None }).unwrap();
     }
     assert!(e.apply(Command::AddCamera { name: "One too many".into(), from: None }).is_err());
+}
+
+#[test]
+fn camera_and_opacity_keys_move_and_go_as_one_undo_step_each() {
+    let mut e = Engine::new(Project::new("Graph", 100, 50, 24, 40).unwrap());
+    for (frame, x) in [(0, 10.0), (10, 40.0), (20, 60.0)] {
+        e.apply(Command::SetCameraKey { frame, x, y: 25.0, zoom: 1.0, angle: 0.0, camera: 0 }).unwrap();
+    }
+    let depth = e.undo_len();
+    e.apply(Command::MoveCameraKeys { camera: 0, frames: vec![10, 20], by_frames: 2, value: Some(tooncraft_doc::CameraValue::X), by_value: -5.0 }).unwrap();
+    assert_eq!(e.undo_len(), depth + 1);
+    assert_eq!(e.undo_label(), Some("Move keys"));
+    assert_eq!(e.project.camera.keys.iter().map(|k| (k.frame, k.x)).collect::<Vec<_>>(), [(0, 10.0), (12, 35.0), (22, 55.0)]);
+    e.apply(Command::MoveCameraKeys { camera: 0, frames: vec![0], by_frames: 0, value: Some(tooncraft_doc::CameraValue::Zoom), by_value: -50.0 }).unwrap();
+    assert_eq!(e.undo_label(), Some("Change key values"));
+    assert!(e.project.camera.keys[0].zoom > 0.0, "the zoom is clamped: {}", e.project.camera.keys[0].zoom);
+    e.apply(Command::RemoveCameraKeys { camera: 0, frames: vec![0, 12] }).unwrap();
+    assert_eq!(e.project.camera.keys.len(), 1);
+    e.undo().unwrap();
+    assert_eq!(e.project.camera.keys.len(), 3);
+
+    e.apply(Command::SetOpacityKey { layer: 0, frame: 0, opacity: 0.2 }).unwrap();
+    e.apply(Command::SetOpacityKey { layer: 0, frame: 8, opacity: 0.9 }).unwrap();
+    e.apply(Command::MoveOpacityKeys { layer: 0, frames: vec![8], by_frames: 4, by_value: 0.5 }).unwrap();
+    let ok = |e: &Engine| e.project.layers[0].opacity_keys.iter().map(|k| (k.frame, k.opacity)).collect::<Vec<_>>();
+    assert_eq!(ok(&e), [(0, 0.2), (12, 1.0)], "moved and clamped");
+    e.apply(Command::RemoveOpacityKeys { layer: 0, frames: vec![0] }).unwrap();
+    assert_eq!(ok(&e), [(12, 1.0)]);
+
+    let before = e.project.clone();
+    let depth = e.undo_len();
+    for bad in [
+        Command::MoveCameraKeys { camera: 0, frames: vec![12], by_frames: -12, value: None, by_value: 0.0 },
+        Command::MoveCameraKeys { camera: 0, frames: vec![22], by_frames: 20, value: None, by_value: 0.0 },
+        Command::MoveCameraKeys { camera: 0, frames: vec![5], by_frames: 1, value: None, by_value: 0.0 },
+        Command::MoveCameraKeys { camera: 3, frames: vec![0], by_frames: 1, value: None, by_value: 0.0 },
+        Command::MoveOpacityKeys { layer: 0, frames: vec![12], by_frames: -13, by_value: 0.0 },
+        Command::MoveOpacityKeys { layer: 9, frames: vec![12], by_frames: 1, by_value: 0.0 },
+        Command::RemoveOpacityKeys { layer: 0, frames: vec![3] },
+    ] {
+        assert!(e.apply(bad).is_err());
+    }
+    e.apply(Command::RemoveCameraKeys { camera: 0, frames: vec![7] }).unwrap();
+    assert_eq!(e.project, before, "refusals change nothing");
+    assert_eq!(e.undo_len(), depth, "and push no undo step");
+}
+
+fn blur(radius: f32) -> tooncraft_fx::EffectKind {
+    tooncraft_fx::EffectKind::Blur { radius }
+}
+
+fn effect_keys(e: &Engine) -> Vec<(u32, f32)> {
+    e.project.layers[0].effects[0].keys.iter().map(|k| (k.frame, crate::effect_params::param(&k.value, "radius").unwrap_or(-1.0))).collect()
+}
+
+#[test]
+fn effect_keys_move_in_time_and_value_as_one_undo_step() {
+    let mut e = Engine::new(Project::new("C", 64, 64, 24, 40).unwrap());
+    e.apply(Command::AddEffect { layer: 0, effect: tooncraft_fx::Effect::new(blur(2.0)), index: None }).unwrap();
+    e.apply(Command::SetEffectKey { layer: 0, index: 0, frame: 0, value: Some(blur(2.0)) }).unwrap();
+    e.apply(Command::SetEffectKey { layer: 0, index: 0, frame: 10, value: Some(blur(8.0)) }).unwrap();
+    let depth = e.undo_len();
+    let cmd: Command =
+        serde_json::from_str(r#"{"cmd":"move_effect_keys","layer":0,"index":0,"frames":[10],"by_frames":-2,"param":"radius","by_value":1.0}"#).unwrap();
+    e.apply(cmd).unwrap();
+    assert_eq!(effect_keys(&e), [(0, 2.0), (8, 9.0)]);
+    assert_eq!(e.undo_len(), depth + 1);
+    let before = e.project.clone();
+    // refused whole: onto a key that stays, before the start, an unknown or non-number parameter
+    for bad in [
+        Command::MoveEffectKeys { layer: 0, index: 0, frames: vec![8], by_frames: -8, param: None, by_value: 0.0 },
+        Command::MoveEffectKeys { layer: 0, index: 0, frames: vec![0], by_frames: -1, param: None, by_value: 0.0 },
+        Command::MoveEffectKeys { layer: 0, index: 0, frames: vec![8], by_frames: 0, param: Some("nope".into()), by_value: 1.0 },
+        Command::MoveEffectKeys { layer: 0, index: 0, frames: vec![3], by_frames: 1, param: None, by_value: 0.0 },
+        Command::MoveEffectKeys { layer: 0, index: 4, frames: vec![8], by_frames: 1, param: None, by_value: 0.0 },
+    ] {
+        assert!(e.apply(bad.clone()).is_err(), "{bad:?}");
+    }
+    assert_eq!(e.project, before, "refusals change nothing");
+    e.apply(Command::RemoveEffectKeys { layer: 0, index: 0, frames: vec![0, 8] }).unwrap();
+    assert!(effect_keys(&e).is_empty());
+    assert!(e.apply(Command::RemoveEffectKeys { layer: 0, index: 0, frames: vec![0] }).is_err(), "nothing to remove");
+    e.undo().unwrap();
+    e.undo().unwrap();
+    assert_eq!(effect_keys(&e), [(0, 2.0), (10, 8.0)]);
 }

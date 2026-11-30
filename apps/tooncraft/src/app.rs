@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use tooncraft_brush::{Brush, BrushKind};
+use tooncraft_brush::{Brush, BrushKind, Sample};
 use tooncraft_doc::Project;
 use tooncraft_engine::playback::Playback;
 use tooncraft_engine::{Command, Engine, FillReference};
@@ -35,6 +35,10 @@ pub enum Tool {
     Clone,
     /// Reshape vector lines: move points, change widths.
     Contour,
+    /// Lay deformers (bones, curves, envelopes) on drawings and pose them.
+    Rig,
+    /// Preview and generate the lines morphed between two vector keys.
+    Morph,
     /// Push, twirl, pinch or bloat pixels.
     Liquify,
     Hand,
@@ -78,7 +82,7 @@ pub enum XformKind {
 }
 
 impl Tool {
-    pub const ALL: [Tool; 20] = [
+    pub const ALL: [Tool; 22] = [
         Tool::Pencil,
         Tool::Ink,
         Tool::Airbrush,
@@ -93,6 +97,8 @@ impl Tool {
         Tool::Gradient,
         Tool::Clone,
         Tool::Contour,
+        Tool::Rig,
+        Tool::Morph,
         Tool::Liquify,
         Tool::Hand,
         Tool::Transform,
@@ -130,6 +136,8 @@ impl Tool {
             Tool::Gradient => tl!("Gradient"),
             Tool::Clone => tl!("Clone stamp"),
             Tool::Contour => tl!("Contour"),
+            Tool::Rig => tl!("Rigging"),
+            Tool::Morph => tl!("Morph"),
             Tool::Liquify => tl!("Liquify"),
             Tool::Hand => tl!("Hand"),
             Tool::Transform => tl!("Transform layer"),
@@ -157,6 +165,8 @@ impl Tool {
             Tool::Gradient => "gradient",
             Tool::Clone => "clone",
             Tool::Contour => "contour",
+            Tool::Rig => "rig",
+            Tool::Morph => "morph",
             Tool::Liquify => "liquify",
             Tool::Hand => "hand",
             Tool::Transform => "transform",
@@ -252,6 +262,9 @@ pub struct ToonApp {
     pub stats: Stats,
     pub keyboard_pen: Option<KeyboardPen>,
     pub stroke_start: Option<Instant>,
+    /// The touch drawing the current stroke when the pen arrives as touches (Windows Ink): the
+    /// stroke follows that touch's own events, not the pointer (which may be following a palm).
+    pub ink_touch: Option<u64>,
     pub light_theme: bool,
     pub renaming: Option<(usize, String)>,
     /// What the open right-click menu acts on, and a rename typed from a menu.
@@ -261,6 +274,16 @@ pub struct ToonApp {
     pub preferences: crate::preferences::State,
     /// Recent shots (File ▸ Open Recent, the start window).
     pub recent_files: crate::start_screen::Recent,
+    /// The Script panel: the editor, its arguments and the log.
+    pub script: crate::script_panel::State,
+    /// The control channel, while other programs may control ToonCraft.
+    pub control: Option<crate::control::Channel>,
+    /// What the channel was last started for (`None`: off).
+    pub control_wanted: Option<craft_control::auth::Listen>,
+    /// `--control`: a port, or 0 for the usual one.
+    pub control_port: Option<u16>,
+    /// Tool scripts and plugins from the user's folders.
+    pub plugins: crate::plugins_ui::State,
     pub start: crate::start_screen::Start,
     /// The Scene Settings window, while open.
     pub scene_form: Option<crate::scene_menus::SceneForm>,
@@ -301,11 +324,20 @@ pub struct ToonApp {
     shot_done: Arc<AtomicBool>,
     bench: Option<(f64, f64)>,
     bench_done: bool,
+    /// End-to-end stroke latency (input to the GPU finishing the frame that shows it).
+    pub latency: crate::latency::Latency,
+    /// Waits on the GPU device so the latency callbacks run when its work is done.
+    /// `Some(None)` once starting it failed (not tried again).
+    latency_poller: Option<Option<crate::latency::Poller>>,
+    /// `--bench-latency`: its length in seconds, when it began and the samples fed so far.
+    bench_latency: Option<(f64, Option<Instant>, u64)>,
     pub canvas_focus_request: bool,
     /// Timeline scroll offset (frames, layers).
     pub timeline_scroll: egui::Vec2,
     /// Timeline zoom, timecode switch and the marker note being typed.
     pub tl: crate::timeline_extras::State,
+    /// The Compositing panel's viewer.
+    pub comp_ui: crate::comp_panel::CompUi,
     /// The other corner of the exposure-sheet selection (layer, frame); the current cell is the
     /// first corner. `None`: just the current cell.
     pub sel_anchor: Option<(usize, u32)>,
@@ -325,6 +357,8 @@ pub struct ToonApp {
     /// Copied pixels: straight RGBA, size, and where they came from.
     pub pixel_clipboard: Option<(Vec<u8>, u32, u32, (f32, f32))>,
     pub sound: crate::sound::Sound,
+    /// Voice takes from the microphone.
+    pub mic: crate::mic::Mic,
     pub keys: crate::keys::Keys,
     /// Show the camera frame on the canvas.
     pub show_camera: bool,
@@ -333,6 +367,10 @@ pub struct ToonApp {
     /// The camera the Camera panel and the camera path edit (0: the main camera).
     pub camera_edit: usize,
     pub peg_ui: crate::pegs::PegUi,
+    /// The rig library folder and its templates (Pegs panel).
+    pub rigs: crate::rig_library::RigLibrary,
+    /// Bend failures already reported (see `Project::bend_failures`).
+    pub bend_failures_seen: u64,
     pub transform_ui: crate::peg_transform::TransformUi,
     /// Record motion: armed, and the take in progress.
     pub recorder: crate::motion_record::Recorder,
@@ -349,6 +387,18 @@ pub struct ToonApp {
     pub shape_drag: Option<((f32, f32), (f32, f32))>,
     /// Shape modes, lasso fill, gradient, symmetry, hold to straighten, grid snapping.
     pub aids: crate::draw_aids::DrawAids,
+    /// The Camera Capture window and its live source.
+    pub camera: crate::camera_capture::CameraUi,
+    /// The open shot's check-out (see [`crate::checkout`]).
+    pub checkout: crate::checkout::Checkout,
+    /// The Clean Up Scans window.
+    pub scan_ui: crate::scan_ui::ScanUi,
+    /// The review pen and the Review panel's state.
+    pub review: crate::review_ui::ReviewUi,
+    /// The Asset Library panel's state.
+    pub assets: crate::asset_library::Assets,
+    /// Colour management on the canvas: the display profile, soft proofing.
+    pub colour_view: crate::colour_manage::ColourView,
     /// Paint-bucket clicks fill the point in every drawing of the layer.
     pub fill_every_frame: bool,
     /// Bigger timeline cells with drawing thumbnails.
@@ -452,18 +502,27 @@ impl ToonApp {
             stats: Stats::default(),
             keyboard_pen: None,
             stroke_start: None,
+            ink_touch: None,
             light_theme: cli.light,
             renaming: None,
             menus: Default::default(),
             new_shot: None,
             scene_form: None,
             preferences: crate::preferences::State::new(!cfg!(test) && cli.screenshot.is_none()),
-            recent_files: crate::start_screen::Recent::new(!cfg!(test) && cli.screenshot.is_none() && cli.bench_playback.is_none()),
+            recent_files: crate::start_screen::Recent::new(
+                !cfg!(test) && cli.screenshot.is_none() && cli.bench_playback.is_none() && cli.bench_latency.is_none(),
+            ),
             start: Default::default(),
             export_dialog: None,
             print: (tooncraft_interop::sheet_pdf::Paper::A4, 4),
             export_memory: Default::default(),
             find: Default::default(),
+            script: Default::default(),
+            control: None,
+            control_wanted: None,
+            control_port: cli.control,
+            // screenshots read the folders only from a settings folder given on purpose
+            plugins: crate::plugins_ui::State::new(!cfg!(test) && (cli.screenshot.is_none() || std::env::var_os("TOONCRAFT_CONFIG_DIR").is_some())),
             import_dialog: None,
             video_dialog: None,
             scene_presets: crate::scene_presets::State::new(!cfg!(test) && cli.screenshot.is_none()),
@@ -477,7 +536,7 @@ impl ToonApp {
             replace_focus: false,
             close_confirmed: false,
             recovery: None,
-            autosave_dir: if cli.screenshot.is_some() || cli.bench_playback.is_some() { None } else { autosave_dir() },
+            autosave_dir: if cli.screenshot.is_some() || cli.bench_playback.is_some() || cli.bench_latency.is_some() { None } else { autosave_dir() },
             autosave_busy: Arc::new(AtomicBool::new(false)),
             autosave_at: Instant::now(),
             autosaved_changes: 0,
@@ -486,18 +545,25 @@ impl ToonApp {
             shot_done: Arc::new(AtomicBool::new(false)),
             bench: cli.bench_playback.map(|s| (s, 0.0)),
             bench_done: false,
+            latency: Default::default(),
+            latency_poller: None,
+            bench_latency: cli.bench_latency,
             canvas_focus_request: false,
             timeline_scroll: egui::Vec2::ZERO,
             tl: Default::default(),
+            comp_ui: Default::default(),
             sel_anchor: None,
             cell_clipboard: None,
             last_stroke_end: None,
             sound: crate::sound::Sound::default(),
+            mic: crate::mic::Mic::default(),
             keys: crate::keys::Keys::new(!cfg!(test) && cli.screenshot.is_none()),
             show_camera: true,
             camera_drag: None,
             camera_edit: 0,
             peg_ui: Default::default(),
+            rigs: Default::default(),
+            bend_failures_seen: 0,
             transform_ui: Default::default(),
             recorder: Default::default(),
             curve_ui: Default::default(),
@@ -509,6 +575,12 @@ impl ToonApp {
             shape: tooncraft_engine::shapes::ShapeKind::Line,
             shape_drag: None,
             aids: crate::draw_aids::DrawAids::default(),
+            camera: Default::default(),
+            checkout: crate::checkout::Checkout::default(),
+            scan_ui: Default::default(),
+            review: crate::review_ui::ReviewUi::default(),
+            assets: crate::asset_library::Assets::default(),
+            colour_view: Default::default(),
             fill_every_frame: false,
             thumbnails: false,
             thumbs: std::collections::HashMap::new(),
@@ -536,12 +608,19 @@ impl ToonApp {
         }
         match cli.open.as_deref() {
             Some("preferences") => app.preferences.open = true,
+            Some("camera") => app.camera.open = true,
+            Some("scans") => app.scan_ui.open = true,
+            Some("colour") => app.colour_view.open = true,
             Some("pen") => {
                 app.preferences.open = true;
                 app.preferences.tab = crate::preferences::Tab::Pen;
             }
             Some("export") => crate::export_dialog::open(&mut app, "mp4"),
             Some("print-frames") => crate::export_dialog::open(&mut app, "frames-pdf"),
+            Some("script-tools") => {
+                app.workspace.raise(Pane::Script);
+                app.plugins.open_at_start = true;
+            }
             Some("shortcuts") => app.show_shortcuts = true,
             Some("find") => app.find.open = true,
             Some("new-shot") => app.new_shot = Some(app.new_shot_defaults()),
@@ -586,6 +665,30 @@ impl ToonApp {
         {
             app.workspace.raise(Pane::from_name(name));
         }
+        // a shot opened at launch: someone else's check-out makes it read-only
+        crate::checkout::opened(&mut app);
+        if cli.review {
+            let f = app.frame;
+            let (w, h) = (app.engine.project.width() as f32, app.engine.project.height() as f32);
+            let ring: Vec<(f32, f32)> = (0..=40)
+                .map(|i| {
+                    let a = i as f32 / 40.0 * std::f32::consts::TAU;
+                    (w * 0.5 + a.cos() * w * 0.12, h * 0.45 + a.sin() * h * 0.16)
+                })
+                .collect();
+            app.run(Command::AddReviewNote { frame: f, points: ring, colour: [235, 40, 60, 255], width: 4.0 });
+            app.run(Command::AddReviewNote { frame: f, points: vec![(w * 0.62, h * 0.3), (w * 0.75, h * 0.2)], colour: [235, 40, 60, 255], width: 4.0 });
+            app.run(Command::AddComment {
+                frame: f,
+                author: tl!("Director").to_owned(),
+                text: tl!("Hold the blink two frames longer, and open the eyes wider here.").to_owned(),
+            });
+            if let Some(id) = app.engine.project.review.comments.last().map(|c| c.id) {
+                app.run(Command::ReplyToComment { id, author: tl!("Animator").to_owned(), text: tl!("Done in the next take.").to_owned() });
+            }
+            app.run(Command::AddComment { frame: f, author: tl!("Lead").to_owned(), text: tl!("The arc of the hand looks good.").to_owned() });
+            app.workspace.raise(Pane::Review);
+        }
         if cli.poses {
             let layer = app.layer;
             app.run(Command::AddPegForLayer { layer, name: tl!("Body").to_owned() });
@@ -608,6 +711,12 @@ impl ToonApp {
                 app.run(Command::SavePose { peg: body, frame: 0, name: tl!("Lean").to_owned() });
                 app.peg_ui.selected = Some(body);
                 app.peg_ui.pose = Some(1);
+                // a controller leaning from one pose to the other, half way on this frame
+                app.run(Command::AddController { name: tl!("Lean").to_owned() });
+                app.run(Command::SetControllerStop { index: 0, at: 0.0, pose: 0 });
+                app.run(Command::SetControllerStop { index: 0, at: 1.0, pose: 1 });
+                app.run(Command::SetControllerValue { index: 0, frame: app.frame, value: 0.5 });
+                app.peg_ui.controller = Some(0);
             }
             app.workspace.raise(Pane::Pegs);
         }
@@ -640,6 +749,25 @@ impl ToonApp {
             app.tool = Tool::Transform;
             app.transform_ui.ik = true;
         }
+        if cli.rig {
+            app.tool = Tool::Rig;
+            let kind = tooncraft_doc::deform::DeformKind::Bone;
+            if let Some(points) = crate::rig_tool::fit_points(&app, kind) {
+                let (layer, frame) = (app.layer, app.frame);
+                let mut posed = points.clone();
+                // the far half swings down by 40° about the middle joint
+                if let (Some(&m), Some(e)) = (points.get(1), posed.get_mut(2)) {
+                    let (s, c) = 40f32.to_radians().sin_cos();
+                    let (dx, dy) = (e.0 - m.0, e.1 - m.1);
+                    *e = (m.0 + dx * c - dy * s, m.1 + dx * s + dy * c);
+                }
+                app.run(Command::AddDeformer { layer, kind, points, name: Some(tl!("Arm").to_owned()), reach: None });
+                app.run(Command::SetDeformerKey { layer, index: 0, frame, points: posed, ease: Default::default() });
+                app.aids.rig.layer = Some(layer);
+                app.aids.rig.chosen = Some(0);
+                app.aids.rig.point = Some(2);
+            }
+        }
         if cli.cameras {
             let (w, h) = (app.engine.project.width() as f32, app.engine.project.height() as f32);
             let half = app.engine.project.length() / 2;
@@ -652,6 +780,15 @@ impl ToonApp {
                 app.frame = half;
             }
             app.workspace.raise(Pane::Camera);
+        }
+        if cli.camera_curves {
+            let (w, h) = (app.engine.project.width() as f32, app.engine.project.height() as f32);
+            let last = app.engine.project.length().saturating_sub(1);
+            for (frame, x, zoom) in [(0, 0.4, 1.0), (last / 3, 0.55, 1.6), (last, 0.45, 1.2)] {
+                app.run(Command::SetCameraKey { frame, x: w * x, y: h * 0.5, zoom, angle: 0.0, camera: 0 });
+            }
+            app.curve_ui.source = crate::curves::Source::Camera;
+            app.workspace.raise(Pane::Curves);
         }
         if cli.light_table {
             let layer = app.layer;
@@ -670,11 +807,40 @@ impl ToonApp {
             app.run(Command::SetCameraKey { frame: last, x: w * 0.65, y: h * 0.55, zoom: 1.2, angle: -6.0, camera: 0 });
             app.tool = Tool::Transform;
         }
+        if cli.camera_3d {
+            // the bottom layer farthest back, each layer above it nearer; the camera turned a little
+            // and focused on the nearest layer
+            let n = app.engine.project.layers.len();
+            for layer in 0..n {
+                app.run(Command::SetLayerDepth { layer, depth: (n - 1 - layer) as f32 * 0.6 });
+            }
+            app.run(Command::SetCameraTurn { frame: 0, pan: 6.0, tilt: -4.0, fov: tooncraft_doc::camera::DEFAULT_FOV, camera: 0 });
+            // depth of field on the top (nearest) layer: the layers behind it soften
+            app.run(Command::SetCameraFocus { frame: 0, depth: 0.0, blur: 10.0, camera: 0 });
+            app.workspace.raise(Pane::Camera);
+        }
+        if cli.figure {
+            crate::model_ui::demo(&mut app);
+        }
+        app.aids.vector_lines = cli.vector_lines;
+        crate::colour_manage::display_from_prefs(&mut app);
+        if cli.soft_proof {
+            crate::colour_manage::demo(&mut app);
+        }
+        if cli.dual_tip {
+            crate::brush_editor::launch_dual(&mut app, ctx);
+        }
+        if cli.impasto {
+            crate::brush_editor::launch_impasto(&mut app, ctx);
+        }
         if cli.rulers {
             crate::rulers_ui::demo(&mut app);
         }
         if !cli.fx.is_empty() {
             crate::effects_panel::launch(&mut app, &cli.fx);
+        }
+        if let Some(ids) = &cli.comp {
+            crate::comp_panel::launch(&mut app, ids);
         }
         if let Some(target) = cli.context_menu.as_deref() {
             crate::context_menus::prepare_launch(&mut app, target);
@@ -770,8 +936,16 @@ impl ToonApp {
         self.status = s.into();
     }
 
+    /// Say so when the last edit turned a vector drawing's lines into pixels.
+    pub fn note_lines_to_pixels(&mut self) {
+        if self.engine.take_lines_to_pixels() {
+            self.set_status(tl!("This drawing's vector lines are pixels now (Undo brings the lines back)"));
+        }
+    }
+
     fn autosave_key(&self) -> String {
-        tooncraft_format::autosave::key_for(self.path.as_deref(), &self.engine.project.name)
+        // the project's name, not the edited shot's: switching shots keeps the same recovery copy
+        tooncraft_format::autosave::key_for(self.path.as_deref(), self.engine.project.project_name())
     }
 
     fn offer_recovery(&mut self) {
@@ -797,6 +971,7 @@ impl ToonApp {
                 if let Some(c) = painted {
                     crate::history_panel::note_colour(&mut self.recent, c);
                 }
+                self.note_lines_to_pixels();
                 true
             }
             Err(e) => {
@@ -1005,6 +1180,31 @@ impl ToonApp {
         }
     }
 
+    /// A cut-out swap from the keyboard: key the layer's next (or previous) drawing on this
+    /// frame, held until the layer's next drawing (`swap_from_here`).
+    pub fn swap_from_here(&mut self, forward: bool) {
+        let (layer, frame) = (self.layer, self.frame);
+        let all = crate::context_menus::layer_drawings(self, layer);
+        if all.is_empty() {
+            self.set_status(tl!("The layer has no drawing to swap in"));
+            return;
+        }
+        let current = self.engine.project.layers.get(layer).and_then(|l| l.drawing_at(frame));
+        let j = match current.and_then(|c| all.iter().position(|d| *d == c)) {
+            Some(i) if forward => (i + 1) % all.len(),
+            Some(i) => (i + all.len() - 1) % all.len(),
+            None => 0,
+        };
+        let Some(&drawing) = all.get(j) else { return };
+        if Some(drawing) == current {
+            self.set_status(tl!("The layer has no other drawing"));
+            return;
+        }
+        if self.run(Command::SwapFromHere { layer, frame, drawing }) {
+            self.set_status(tlf!("Drawing {id} from frame {frame}", id = drawing.0, frame = frame + 1));
+        }
+    }
+
     /// Add the current frame to the flip set, or take it out.
     pub fn toggle_flip(&mut self) {
         let f = self.frame;
@@ -1128,6 +1328,7 @@ impl ToonApp {
         self.view_fitted = false;
         self.playback.stop();
         self.autosaved_changes = 0;
+        crate::checkout::opened(self);
     }
 
     pub fn save(&mut self) -> bool {
@@ -1149,7 +1350,11 @@ impl ToonApp {
     }
 
     pub fn save_to(&mut self, p: &Path) -> bool {
+        if !crate::checkout::may_save(self, p) {
+            return false;
+        }
         let old_key = self.autosave_key();
+        let before = self.path.clone();
         match tooncraft_format::save(p, &self.engine.project) {
             Ok(r) => {
                 self.engine.mark_saved();
@@ -1160,6 +1365,7 @@ impl ToonApp {
                     tooncraft_format::autosave::discard(dir, &self.autosave_key());
                 }
                 self.set_status(tlf!("Saved {file} ({size} KB)", file = p.display(), size = r.bytes / 1024));
+                crate::checkout::saved(self, before.as_deref());
                 true
             }
             Err(e) => {
@@ -1172,6 +1378,17 @@ impl ToonApp {
     pub fn open_dialog(&mut self) {
         if let Some(p) = rfd::FileDialog::new().add_filter(tl!("ToonCraft shot"), &[tooncraft_format::EXTENSION]).pick_file() {
             self.open(&p);
+        }
+    }
+
+    /// Open a copy of the shot at `p` as a new shot that has not been saved anywhere yet.
+    pub fn open_template(&mut self, p: &Path) {
+        match open_checked(p) {
+            Ok(e) => {
+                self.replace_engine(e, None);
+                self.set_status(tlf!("New shot from {file}", file = p.display()));
+            }
+            Err(e) => self.set_status(e),
         }
     }
 
@@ -1313,6 +1530,11 @@ impl ToonApp {
                     .map(|f| tlf!("Exported {count} files to {folder}", count = f.len(), folder = d.display()))
                     .map_err(|e| e.to_string())
             }),
+            "scene" => rfd::FileDialog::new().set_title(tl!("Folder for the scene")).pick_folder().map(|d| {
+                tooncraft_interop::scene::export(&self.engine.project, &d, o.start, o.end, |_| {})
+                    .map(|f| tlf!("Exported the scene, {count} files, to {folder}", count = f.len(), folder = d.display()))
+                    .map_err(|e| e.to_string())
+            }),
             "levels" => rfd::FileDialog::new().set_title(tl!("Folder for the exposure sheet and drawings")).pick_folder().map(|d| {
                 tooncraft_interop::levels::export(&self.engine.project, &d)
                     .map(|f| tlf!("Exported {count} files to {folder}", count = f.len(), folder = d.display()))
@@ -1370,9 +1592,17 @@ impl ToonApp {
 
     /// Per-frame logic outside drawing: playback clock, autosave.
     pub fn tick(&mut self, ctx: &egui::Context) {
+        crate::control::sync(self, ctx);
+        crate::control::serve(self, ctx);
         // WinTab's queued pen packets (Windows, WinTab mode); nothing elsewhere
         let focused = ctx.input(|i| i.focused);
         self.tablet.poll(focused);
+        // a deformer pose that cannot be bent shows its drawing straight: say so once per failure
+        let bends = self.engine.project.bend_failures();
+        if bends > self.bend_failures_seen {
+            self.bend_failures_seen = bends;
+            self.set_status(tl!("A deformer could not bend this drawing (its points are too far out): it is shown straight"));
+        }
         // long shots: drawings far from the playhead go to the page file
         if !self.engine.is_stroking()
             && let Err(e) = self.engine.page(self.frame)
@@ -1406,7 +1636,9 @@ impl ToonApp {
         crate::motion_record::tick(self, ctx);
         crate::camera_path::settle(self);
         self.autosave_tick();
+        crate::checkout::tick(self);
         // Sound: decode when the soundtrack changed, follow playback, scrub on frame changes.
+        crate::mic::tick(self, ctx);
         self.sound.sync(&self.engine.project);
         let (offset, fps) = (self.sound_offset(), self.engine.project.fps());
         if self.playback.playing {
@@ -1469,9 +1701,59 @@ impl ToonApp {
         }
     }
 
+    /// `--bench-latency`: one stroke sample a frame along a circle on the current layer, timed
+    /// like pen input, then the figures and quit.
+    fn bench_latency_step(&mut self, ctx: &egui::Context) {
+        let Some((secs, started, fed)) = self.bench_latency else { return };
+        ctx.request_repaint();
+        let now = Instant::now();
+        let started = match started {
+            Some(t) => t,
+            None => {
+                self.latency.clear();
+                now
+            }
+        };
+        if now.duration_since(started).as_secs_f64() > secs {
+            if self.engine.is_stroking() {
+                let _ = self.engine.end_stroke();
+            }
+            let s = self.latency.summary().unwrap_or_default();
+            println!(
+                "latency: {} stroke samples in {secs:.1} s, each from reaching the app to the GPU finishing the frame that shows it: mean {:.2} ms, median {:.2} ms, 99th percentile {:.2} ms",
+                s.count, s.mean, s.median, s.p99
+            );
+            self.bench_latency = None;
+            // the bench's strokes are not the user's work: quit without asking to save
+            self.close_confirmed = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
+        let (w, h) = (self.engine.project.width() as f32, self.engine.project.height() as f32);
+        let t = fed as f32 * 0.05;
+        let sample = Sample {
+            x: w * 0.5 + (t.cos() * 0.3 * w),
+            y: h * 0.5 + (t.sin() * 0.3 * h),
+            pressure: 0.6 + 0.3 * (t * 3.0).sin(),
+            time: fed as f64 / 60.0,
+            ..Sample::default()
+        };
+        // a new stroke every two seconds, so each stays an ordinary size
+        if fed % 120 == 0 && self.engine.is_stroking() {
+            let _ = self.engine.end_stroke();
+        }
+        if !self.engine.is_stroking() && self.engine.begin_stroke(self.layer, self.frame, self.brush()).is_err() {
+            return;
+        }
+        self.latency.input(now);
+        let _ = self.engine.stroke_to(sample);
+        self.bench_latency = Some((secs, Some(started), fed + 1));
+    }
+
     pub fn draw(&mut self, ui: &mut egui::Ui) {
         let t0 = Instant::now();
         let ctx = ui.ctx().clone();
+        crate::colour_manage::update_look(self);
         self.textures.begin_frame();
         self.shortcuts(&ctx);
         crate::context_menus::frame(self, &ctx);
@@ -1502,9 +1784,10 @@ impl ToonApp {
                 crate::menus::context(
                     ui,
                     self,
-                    &["file.save", "file.save_as", "file.save_version", crate::menus::SEP, "file.import_images", "file.import_video"],
+                    &["file.save", "file.save_as", "file.save_version", crate::menus::SEP, "file.import_images", "file.import_video", "camera.open"],
                 );
                 ui.menu_button(tl!("Import from Other Apps"), |ui| {
+                    crate::menus::item(ui, self, "rig.import_3d");
                     if ui.button(tl!("Layers from PSD or OpenRaster…")).clicked()
                         && let Some(f) = rfd::FileDialog::new().add_filter(tl!("Layered images"), &["psd", "psb", "ora"]).pick_file()
                     {
@@ -1528,6 +1811,7 @@ impl ToonApp {
                 });
                 crate::menus::context(ui, self, &["file.import_sound", "file.remove_sound", "file.export"]);
                 ui.menu_button(tl!("Export"), |ui| {
+                    crate::menus::item(ui, self, "rig.export_3d");
                     if ui.button(tl!("Video (MP4, H.264)…")).clicked() {
                         crate::export_dialog::open(self, "mp4");
                     }
@@ -1559,6 +1843,9 @@ impl ToonApp {
                     }
                     if ui.button(tl!("PNG Sequence per Layer…")).clicked() {
                         crate::export_dialog::open(self, "layers");
+                    }
+                    if ui.button(tl!("Scene for Compositing…")).clicked() {
+                        crate::export_dialog::open(self, "scene");
                     }
                     if ui.button(tl!("Layered PSD, Current Frame…")).clicked() {
                         crate::export_dialog::open(self, "psd");
@@ -1670,6 +1957,8 @@ impl ToonApp {
                         crate::menus::SEP,
                         "view.onion",
                         "view.light_table",
+                        "view.vector_lines",
+                        "view.soft_proof",
                         crate::menus::SEP,
                         "view.light_theme",
                     ],
@@ -1913,6 +2202,9 @@ impl ToonApp {
         crate::scene_menus::window(self, ctx);
         crate::unsaved::window(self, ctx);
         crate::canvas_tools::dialog(self, ctx);
+        crate::camera_capture::window(self, ctx);
+        crate::scan_ui::window(self, ctx);
+        crate::colour_manage::window(self, ctx);
         crate::tool_palettes::radial(self, ctx);
         if let Some(offer) = &self.recovery {
             let (path, when) = (offer.path.clone(), offer.when.clone());
@@ -2173,7 +2465,25 @@ impl eframe::App for ToonApp {
         self.tick(ctx);
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        // the frame before this one has been submitted: time its stroke input to the GPU's done
+        let gpu = frame.wgpu_render_state().map(|r| (r.queue.clone(), r.device.clone()));
+        let register = gpu.as_ref().map(|(q, _)| {
+            let q = q.clone();
+            move |f: crate::latency::Done| q.on_submitted_work_done(f)
+        });
+        let registered = self.latency.frame(register.as_ref().map(|r| r as &dyn Fn(crate::latency::Done)));
+        if registered && let Some((_, device)) = gpu {
+            let poller = self.latency_poller.get_or_insert_with(|| {
+                crate::latency::Poller::start(move || {
+                    let _ = device.poll(eframe::wgpu::PollType::Wait { submission_index: None, timeout: Some(std::time::Duration::from_secs(1)) });
+                })
+            });
+            if let Some(p) = poller {
+                p.wake();
+            }
+        }
+        self.bench_latency_step(ui.ctx());
         self.draw(ui);
     }
 

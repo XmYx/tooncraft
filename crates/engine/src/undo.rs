@@ -1,7 +1,7 @@
 //! Undo entries: lists of self-inverse swaps.
 
 use tooncraft_doc::{DrawingId, Layer, Project};
-use tooncraft_raster::{Surface, TILE_BYTES, TileSnapshot};
+use tooncraft_raster::{Surface, TileSnapshot};
 
 pub(crate) enum Part {
     /// Tiles of one drawing.
@@ -49,8 +49,12 @@ pub(crate) enum Part {
     SwatchLinks(usize, usize, Vec<tooncraft_doc::palette::FillLink>),
     /// The shot's named peg poses.
     Poses(Vec<tooncraft_doc::pose::Pose>),
+    /// The shot's master controllers.
+    Controllers(Vec<tooncraft_doc::controller::Controller>),
     /// The shot's drawing library (its items, not their drawings).
     Library(Vec<tooncraft_doc::library::Item>),
+    /// Comments and drawn review notes.
+    Review(Box<tooncraft_doc::review::Review>),
     /// The compositing graph.
     Comp(Box<tooncraft_doc::comp::CompGraph>),
 }
@@ -67,11 +71,12 @@ impl Entry {
         self.parts
             .iter()
             .map(|p| match p {
-                Part::Tiles { tiles, .. } => tiles.iter().filter(|(_, t)| t.is_some()).count() as u64 * TILE_BYTES as u64,
+                Part::Tiles { tiles, .. } => tiles.iter().filter_map(|(_, t)| t.as_ref()).map(|t| t.memory_bytes() as u64).sum(),
                 Part::Drawing { surface: Some(s), .. } => s.memory_bytes(),
                 Part::Whole(p) => p.memory_bytes(),
                 // the links in palettes snapshots count too, so the budget sees them
                 Part::Palettes(v) => (tooncraft_doc::palette::link_runs(v) * 12) as u64,
+                Part::Review(r) => r.memory_bytes(),
                 Part::SwatchLinks(_, _, l) => (l.iter().map(|l| l.runs.len()).sum::<usize>() * 12) as u64,
                 _ => 0,
             })
@@ -118,6 +123,8 @@ impl Entry {
                     None => Part::SwatchLinks(pi, si, l),
                 },
                 Part::Poses(v) => Part::Poses(std::mem::replace(&mut p.poses, v)),
+                Part::Controllers(v) => Part::Controllers(std::mem::replace(&mut p.controllers, v)),
+                Part::Review(r) => Part::Review(Box::new(std::mem::replace(&mut p.review, *r))),
                 Part::Comp(g) => Part::Comp(Box::new(std::mem::replace(&mut p.comp, *g))),
                 Part::Library(l) => Part::Library(std::mem::replace(&mut p.library, l)),
                 Part::Pegs(g) => Part::Pegs(std::mem::replace(&mut p.pegs, g)),

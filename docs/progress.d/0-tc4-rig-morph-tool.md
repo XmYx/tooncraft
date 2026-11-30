@@ -1,0 +1,1 @@
+- 2026-11-29: Morph tool (Shift+B): preview the lines morphed between two vector keys over the drawing and generate the inbetweens from its options.

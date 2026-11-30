@@ -146,6 +146,26 @@ fn can_redo(a: &ToonApp) -> Result<(), Reason> {
     if a.engine.can_redo() { Ok(()) } else { Err(tl!("Nothing to redo").to_string()) }
 }
 
+fn can_check_out(a: &ToonApp) -> Result<(), Reason> {
+    if a.path.is_none() {
+        Err(tl!("Save the shot first").to_string())
+    } else if a.checkout.held.is_some() {
+        Err(tl!("The shot is checked out to you").to_string())
+    } else if a.checkout.theirs.is_some() {
+        Err(tl!("Someone else has the shot checked out").to_string())
+    } else {
+        Ok(())
+    }
+}
+
+fn holds_lock(a: &ToonApp) -> Result<(), Reason> {
+    if a.checkout.held.is_some() { Ok(()) } else { Err(tl!("The shot is not checked out to you").to_string()) }
+}
+
+fn locked_by_others(a: &ToonApp) -> Result<(), Reason> {
+    if a.checkout.theirs.is_some() || a.checkout.damaged { Ok(()) } else { Err(tl!("Nobody else has the shot checked out").to_string()) }
+}
+
 fn has_sound(a: &ToonApp) -> Result<(), Reason> {
     if a.engine.project.sounds.is_empty() { Err(tl!("The shot has no sound").to_string()) } else { Ok(()) }
 }
@@ -192,6 +212,29 @@ macro_rules! tool {
 }
 
 /// Every command. Order is the order Find Command lists them in.
+fn slot_ready<const N: usize>(a: &ToonApp) -> Result<(), Reason> {
+    match crate::plugins_ui::slot_tool(a, N) {
+        Some(_) => Ok(()),
+        None => Err(tlf!("Slot {n} is empty: put a tool script in it from the Script panel's Tools and plugins list", n = N).to_string()),
+    }
+}
+
+fn slot_label<const N: usize>(a: &ToonApp) -> Option<String> {
+    crate::plugins_ui::slot_tool(a, N).map(|t| tlf!("Tool Script {n}: {tool}", n = N, tool = t.label).to_string())
+}
+
+macro_rules! slot {
+    ($n:literal, $label:literal, $key:literal) => {
+        named(
+            when(
+                cmd(concat!("script.slot_", $n), tlm!($label), Some(Icon::Script), G::Edit, Remap($key), |a, _, _| crate::plugins_ui::run_slot(a, $n)),
+                slot_ready::<$n>,
+            ),
+            slot_label::<$n>,
+        )
+    };
+}
+
 pub static ALL: &[Cmd] = &[
     // ── tools ──
     tool!("tool.pencil", "Pencil", Pencil, "P"),
@@ -207,6 +250,8 @@ pub static ALL: &[Cmd] = &[
     tool!("tool.shape", "Shapes", Shape, "U"),
     tool!("tool.gradient", "Gradient", Gradient, "G"),
     when(cmd("tool.contour", tlm!("Contour"), Some(Icon::Contour), G::Tool, Remap("Shift+P"), pick_tool), not_stroking),
+    when(cmd("tool.morph", tlm!("Morph"), Some(Icon::Morph), G::Tool, Remap("Shift+B"), pick_tool), not_stroking),
+    when(cmd("tool.rig", tlm!("Rigging"), Some(Icon::Rig), G::Tool, Remap("B"), pick_tool), not_stroking),
     when(cmd("tool.liquify", tlm!("Liquify"), Some(Icon::Liquify), G::Tool, Remap("Shift+K"), pick_tool), not_stroking),
     when(cmd("tool.clone", tlm!("Clone stamp"), Some(Icon::CloneStamp), G::Tool, Remap("J"), pick_tool), not_stroking),
     tool!("tool.hand", "Hand", Hand, "H"),
@@ -225,12 +270,29 @@ pub static ALL: &[Cmd] = &[
     toggle(cmd("select.quick_mask", tlm!("Quick Mask"), None, G::Select, Remap("Shift+Q"), |a, _, _| crate::quick_mask::toggle(a)), crate::quick_mask::is_on),
     cmd("select.invert", tlm!("Invert selection"), None, G::Select, Remap("Ctrl+Shift+I"), |a, _, _| crate::selection_tools::invert(a)),
     cmd("frame.swap_next", tlm!("Show the next drawing of the layer here"), None, G::Frame, Remap("Ctrl+Alt+Down"), |a, _, _| a.swap_step(true)),
+    when(
+        cmd("frame.swap_from_here_next", tlm!("Key the next drawing of the layer from here"), None, G::Frame, NoKey, |a, _, _| a.swap_from_here(true)),
+        not_stroking,
+    ),
+    when(
+        cmd("frame.swap_from_here_prev", tlm!("Key the previous drawing of the layer from here"), None, G::Frame, NoKey, |a, _, _| a.swap_from_here(false)),
+        not_stroking,
+    ),
+    when(
+        cmd("rig.save_template", tlm!("Save Rig Template"), Some(Icon::Rig), G::Layer, NoKey, |a, _, _| crate::rig_library::save_selected(a)),
+        crate::rig_library::can_save,
+    ),
+    when(
+        cmd("rig.insert_template", tlm!("Insert Rig Template…"), Some(Icon::Rig), G::Layer, NoKey, |a, _, _| crate::rig_library::insert_from_file(a)),
+        not_stroking,
+    ),
     cmd("frame.swap_prev", tlm!("Show the previous drawing of the layer here"), None, G::Frame, Remap("Ctrl+Alt+Up"), |a, _, _| a.swap_step(false)),
     cmd("flip.toggle", tlm!("Add or remove this frame from the flip set"), None, G::Frame, Remap("Ctrl+Alt+Enter"), |a, _, _| a.toggle_flip()),
     cmd("flip.next", tlm!("Flip to the next chosen frame"), None, G::Frame, Remap("Ctrl+Alt+Right"), |a, _, _| a.flip_step(true)),
     cmd("flip.prev", tlm!("Flip to the previous chosen frame"), None, G::Frame, Remap("Ctrl+Alt+Left"), |a, _, _| a.flip_step(false)),
     cmd("frame.prev_key", tlm!("Previous key drawing"), Some(Icon::MarkKey), G::Frame, Remap("Ctrl+Shift+Left"), |a, _, _| a.step_key(false)),
     cmd("frame.next_key", tlm!("Next key drawing"), Some(Icon::MarkKey), G::Frame, Remap("Ctrl+Shift+Right"), |a, _, _| a.step_key(true)),
+    cmd("layer.clean_scans", tlm!("Clean Up Scans…"), Some(Icon::Drawings), G::Layer, NoKey, |a, _, _| a.scan_ui.open = true),
     cmd("layer.prev", tlm!("Layer below"), None, G::Layer, Remap("Ctrl+Down"), |a, _, _| a.step_layer(false)),
     cmd("layer.next", tlm!("Layer above"), None, G::Layer, Remap("Ctrl+Up"), |a, _, _| a.step_layer(true)),
     cmd("frame.first", tlm!("First frame"), Some(Icon::First), G::Frame, Remap("Home"), |a, _, _| a.frame = 0),
@@ -288,6 +350,26 @@ pub static ALL: &[Cmd] = &[
         }),
         |a| a.engine.project.onion.enabled,
     ),
+    cmd("camera.open", tlm!("Camera Capture…"), Some(Icon::Camera), G::File, NoKey, |a, _, _| a.camera.open = true),
+    when(cmd("camera.capture", tlm!("Capture Frame"), None, G::File, NoKey, |a, _, _| crate::camera_capture::capture(a)), |a| {
+        if a.camera.live.is_some() { Ok(()) } else { Err(tl!("Start a camera or a watched folder first").to_string()) }
+    }),
+    when(cmd("view.curves_fit", tlm!("Fit Curves View"), None, G::View, NoKey, |a, _, _| crate::curves::command_fit(a)), crate::curves::has_curves),
+    when(cmd("view.curves_zoom_in", tlm!("Zoom Curves In"), None, G::View, NoKey, |a, _, _| crate::curves::command_zoom(a, 0.8)), crate::curves::has_curves),
+    when(cmd("view.curves_zoom_out", tlm!("Zoom Curves Out"), None, G::View, NoKey, |a, _, _| crate::curves::command_zoom(a, 1.25)), crate::curves::has_curves),
+    toggle(cmd("view.vector_lines", tlm!("Vector Lines"), None, G::View, NoKey, |a, _, _| a.aids.vector_lines = !a.aids.vector_lines), |a| a.aids.vector_lines),
+    toggle(
+        cmd("view.soft_proof", tlm!("Soft Proof"), None, G::View, NoKey, |a, _, _| {
+            a.colour_view.soft_proof = !a.colour_view.soft_proof;
+            let s = if a.colour_view.soft_proof {
+                tlf!("Soft proof on: {profile}", profile = crate::colour_manage::profile_name(&a.engine.project.colour.proof))
+            } else {
+                tl!("Soft proof off").to_string()
+            };
+            a.set_status(s);
+        }),
+        |a| a.colour_view.soft_proof,
+    ),
     toggle(cmd("view.mirror", tlm!("Mirror view"), Some(Icon::Mirror), G::View, Remap("M"), |a, _, _| a.view.flip = !a.view.flip), |a| a.view.flip),
     cmd("view.pin", tlm!("Pin frame to the light table"), Some(Icon::LightTable), G::View, Remap("Shift+L"), |a, _, _| {
         let (layer, frame) = layer_frame(a);
@@ -319,6 +401,10 @@ pub static ALL: &[Cmd] = &[
     cmd("marker.toggle", tlm!("Add or remove a marker on this frame"), Some(Icon::Label), G::Timeline, Remap("Shift+M"), |a, _, _| {
         crate::timeline_extras::toggle_here(a)
     }),
+    toggle(cmd("review.pen", tlm!("Review Pen"), Some(Icon::Label), G::Timeline, NoKey, |a, _, _| a.review.pen = !a.review.pen), |a| a.review.pen),
+    toggle(cmd("review.show_notes", tlm!("Show Review Notes"), None, G::View, NoKey, |a, _, _| a.review.show = !a.review.show), |a| a.review.show),
+    cmd("review.next_comment", tlm!("Next open comment"), None, G::Timeline, NoKey, |a, _, _| crate::review_ui::jump(a, true)),
+    cmd("review.prev_comment", tlm!("Previous open comment"), None, G::Timeline, NoKey, |a, _, _| crate::review_ui::jump(a, false)),
     cmd("marker.next", tlm!("Next marker"), None, G::Timeline, Remap("Alt+."), |a, _, _| crate::timeline_extras::jump(a, true)),
     cmd("marker.prev", tlm!("Previous marker"), None, G::Timeline, Remap("Alt+,"), |a, _, _| crate::timeline_extras::jump(a, false)),
     cmd("timeline.zoom_in", tlm!("Zoom the timeline in"), None, G::Timeline, Remap("Alt+="), |a, _, _| a.tl.zoom_by(1.25)),
@@ -333,9 +419,16 @@ pub static ALL: &[Cmd] = &[
         a.save_as();
     }),
     cmd("file.save_version", tlm!("Save New Version"), None, G::File, Fixed("Ctrl+Alt+S"), |a, _, _| a.save_new_version()),
+    when(cmd("file.check_out", tlm!("Check Out"), None, G::File, NoKey, |a, _, _| crate::checkout::check_out(a)), can_check_out),
+    when(cmd("file.check_in", tlm!("Check In"), None, G::File, NoKey, |a, _, _| crate::checkout::check_in(a)), holds_lock),
+    when(cmd("file.release_lock", tlm!("Release Check-Out"), None, G::File, NoKey, |a, _, _| crate::checkout::release(a)), holds_lock),
+    when(cmd("file.take_over", tlm!("Take Over Check-Out"), None, G::File, NoKey, |a, _, _| crate::checkout::ask_take_over(a)), locked_by_others),
     cmd("file.import_images", tlm!("Import Image Sequence…"), None, G::File, NoKey, |a, _, _| a.import_images()),
+    cmd("rig.import_3d", tlm!("Rig from a 3D App…"), None, G::File, NoKey, |a, _, _| crate::rig_exchange_ui::import(a)),
+    when(cmd("rig.export_3d", tlm!("Rig for 3D Apps…"), None, G::File, NoKey, |a, _, _| crate::rig_exchange_ui::export(a)), crate::rig_exchange_ui::can_export),
     cmd("file.import_video", tlm!("Import Video…"), None, G::File, NoKey, |a, _, _| crate::video_dialog::open(a)),
     cmd("file.import_sound", tlm!("Import Sound…"), Some(Icon::Sound), G::File, NoKey, |a, _, _| a.import_sound()),
+    toggle(cmd("file.record_voice", tlm!("Record Voice"), Some(Icon::Sound), G::File, NoKey, |a, _, _| crate::mic::toggle(a)), |a| a.mic.recording()),
     when(
         cmd("file.remove_sound", tlm!("Remove Sound"), None, G::File, NoKey, |a, _, _| {
             a.run(Command::SetSound { path: None, offset: 0 });
@@ -454,6 +547,25 @@ pub static ALL: &[Cmd] = &[
     ),
     cmd("view.reset_panels", tlm!("Reset Panels"), None, G::View, NoKey, |a, _, _| a.workspace = crate::dock::Workspace::default()),
     // ── help ──
+    // ── scripts (the Script panel) ──
+    cmd("script.run", tlm!("Run Script"), Some(Icon::Script), G::Edit, Remap("F5"), |a, _, _| {
+        a.workspace.raise(Pane::Script);
+        crate::script_panel::run_editor(a)
+    }),
+    cmd("script.new", tlm!("New Script"), None, G::File, NoKey, |a, _, _| crate::script_panel::new_or_open(a, crate::script_panel::Discard::New)),
+    cmd("script.open", tlm!("Open Script…"), None, G::File, NoKey, |a, _, _| crate::script_panel::new_or_open(a, crate::script_panel::Discard::Open)),
+    cmd("script.save", tlm!("Save Script"), None, G::File, NoKey, |a, _, _| crate::script_panel::save(a)),
+    cmd("script.save_as", tlm!("Save Script As…"), None, G::File, NoKey, |a, _, _| crate::script_panel::save_as(a)),
+    // tool scripts by slot: the Script panel's Tools list puts a script in a slot
+    slot!(1, "Tool Script 1", "Alt+1"),
+    slot!(2, "Tool Script 2", "Alt+2"),
+    slot!(3, "Tool Script 3", "Alt+3"),
+    slot!(4, "Tool Script 4", "Alt+4"),
+    slot!(5, "Tool Script 5", "Alt+5"),
+    slot!(6, "Tool Script 6", "Alt+6"),
+    slot!(7, "Tool Script 7", "Alt+7"),
+    slot!(8, "Tool Script 8", "Alt+8"),
+    slot!(9, "Tool Script 9", "Alt+9"),
     cmd("help.shortcuts", tlm!("Keyboard Shortcuts"), None, G::Help, NoKey, |a, _, _| a.show_shortcuts = true),
     cmd("help.icons", tlm!("Icon Reference"), Some(Icon::Palettes), G::Help, NoKey, |a, _, _| a.show_icons = true),
     cmd("help.about", tlm!("About ToonCraft"), None, G::Help, NoKey, |a, _, _| a.show_about = true),
@@ -480,6 +592,11 @@ pub static ALL: &[Cmd] = &[
     when(cmd("cell.hold_8", tlm!("8 frames"), None, G::Frame, NoKey, mc::run_hold), mc::has_drawing),
     toggle(when(cmd("cell.mark_key", tlm!("Key"), Some(Icon::MarkKey), G::Frame, NoKey, mc::run_mark), mc::has_drawing), mc::is_key),
     toggle(when(cmd("cell.mark_breakdown", tlm!("Breakdown"), Some(Icon::MarkBreakdown), G::Frame, NoKey, mc::run_mark), mc::has_drawing), mc::is_breakdown),
+    when(cmd("frame.add_inbetweens", tlm!("Add Inbetweens"), None, G::Frame, NoKey, |a, _, _| crate::timing_panel::add_inbetweens(a)), mc::has_drawing),
+    when(
+        cmd("frame.generate_inbetweens", tlm!("Generate Inbetweens"), None, G::Frame, NoKey, |a, _, _| crate::timing_panel::generate_inbetweens(a)),
+        mc::has_drawing,
+    ),
     toggle(when(cmd("cell.mark_inbetween", tlm!("In-between"), Some(Icon::MarkInbetween), G::Frame, NoKey, mc::run_mark), mc::has_drawing), mc::is_inbetween),
     toggle(when(cmd("cell.mark_none", tlm!("No Mark"), None, G::Frame, NoKey, mc::run_mark), mc::has_drawing), mc::is_unmarked),
     cmd("cell.copy", tlm!("Copy Frames"), Some(Icon::Copy), G::Frame, NoKey, mc::run_cells),
@@ -501,13 +618,43 @@ pub static ALL: &[Cmd] = &[
     toggle(when(cmd("layer.clip", tlm!("Clip to Layer Below"), None, G::Layer, NoKey, mc::run_layer_flag), mc::not_bottom), mc::is_clipped),
     cmd("layer.rename", tlm!("Rename Layer…"), Some(Icon::Rename), G::Layer, NoKey, mc::run_layer),
     cmd("layer.add_above", tlm!("Add Layer Above"), Some(Icon::Add), G::Layer, NoKey, mc::run_layer),
+    cmd("layer.add_figure", tlm!("Add Posable Figure"), Some(Icon::Add), G::Layer, NoKey, crate::model_ui::run),
+    cmd("layer.add_model", tlm!("Add 3D Model…"), Some(Icon::Add), G::Layer, NoKey, crate::model_ui::run),
+    cmd("camera.set_turn_key", tlm!("Set Camera Turn Key"), Some(Icon::Camera), G::View, NoKey, crate::views::run_space),
+    cmd("view.space_reset", tlm!("Reset Space View"), Some(Icon::SecondView), G::View, NoKey, crate::views::run_space),
+    cmd("view.space_film", tlm!("Film from Here"), Some(Icon::Camera), G::View, NoKey, crate::views::run_space),
     cmd("layer.duplicate", tlm!("Duplicate Layer"), Some(Icon::Duplicate), G::Layer, NoKey, mc::run_layer),
     when(cmd("layer.delete", tlm!("Delete Layer"), Some(Icon::Delete), G::Layer, NoKey, mc::run_layer), mc::not_last),
     when(cmd("layer.merge_down", tlm!("Merge Down"), Some(Icon::MergeDown), G::Layer, NoKey, mc::run_layer), mc::not_bottom),
+    cmd("peg.pick_track_point", tlm!("Pick Point to Track"), None, G::Layer, NoKey, |a, _, _| crate::pegs::pick_track_point(a)),
+    cmd("peg.track_point", tlm!("Track Point"), None, G::Layer, NoKey, |a, _, _| crate::pegs::track_point(a)),
     when(cmd("layer.add_peg", tlm!("Add Peg"), Some(Icon::Peg), G::Layer, NoKey, mc::run_layer), mc::can_add_peg),
     when(cmd("layer.move_up", tlm!("Move Layer Up"), None, G::Layer, NoKey, mc::run_layer), mc::not_top),
     when(cmd("layer.move_down", tlm!("Move Layer Down"), None, G::Layer, NoKey, mc::run_layer), mc::not_bottom),
+    cmd("shot.new", tlm!("New Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::new_shot(a)),
+    cmd("shot.duplicate", tlm!("Duplicate Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::duplicate_shot(a)),
+    when(cmd("shot.previous", tlm!("Previous Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::step(a, -1)), crate::shots_panel::has_previous),
+    when(cmd("shot.next", tlm!("Next Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::step(a, 1)), crate::shots_panel::has_next),
+    when(
+        cmd("shot.nest_next", tlm!("Nest Next Shot Here"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::nest_next(a)),
+        crate::shots_panel::has_others,
+    ),
+    when(
+        cmd("shot.sequence_start_here", tlm!("Nested Shot Starts Here"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::sequence_start_here(a)),
+        crate::shots_panel::is_nested_layer,
+    ),
+    toggle(
+        when(
+            cmd("shot.sequence_loop", tlm!("Loop Nested Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::sequence_loop(a)),
+            crate::shots_panel::is_nested_layer,
+        ),
+        crate::shots_panel::is_looped,
+    ),
+    when(cmd("shot.move_up", tlm!("Move Shot Up"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::move_shot(a, -1)), crate::shots_panel::has_previous),
+    when(cmd("shot.move_down", tlm!("Move Shot Down"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::move_shot(a, 1)), crate::shots_panel::has_next),
+    when(cmd("shot.remove", tlm!("Remove Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::remove_shot(a)), crate::shots_panel::has_others),
     toggle(cmd("layer.reference", tlm!("Reference Layer"), None, G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::is_reference),
+    toggle(cmd("layer.guide", tlm!("Guide Layer"), None, G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::is_guide),
     toggle(cmd("layer.adjustment", tlm!("Adjustment Layer"), Some(Icon::Effects), G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::is_adjustment),
     when(cmd("layer.mask_add", tlm!("Add Layer Mask"), None, G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::no_mask),
     toggle(
@@ -523,6 +670,16 @@ pub static ALL: &[Cmd] = &[
         crate::layer_fx::is_inverted,
     ),
     when(cmd("layer.mask_remove", tlm!("Remove Layer Mask"), None, G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::has_mask),
+    // the compositing graph (the Compositing panel; node commands act on the node last clicked)
+    cmd("comp.add_node", tlm!("Add Compositing Node…"), Some(Icon::Nodes), G::Layer, NoKey, crate::comp_panel::run),
+    when(cmd("comp.from_layers", tlm!("Build Compositing Graph From Layers"), Some(Icon::Nodes), G::Layer, NoKey, crate::comp_panel::run), not_stroking),
+    toggle(
+        when(cmd("comp.enabled", tlm!("Use the Compositing Graph"), None, G::Layer, NoKey, crate::comp_panel::run), crate::comp_panel::has_nodes),
+        crate::comp_panel::is_enabled,
+    ),
+    when(cmd("comp.view_node", tlm!("View Node"), None, G::Layer, NoKey, crate::comp_panel::run), crate::comp_panel::has_target),
+    when(cmd("comp.disconnect_node", tlm!("Disconnect Node"), None, G::Layer, NoKey, crate::comp_panel::run), crate::comp_panel::target_linked),
+    when(cmd("comp.delete_node", tlm!("Delete Node"), Some(Icon::Delete), G::Layer, NoKey, crate::comp_panel::run), crate::comp_panel::has_target),
     toggle(cmd("layer.label_red", tlm!("Red"), Some(Icon::Label), G::Layer, NoKey, mc::run_label), mc::label_red),
     toggle(cmd("layer.label_orange", tlm!("Orange"), Some(Icon::Label), G::Layer, NoKey, mc::run_label), mc::label_orange),
     toggle(cmd("layer.label_yellow", tlm!("Yellow"), Some(Icon::Label), G::Layer, NoKey, mc::run_label), mc::label_yellow),
@@ -703,8 +860,8 @@ mod tests {
         ] {
             assert!(get(id).is_some_and(|c| matches!(c.key, Key::Remap(_))), "{id}");
         }
-        // 51, then the zoom and rotate-view tools, then the radial menu, then the clone stamp, then quick mask, then liquify, then the contour tool
-        assert_eq!(remappable().count(), 58);
+        // 51, then the zoom and rotate-view tools, then the radial menu, then the clone stamp, then quick mask, then liquify, then the contour tool, then Run Script, then the nine tool script slots, then rigging, then morph
+        assert_eq!(remappable().count(), 70);
     }
 
     #[test]

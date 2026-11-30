@@ -68,7 +68,7 @@ pub fn canvas(app: &mut ToonApp, ui: &mut Ui, at: Option<(f32, f32)>) {
     let tools: Vec<String> = Tool::ALL.iter().map(|t| format!("tool.{}", t.id())).collect();
     let tools: Vec<&str> = tools.iter().map(String::as_str).collect();
     sub(ui, app, tl!("Tool"), &tools);
-    context(ui, app, &[SEP, "frame.new_drawing", "edit.clear_drawing", SEP]);
+    context(ui, app, &[SEP, "frame.new_drawing", "edit.clear_drawing", SEP, "peg.pick_track_point", "peg.track_point", SEP]);
     sub(ui, app, tl!("Flip"), &["canvas.flip_h", "canvas.flip_v"]);
     sub(ui, app, tl!("Rotate 90°"), &["canvas.rotate_cw", "canvas.rotate_ccw"]);
     ui.separator();
@@ -116,7 +116,7 @@ pub fn layer_drawings(app: &ToonApp, layer: usize) -> Vec<DrawingId> {
 }
 
 /// The drawings a layer shows, in the order they first appear (at most [`MAX_SWAP`]).
-fn exposed_drawings(app: &ToonApp, layer: usize) -> Vec<DrawingId> {
+pub(crate) fn exposed_drawings(app: &ToonApp, layer: usize) -> Vec<DrawingId> {
     let mut out: Vec<DrawingId> = Vec::new();
     if let Some(l) = app.engine.project.layers.get(layer) {
         for c in &l.cells {
@@ -133,7 +133,7 @@ fn exposed_drawings(app: &ToonApp, layer: usize) -> Vec<DrawingId> {
     out
 }
 
-fn drawing_label(app: &ToonApp, d: DrawingId) -> String {
+pub(crate) fn drawing_label(app: &ToonApp, d: DrawingId) -> String {
     match app.engine.project.drawing_names.get(&d) {
         Some(name) => tlf!("Drawing {id}, {name}", id = d.0, name = name),
         None => tlf!("Drawing {id}", id = d.0),
@@ -270,13 +270,30 @@ pub fn layer(app: &mut ToonApp, ui: &mut Ui, li: usize) {
             "layer.label_none",
         ],
     );
-    context(ui, app, &[SEP, "layer.add_above", "layer.duplicate", "layer.delete", SEP, "layer.merge_down", "layer.add_peg", SEP]);
+    context(
+        ui,
+        app,
+        &[
+            SEP,
+            "layer.add_above",
+            "layer.duplicate",
+            "layer.delete",
+            SEP,
+            "layer.merge_down",
+            "layer.add_peg",
+            SEP,
+            "rig.save_template",
+            "rig.insert_template",
+            SEP,
+        ],
+    );
     sub(ui, app, tl!("Opacity"), &["layer.opacity_100", "layer.opacity_75", "layer.opacity_50", "layer.opacity_25", "layer.opacity_10"]);
     let blends: Vec<&str> = crate::menu_commands::BLENDS.iter().map(|(id, _)| *id).collect();
     sub(ui, app, tl!("Blend"), &blends);
     sub(ui, app, tl!("Arrange"), &["layer.move_up", "layer.move_down", SEP, "layer.clip"]);
     sub(ui, app, tl!("Layer Mask"), &["layer.mask_add", "layer.mask_edit", "layer.mask_enabled", "layer.mask_invert", SEP, "layer.mask_remove"]);
-    context(ui, app, &["layer.adjustment", "layer.reference"]);
+    context(ui, app, &["layer.adjustment", "layer.reference", "layer.guide"]);
+    sub(ui, app, tl!("3D Reference"), &["layer.add_figure", "layer.add_model"]);
     crate::colour_layers_ui::menu_items(app, ui, li);
 }
 

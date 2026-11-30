@@ -14,19 +14,26 @@ pub mod auto_paint;
 mod auto_paint_tests;
 mod boards;
 pub mod burnin;
+mod capture;
 #[cfg(test)]
 mod cells_tests;
 pub mod clone;
 #[cfg(test)]
 mod clone_tests;
+mod colour;
 mod command;
 #[cfg(test)]
+mod controller_tests;
+#[cfg(test)]
 mod curves_tests;
+#[cfg(test)]
+mod deform_tests;
 pub mod demo;
 pub mod drawing;
 pub mod drawing_library;
 #[cfg(test)]
 mod drawing_tests;
+pub mod effect_params;
 mod effects;
 pub mod export;
 pub mod import;
@@ -43,10 +50,19 @@ pub mod paging;
 pub mod playback;
 pub mod preset;
 pub mod preview;
+pub mod review;
+pub mod rig;
+pub mod rig_exchange;
+#[cfg(test)]
+mod rig_tests;
+pub mod scan;
+#[cfg(test)]
+mod scan_tests;
 pub mod select;
 pub mod shapes;
 pub mod text;
 pub mod touch;
+pub mod track;
 mod undo;
 pub mod vector;
 #[cfg(test)]
@@ -84,6 +100,8 @@ pub enum EngineError {
     NoDrawing(u32),
     #[error("a stroke is already in progress")]
     Busy,
+    #[error("colour management: {0}")]
+    Colour(String),
     #[error("no stroke is in progress")]
     NotStroking,
     #[error("nothing to undo")]
@@ -116,10 +134,28 @@ pub enum EngineError {
     NoLineArt(u32),
     #[error("there is no library item {0}")]
     NoLibraryItem(usize),
+    #[error("read only: {0}")]
+    ReadOnly(String),
+    #[error("there is no comment {0}")]
+    NoComment(u64),
+    #[error("a comment needs some text")]
+    EmptyComment,
     #[error("text: {0}")]
     Text(String),
     #[error("there is no grain image {0} in this shot")]
     NoGrainImage(u64),
+    #[error("layer {0} is not a 3D reference layer")]
+    NotAModel(usize),
+    #[error("the 3D models in a shot can have at most {max} triangles together", max = tooncraft_doc::model3d::MAX_SHOT_MODEL_TRIANGLES)]
+    ModelsTooLarge,
+    #[error("only the posable figure has joints")]
+    NotAFigure,
+    #[error("a shot cannot be nested inside itself (directly or through the shots nested in it)")]
+    NestLoop,
+    #[error("layer “{0}” shows another shot; draw in that shot instead")]
+    NestedLayer(String),
+    #[error("motion tracking: {0}")]
+    Track(String),
 }
 
 pub type Result<T> = std::result::Result<T, EngineError>;
@@ -173,15 +209,27 @@ pub struct Engine {
     recording: Option<macros::Recording>,
     changes: u64,
     saved_at: u64,
+    /// Poses and controllers the last inserted rig left out (see [`rig::insert`]).
+    pub(crate) rig_dropped: usize,
     /// Long shots: the page file drawings go to (made on first use) and how many bytes of
     /// drawings may stay in memory (see [`paging`]).
     pub(crate) pages: Option<std::sync::Arc<tooncraft_doc::paging::PageFile>>,
     pub page_budget: u64,
     /// Ends and corners of new lines drawn on vector layers (not saved with the shot).
     pub line_style: tooncraft_vector::LineStyle,
+    /// Set when a pixel edit turned a vector drawing into pixels; see [`Engine::take_lines_to_pixels`].
+    lines_to_pixels: bool,
+    /// Why the shot cannot be changed now (someone else has it checked out); `None`: it can.
+    read_only: Option<String>,
 }
 
 impl Engine {
+    /// How many poses and controllers the last inserted rig template left out (the shot had
+    /// no room for them, or they named pegs outside the rig).
+    pub fn rig_dropped(&self) -> usize {
+        self.rig_dropped
+    }
+
     pub fn new(project: Project) -> Self {
         Self {
             project,
@@ -192,10 +240,30 @@ impl Engine {
             live: None,
             changes: 0,
             saved_at: 0,
+            rig_dropped: 0,
             pages: None,
             page_budget: paging::DEFAULT_PAGE_BUDGET,
             line_style: Default::default(),
+            lines_to_pixels: false,
             recording: None,
+            read_only: None,
+        }
+    }
+
+    /// Refuse every change (commands, strokes, undo and redo) with `why`, or allow them again
+    /// (`None`). A shot someone else has checked out opens like this.
+    pub fn set_read_only(&mut self, why: Option<String>) {
+        self.read_only = why;
+    }
+
+    pub fn read_only(&self) -> Option<&str> {
+        self.read_only.as_deref()
+    }
+
+    fn check_writable(&self) -> Result<()> {
+        match &self.read_only {
+            Some(why) => Err(EngineError::ReadOnly(why.clone())),
+            None => Ok(()),
         }
     }
 
@@ -240,6 +308,12 @@ impl Engine {
         self.redo.len()
     }
 
+    /// True once after a pixel edit turned a vector drawing's lines into pixels (the app says
+    /// so; undo brings the lines back).
+    pub fn take_lines_to_pixels(&mut self) -> bool {
+        std::mem::take(&mut self.lines_to_pixels)
+    }
+
     pub fn undo_len(&self) -> usize {
         self.undo.len()
     }
@@ -250,6 +324,7 @@ impl Engine {
     }
 
     pub fn undo(&mut self) -> Result<()> {
+        self.check_writable()?;
         self.undo_inner()?;
         if let Some(r) = &mut self.recording {
             r.undone();
@@ -270,6 +345,7 @@ impl Engine {
     }
 
     pub fn redo(&mut self) -> Result<()> {
+        self.check_writable()?;
         self.redo_inner()?;
         if let Some(r) = &mut self.recording {
             r.redone();
@@ -338,9 +414,26 @@ impl Engine {
         self.changes = g.changes;
     }
 
-    pub(crate) fn push(&mut self, entry: Entry) {
+    pub(crate) fn push(&mut self, mut entry: Entry) {
         if entry.parts.is_empty() {
             return;
+        }
+        // a pixel edit on a vector drawing (a fill, a transform, liquify …) would be painted
+        // over by the next repaint from its lines: the drawing becomes pixels in the same step,
+        // and undo brings its lines back
+        let painted: Vec<DrawingId> = entry
+            .parts
+            .iter()
+            .filter_map(|p| match p {
+                Part::Tiles { drawing, .. } if self.project.vectors.contains_key(drawing) => Some(*drawing),
+                _ => None,
+            })
+            .collect();
+        for id in painted {
+            if let Some(v) = self.project.vectors.remove(&id) {
+                entry.parts.push(Part::Vector { id, strokes: Some(v) });
+                self.lines_to_pixels = true;
+            }
         }
         self.undo.push(entry);
         self.redo.clear();
@@ -364,6 +457,11 @@ impl Engine {
     /// that undo that are returned).
     pub(crate) fn ensure_drawing(&mut self, layer: usize, frame: u32) -> Result<(DrawingId, Vec<Part>)> {
         self.check_unlocked(layer)?;
+        if let Some(l) = self.project.layers.get(layer)
+            && l.sequence.is_some()
+        {
+            return Err(EngineError::NestedLayer(l.name.clone()));
+        }
         if frame >= self.project.length() {
             return Err(DocError::NoFrame(frame).into());
         }
@@ -397,6 +495,7 @@ impl Engine {
 
     /// Start painting on a layer at a frame.
     pub fn begin_stroke(&mut self, layer: usize, frame: u32, brush: Brush) -> Result<()> {
+        self.check_writable()?;
         self.begin_stroke_inner(layer, frame, brush)?;
         if let Some(r) = &mut self.recording {
             r.stroke_begins(layer, frame, brush);
@@ -414,6 +513,7 @@ impl Engine {
         let images = tooncraft_brush::Images {
             tip: brush.tip.and_then(|id| self.project.tips.get(&id).cloned()),
             grain: brush.grain_image.and_then(|id| self.project.tips.get(&id).cloned()),
+            dual: brush.dual.and_then(|d| d.tip).and_then(|id| self.project.tips.get(&id).cloned()),
         };
         let surface = self.project.drawing_mut(drawing).ok_or(EngineError::NoDrawing(frame))?;
         let stroke = Stroke::begin_with(surface, brush, images);
@@ -547,7 +647,7 @@ impl Engine {
 
     /// Straight RGBA colour of the composited frame (with paper) at a canvas pixel.
     pub fn pick_color(&self, frame: u32, x: u32, y: u32) -> [u8; 4] {
-        let img = tooncraft_doc::render_region(&self.project, frame, (x, y, 1, 1), RenderOptions::default());
+        let img = tooncraft_doc::render_region(&self.project, frame, (x, y, 1, 1), RenderOptions { guides: true, ..Default::default() });
         unpremultiply(img.pixel(0, 0))
     }
 
@@ -655,6 +755,7 @@ impl Engine {
         if self.live.is_some() {
             return Err(EngineError::Busy);
         }
+        self.check_writable()?;
         let copy = self.recording.as_ref().map(|_| cmd.clone());
         let r = command::apply(self, cmd);
         // colour layers follow their line layers whatever the command changed
@@ -669,6 +770,8 @@ impl Engine {
 #[cfg(test)]
 mod colour_art_tests;
 #[cfg(test)]
+mod colour_tests;
+#[cfg(test)]
 mod comp_tests;
 #[cfg(test)]
 mod history_tests;
@@ -680,6 +783,10 @@ mod layerops_tests;
 mod library_tests;
 #[cfg(test)]
 mod menu_tests;
+#[cfg(test)]
+mod read_only_tests;
+#[cfg(test)]
+mod review_tests;
 #[cfg(test)]
 mod swatch_tests;
 #[cfg(test)]
