@@ -60,7 +60,7 @@ struct ImportFailure {
 /// Decode one image file. Its colours are converted into the shot's working space: from the
 /// file's embedded ICC profile, or from sRGB when it has none (what untagged files mean).
 /// In a 16-bit shot a 16-bit file keeps its 16 bits.
-fn decode(path: &str, max_side: u32, premultiplied: bool, working: &ProfileChoice, deep: bool) -> std::result::Result<RgbaImage, String> {
+pub(crate) fn decode(path: &str, max_side: u32, premultiplied: bool, working: &ProfileChoice, deep: bool) -> std::result::Result<RgbaImage, String> {
     let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
     if meta.len() > 512 << 20 {
         return Err("the file is larger than 512 MB".into());

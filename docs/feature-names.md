@@ -14,7 +14,8 @@ are due in the pull request that proposes ToonCraft. Until then every label is p
 | Onion skin | Used descriptively by many unrelated animation apps | Use (common) |
 | Light table | Physical animation desk; used descriptively by several apps | Use (common) |
 | Hold one frame longer / shorter | Our wording | Use |
-| Second View; Shot, Drawing, Camera and Side looks | Plain words for what each look shows; avoids the reference apps' names for their extra viewers | Use |
+| Second View; Shot, Drawing, Camera, Side and Space looks | Plain words for what each look shows; avoids the reference apps' names for their extra viewers | Use |
+| 3D turn (Pan, Tilt, Lens), Film from Here | Plain camera words for turning the camera and putting it where a view stands | Use (descriptive) |
 | Navigator | Used descriptively by many drawing and image apps for a small overview of the picture | Use (common) |
 | Tool Properties | Plain words for a panel of the current tool's settings; used descriptively by many drawing apps | Use (common) |
 | Re-time layer, "each drawing on Ns" | Industry phrase "on twos / threes" | Use |
@@ -49,6 +50,7 @@ are due in the pull request that proposes ToonCraft. Until then every label is p
 | Generate Inbetweens | Plain words for drawings made between two keys (instead of the reference apps' morphing names) | Use |
 | Clip to the layer below, Fold, Lock, Show layers labelled | Descriptive | Use |
 | Peg, Hangs from, Pivot, Motion path | Traditional animation terms (the peg bar) and generic motion words | Use (common) |
+| Camera Capture, Capture Frame, Watch a Folder, Live view | Descriptive (stop-motion capture is a generic workflow) | Use (common) |
 | Clean Up Scans, Peg holes, Line the sheets up by their peg holes | Descriptive; peg holes are the traditional paper-punch term | Use (common) |
 | Colour Management, Working space, Assign / Convert to profile, Display profile, Soft Proof, Gamut warning, Rendering intent, Black point compensation | Standard colour-management terms (ICC specification) used descriptively by many apps | Use (common) |
 | Ease in, Ease out, Ease in and out, Hold, Custom curve | Generic animation timing words | Use (common) |
@@ -109,3 +111,4 @@ are due in the pull request that proposes ToonCraft. Until then every label is p
 | Review Pen, Review Notes, Comment, Reply, Resolved | Descriptive (generic review words) | Use (common) |
 | Record Voice | Descriptive | Use |
 | Asset Library, Shot Templates | Descriptive (generic words) | Use (common) |
+| Check Out, Check In, Release Check-Out, Take Over, Open a Copy | Descriptive (generic version-control words) | Use (common) |

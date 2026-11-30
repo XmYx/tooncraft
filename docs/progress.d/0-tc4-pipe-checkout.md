@@ -1,0 +1,1 @@
+- 2026-11-29: Check-out and check-in of shots: a lock file beside the shot, read-only for everyone else, check-in refused when the lock or the file changed; no server.
