@@ -37,6 +37,8 @@ pub enum Tool {
     Contour,
     /// Lay deformers (bones, curves, envelopes) on drawings and pose them.
     Rig,
+    /// Preview and generate the lines morphed between two vector keys.
+    Morph,
     /// Push, twirl, pinch or bloat pixels.
     Liquify,
     Hand,
@@ -80,7 +82,7 @@ pub enum XformKind {
 }
 
 impl Tool {
-    pub const ALL: [Tool; 21] = [
+    pub const ALL: [Tool; 22] = [
         Tool::Pencil,
         Tool::Ink,
         Tool::Airbrush,
@@ -96,6 +98,7 @@ impl Tool {
         Tool::Clone,
         Tool::Contour,
         Tool::Rig,
+        Tool::Morph,
         Tool::Liquify,
         Tool::Hand,
         Tool::Transform,
@@ -134,6 +137,7 @@ impl Tool {
             Tool::Clone => tl!("Clone stamp"),
             Tool::Contour => tl!("Contour"),
             Tool::Rig => tl!("Rigging"),
+            Tool::Morph => tl!("Morph"),
             Tool::Liquify => tl!("Liquify"),
             Tool::Hand => tl!("Hand"),
             Tool::Transform => tl!("Transform layer"),
@@ -162,6 +166,7 @@ impl Tool {
             Tool::Clone => "clone",
             Tool::Contour => "contour",
             Tool::Rig => "rig",
+            Tool::Morph => "morph",
             Tool::Liquify => "liquify",
             Tool::Hand => "hand",
             Tool::Transform => "transform",

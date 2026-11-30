@@ -54,6 +54,8 @@ pub struct DrawAids {
     pub contour: crate::contour_tool::ContourTool,
     /// The rigging tool's mode, chosen deformer and points.
     pub rig: crate::rig_tool::RigTool,
+    /// The morph tool's preview point and cached morph.
+    pub morph: crate::morph_tool::MorphTool,
     /// View > Vector Lines: the centre lines and points of the current vector drawing drawn
     /// over the canvas with every tool.
     pub vector_lines: bool,
@@ -91,6 +93,7 @@ impl Default for DrawAids {
             clone: Default::default(),
             contour: Default::default(),
             rig: Default::default(),
+            morph: Default::default(),
             vector_lines: false,
             liquify: Default::default(),
             gradient_stops: Vec::new(),

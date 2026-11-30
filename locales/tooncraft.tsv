@@ -10,6 +10,7 @@ tooncraft	0: four, or more for a long shot
 tooncraft	0: the whole drawing	
 tooncraft	1 Each Side	
 tooncraft	1 frame	
+tooncraft	1 line pairs, {leaving} leave, {arriving} arrive	
 tooncraft	10 %	
 tooncraft	100 %	
 tooncraft	16 bits per channel	
@@ -37,6 +38,7 @@ tooncraft	A cut-out swap: the layer's next drawing shows from this frame on
 tooncraft	A deformer could not bend this drawing (its points are too far out): it is shown straight	
 tooncraft	A folder everyone on the team can reach, such as a network share	
 tooncraft	A layer below for colour that follows this layer's drawings and timing	
+tooncraft	A line with no partner in the other key shrinks away or grows in	
 tooncraft	A new camera, starting as a copy of the one being edited	
 tooncraft	A new layer	
 tooncraft	A new peg; with a peg selected, the new one hangs from it	
@@ -189,6 +191,7 @@ tooncraft	Before, step {n}
 tooncraft	Behind	
 tooncraft	Bend	
 tooncraft	Beside {panel}	
+tooncraft	Between frames {a} and {b}	
 tooncraft	Bicubic (sharp)	
 tooncraft	Bigger brush	
 tooncraft	Bilinear (smooth)	
@@ -1115,6 +1118,7 @@ tooncraft	Model tilt
 tooncraft	More	
 tooncraft	More Onion Settings…	
 tooncraft	More than one, with position jitter, makes a spray	
+tooncraft	Morph	
 tooncraft	Motion blur	
 tooncraft	Motion blur from movement	
 tooncraft	Motion path	
@@ -1173,6 +1177,7 @@ tooncraft	New Shot
 tooncraft	New Shot from Template	
 tooncraft	New Shot…	
 tooncraft	New drawing	
+tooncraft	New drawings between the two keys, morphed from their lines	
 tooncraft	New drawings between this drawing and the next, placed along the spacing	
 tooncraft	New drawings between this drawing and the next, their lines morphed from the two and placed along the spacing	
 tooncraft	New grain every frame	
@@ -1305,6 +1310,7 @@ tooncraft	Offset Y
 tooncraft	Offset {n} is out of range: use −{max} to +{max}, not 0	
 tooncraft	Offsets	
 tooncraft	On	
+tooncraft	On a vector layer, go between two keys to morph between them	
 tooncraft	On fours	
 tooncraft	On ones	
 tooncraft	On the current layer at the current frame, as new drawings	
@@ -1515,6 +1521,7 @@ tooncraft	Pressure
 tooncraft	Pressure curve	
 tooncraft	Pressure curve for every brush (pen and touch; the mouse uses its own setting)	
 tooncraft	Pressure used when drawing with a mouse	
+tooncraft	Preview	
 tooncraft	Previous / next frame	
 tooncraft	Previous / next frame (timeline: move)	
 tooncraft	Previous Drawing	
@@ -2069,6 +2076,7 @@ tooncraft	The flip set holds at most {n} frames
 tooncraft	The frame as the camera films it	
 tooncraft	The frame: what is linked here is what the shot shows and exports.	
 tooncraft	The item was not saved	
+tooncraft	The keys here have no vector lines to morph	
 tooncraft	The last palette stays	
 tooncraft	The last save of this shot was interrupted and there is no backup.	
 tooncraft	The last save was interrupted and the backup does not open: {error}	
@@ -2086,6 +2094,7 @@ tooncraft	The microphone gives an unsupported sample format ({format})
 tooncraft	The microphone gives only silence: check it is on, and that ToonCraft may use it (on macOS: System Settings, Privacy & Security, Microphone)	
 tooncraft	The microphone stopped: {error}	
 tooncraft	The microphone {name} is not connected	
+tooncraft	The morph tool works between two vector keys on a vector layer (Layers: Vector lines)	
 tooncraft	The next click on the canvas sets the point to track (Escape cancels)	
 tooncraft	The node has no links	
 tooncraft	The other tools of this group	
@@ -2352,6 +2361,7 @@ tooncraft	the file is too large
 tooncraft	to	
 tooncraft	x {x}  y {y}	
 tooncraft	{at} · {name}	
+tooncraft	{both} lines pair, {leaving} leave, {arriving} arrive	
 tooncraft	{command}: {reason}	
 tooncraft	{done} steps, {undone} to redo	
 tooncraft	{drawings} drawings ({unused} not exposed)	
