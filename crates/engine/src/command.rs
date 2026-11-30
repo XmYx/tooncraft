@@ -406,6 +406,19 @@ pub enum Command {
         to: u32,
         times: u32,
     },
+    /// A captured picture (the file at `path`, from a camera or a watched folder) as a new
+    /// drawing on `layer` at `frame`, held `hold` frames; the shot grows when it runs past the
+    /// end. With `new_layer`, a layer of that name is added on top and used instead (for a
+    /// locked current layer). One undo step; on an error nothing changes.
+    PlaceCapture {
+        layer: usize,
+        frame: u32,
+        path: String,
+        #[serde(default = "one_frame")]
+        hold: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        new_layer: Option<String>,
+    },
     /// Images (PNG, JPEG, WebP, TIFF …) as drawings, one per `hold` frames from `frame`: on a new
     /// layer, one layer per file name, or an existing layer, placed as `options` says (by default
     /// centred and scaled down to fit the canvas).
@@ -1331,6 +1344,53 @@ pub enum Command {
         layer: usize,
         reference: bool,
     },
+    /// Add a new shot (one empty layer, this shot's canvas and frame rate) to the project's shot
+    /// list, at position `at` (the end when left out). The edited shot does not change.
+    AddShot {
+        name: String,
+        #[serde(default = "shot_length")]
+        length: u32,
+        #[serde(default)]
+        at: Option<usize>,
+    },
+    /// Add a copy of a shot right after it.
+    DuplicateShot {
+        shot: tooncraft_doc::shots::ShotId,
+        name: String,
+    },
+    /// Edit another shot of the project.
+    SwitchShot {
+        shot: tooncraft_doc::shots::ShotId,
+    },
+    /// Remove a shot that is not being edited.
+    RemoveShot {
+        shot: tooncraft_doc::shots::ShotId,
+    },
+    RenameShot {
+        shot: tooncraft_doc::shots::ShotId,
+        name: String,
+    },
+    /// Move a shot to position `to` in the shot list.
+    MoveShot {
+        shot: tooncraft_doc::shots::ShotId,
+        to: usize,
+    },
+    /// A new layer at the top showing another shot of the project (a nested sequence) from
+    /// frame `start`; refused when the shot would end up inside itself.
+    NestShot {
+        shot: tooncraft_doc::shots::ShotId,
+        #[serde(default)]
+        start: u32,
+        #[serde(default)]
+        looped: bool,
+    },
+    /// Change where a nested-sequence layer starts and whether it loops (`sequence: null`
+    /// makes it a normal layer again).
+    SetLayerSequence {
+        layer: usize,
+        #[serde(default)]
+        sequence: Option<tooncraft_doc::shots::Sequence>,
+    },
     /// Make the layer a guide (shown on screen to draw over, left out of every export), or not.
     SetLayerGuide {
         layer: usize,
@@ -1418,6 +1478,25 @@ fn edit_layers(e: &mut Engine, label: &str, edit: impl FnOnce(&mut Engine) -> Re
             Err(err)
         }
     }
+}
+
+fn shot_length() -> u32 {
+    48
+}
+
+/// A change to the shot list, as one undo step holding the whole project before it (drawing
+/// tiles are shared, so this is cheap).
+fn shots(e: &mut Engine, label: &str, f: impl FnOnce(&mut tooncraft_doc::Project) -> std::result::Result<(), DocError>) -> Result<()> {
+    if e.is_stroking() {
+        return Err(EngineError::Busy);
+    }
+    let before = Box::new(e.project.clone());
+    if let Err(x) = f(&mut e.project) {
+        e.project = *before;
+        return Err(x.into());
+    }
+    e.push(Entry { label: label.into(), parts: vec![Part::Whole(before)] });
+    Ok(())
 }
 
 fn reframe(e: &mut Engine, label: &str, width: u32, height: u32, dx: i64, dy: i64) -> Result<()> {
@@ -1603,6 +1682,9 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
         }
         Command::NewDrawing { layer, frame } => {
             e.check_unlocked(layer)?;
+            if let Some(l) = e.project.layers.get(layer).filter(|l| l.sequence.is_some()) {
+                return Err(EngineError::NestedLayer(l.name.clone()));
+            }
             frame_ok(e, frame)?;
             let before = Part::Layers(e.project.layers.clone());
             let id = e.project.add_drawing(None)?;
@@ -1764,6 +1846,7 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             e.project.layer_mut(layer)?.cycle(from, to, times).map_err(DocError::from)?;
             Ok(())
         }),
+        Command::PlaceCapture { layer, frame, path, hold, new_layer } => crate::capture::place_capture(e, layer, frame, &path, hold, new_layer.as_deref()),
         Command::ImportImages { paths, frame, hold, name, options } => crate::import::images(e, &paths, frame, hold.clamp(1, 64), &name, &options),
         Command::TransformSelection { layer, frame, polygon, rings, dx, dy, scale_x, scale_y, angle, skew_x, skew_y, resample, feather } => {
             crate::select::transform(e, layer, frame, (&polygon, &rings, feather), (dx, dy, scale_x, scale_y, angle), (skew_x, skew_y), resample)
@@ -2540,6 +2623,43 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             e.project.layer_mut(layer)?.matte = matte;
             Ok(())
         }),
+        Command::AddShot { name, length, at } => shots(e, "Add shot", |p| p.add_shot(&name, length, at).map(|_| ())),
+        Command::DuplicateShot { shot, name } => shots(e, "Duplicate shot", |p| p.duplicate_shot(shot, &name).map(|_| ())),
+        Command::SwitchShot { shot } => {
+            if shot == e.project.shot_id {
+                return Ok(());
+            }
+            shots(e, "Switch shot", |p| p.switch_shot(shot))
+        }
+        Command::RemoveShot { shot } => shots(e, "Remove shot", |p| p.remove_shot(shot).map(|_| ())),
+        Command::RenameShot { shot, name } => shots(e, "Rename shot", |p| p.rename_shot(shot, &name)),
+        Command::MoveShot { shot, to } => shots(e, "Move shot", |p| p.move_shot(shot, to)),
+        Command::NestShot { shot, start, looped } => {
+            let name = e.project.shot(shot).map(|s| s.name.clone()).ok_or(DocError::NoShot(shot.0))?;
+            if e.project.nesting_loops(shot) {
+                return Err(EngineError::NestLoop);
+            }
+            let start = start.min(e.project.length().saturating_sub(1));
+            edit_layers(e, "Nest shot", |e| {
+                let li = e.project.add_layer(&name, e.project.layers.len())?;
+                e.project.layer_mut(li)?.sequence = Some(tooncraft_doc::shots::Sequence { shot, start, looped });
+                Ok(())
+            })
+        }
+        Command::SetLayerSequence { layer, sequence } => {
+            let last = e.project.length().saturating_sub(1);
+            let sequence = sequence.map(|s| tooncraft_doc::shots::Sequence { start: s.start.min(last), ..s });
+            if let Some(s) = sequence {
+                e.project.shot(s.shot).ok_or(DocError::NoShot(s.shot.0))?;
+                if e.project.nesting_loops(s.shot) {
+                    return Err(EngineError::NestLoop);
+                }
+            }
+            edit_layers(e, "Nested shot", |e| {
+                e.project.layer_mut(layer)?.sequence = sequence;
+                Ok(())
+            })
+        }
         Command::SetLayerGuide { layer, guide } => edit_layers(e, "Guide layer", |e| {
             e.project.layer_mut(layer)?.guide = guide;
             Ok(())

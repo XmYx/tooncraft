@@ -58,6 +58,7 @@ impl Default for RenderOptions {
 
 /// Composite the whole canvas at `frame`.
 pub fn render_frame(p: &Project, frame: u32, o: RenderOptions) -> RgbaImage {
+    let _scope = crate::shots::begin_render(p);
     render_region(p, frame, (0, 0, p.width(), p.height()), o)
 }
 
@@ -113,6 +114,7 @@ fn non_identity(t: Warp) -> Option<Warp> {
 
 /// Composite the canvas rectangle `(x, y, w, h)` (clipped to the canvas) at `frame`.
 pub fn render_region(p: &Project, frame: u32, rect: (u32, u32, u32, u32), o: RenderOptions) -> RgbaImage {
+    let _scope = crate::shots::begin_render(p);
     let x = rect.0.min(p.width());
     let y = rect.1.min(p.height());
     let w = rect.2.min(p.width() - x);
@@ -279,7 +281,13 @@ fn draw_layer(
     map: &impl Fn(usize, u32) -> Option<Option<Warp>>,
 ) {
     let Some(layer) = p.layers.get(li) else { return };
-    let drawing = layer.drawing_at(frame).and_then(|d| p.drawing(d));
+    // a nested sequence shows another shot's frame instead of a drawing
+    let nested = layer.sequence.and_then(|s| crate::shots::nested_picture(p, &s, frame));
+    let drawing = match &nested {
+        Some(s) => Some(&**s),
+        None if layer.sequence.is_some() => None,
+        None => layer.drawing_at(frame).and_then(|d| p.drawing(d)),
+    };
     let Some(t) = map(li, frame) else { return };
     let fx = o.effects && tooncraft_fx::is_active(&layer.effects);
     // depth of field: a gaussian of about half the circle of confusion
@@ -612,6 +620,7 @@ fn uses_effects(p: &Project, frame: u32, o: RenderOptions) -> bool {
         shown
             && tooncraft_fx::is_active(&l.effects)
             && (l.drawing_at(frame).is_some()
+                || l.sequence.is_some()
                 || l.adjustment
                 || tooncraft_fx::generates(&l.effects)
                 || !tooncraft_fx::time_effects(&l.effects, frame).is_empty())
@@ -622,6 +631,7 @@ fn uses_effects(p: &Project, frame: u32, o: RenderOptions) -> bool {
 /// with the camera off, this is [`render_frame`]. Each layer is filmed at its own depth
 /// (multiplane) through its peg chain; onion skin and light table are not filmed.
 pub fn render_camera(p: &Project, frame: u32, o: RenderOptions) -> RgbaImage {
+    let _scope = crate::shots::begin_render(p);
     // the camera a cut chose for this frame
     let camera = p.camera_at(frame);
     if !camera.active() {

@@ -1,0 +1,1 @@
+- 2026-11-29: Nested sequences: Shots > Nest … Here shows another shot as a layer of the edited one, from a start frame, held or looped, up to four shots deep (`nest_shot`, `set_layer_sequence`).

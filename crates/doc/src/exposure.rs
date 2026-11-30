@@ -397,6 +397,7 @@ mod tests {
             mask: None,
             adjustment: false,
             reference: false,
+            sequence: None,
             guide: false,
             clip: false,
             lock_alpha: false,
