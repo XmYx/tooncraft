@@ -23,7 +23,7 @@ All frame numbers are 1-based, as the exposure sheet shows them.
 | `name`, `width`, `height`, `fps` | The shot; the output picture has the canvas size |
 | `start`, `frames` | The first exported frame and how many follow |
 | `layers` | Bottom first, see below |
-| `camera` | One entry per exported frame while any camera moves: `frame`, `camera` (its name), `x`, `y` (the canvas point at the centre of the picture), `zoom`, `angle` (degrees). Empty when the camera rests |
+| `camera` | One entry per exported frame while any camera moves: `frame`, `camera` (its name), `x`, `y` (the canvas point at the centre of the picture), `zoom`, `angle` (degrees), and `turn` (`pan`, `tilt`, `fov` in degrees) on frames where the camera turns in 3D. Empty when the camera rests |
 | `sounds` | `file`, `start_frame` (may be before the first frame), `track`, `trim_start` and `length` (seconds), `volume`, `muted` |
 | `markers` | `frame`, `text` |
 
@@ -37,7 +37,7 @@ Each layer:
 | `depth` | Distance behind the drawing plane for the multiplane camera (0 is on the plane) |
 | `opacity_baked` | Always `true`: the pictures already carry the layer's opacity |
 | `exposures` | The timing: `frame`, `length` and `drawing` (its name, or `D<id>`) for every exposure |
-| `transforms` | While a camera moves, one entry per frame: `matrix` `[a, b, c, d, tx, ty]` maps canvas pixels to output pixels (`x' = a·x + b·y + tx`, `y' = c·x + d·y + ty`); `x`, `y`, `scale` and `rotation` are the same map as the output position of the canvas centre, a uniform scale and a rotation in degrees; `hidden` marks a frame where the layer is behind the camera |
+| `transforms` | While a camera moves, one entry per frame: `matrix` `[a, b, c, d, tx, ty]` maps canvas pixels to output pixels (`x' = a·x + b·y + tx`, `y' = c·x + d·y + ty`); `x`, `y`, `scale` and `rotation` are the same map as the output position of the canvas centre, a uniform scale and a rotation in degrees; `hidden` marks a frame where the layer is behind the camera; on a frame where the camera turns in 3D, `perspective` `[m0 … m8]` is the exact map (`x' = (m0·x + m1·y + m2) / w`, `y' = (m3·x + m4·y + m5) / w`, `w = m6·x + m7·y + m8`, behind the camera where `w` < 0.01) and `matrix` is the flat camera's |
 
 | `limitations` | What the scene does not reproduce in this shot (see below), in words |
 
@@ -53,7 +53,12 @@ Each layer is rendered on its own, so the scene does not reproduce:
 - a compositing graph (when the shot builds its picture with one);
 - an adjustment layer's effect on the layers below it;
 - mattes, layer masks and clipping to the layer below (each layer's own, unmasked picture is
-  exported).
+  exported);
+- the camera's 3D turns in `matrix` (an app that reads only the 2×3 matrix sees the flat camera;
+  `perspective` has the exact map on those frames);
+- depth of field (the layer pictures are sharp);
+- a 3D reference layer's model re-filmed by the camera's moves (it is drawn as the flat camera sees
+  it and moved like a flat layer).
 
 `limitations` lists each of these that the shot uses. A layer may not be named `sound`,
 `scene.json` or `scene.otio` (the export refuses before writing anything). A failed export leaves

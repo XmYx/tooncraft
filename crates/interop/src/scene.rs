@@ -104,6 +104,12 @@ struct Transform {
     /// The layer is behind the camera on this frame (not filmed).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     hidden: bool,
+    /// On a frame where the camera turns in 3D (pans, tilts or changes its lens), the exact map
+    /// from canvas pixels to output pixels, row-major `[m0 … m8]`: output =
+    /// ((m0·x + m1·y + m2) / w, (m3·x + m4·y + m5) / w) with w = m6·x + m7·y + m8; points with w
+    /// below 0.01 are behind the camera. `matrix` is then the flat camera's map (no turn).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    perspective: Option<[f64; 9]>,
 }
 
 #[derive(Serialize)]
@@ -117,6 +123,17 @@ struct CameraFrame {
     zoom: f32,
     /// Degrees.
     angle: f32,
+    /// The camera's 3D turn on this frame, when it has one: pan right and tilt up (degrees) and
+    /// the lens (degrees across the width; 53.13 is the flat camera's).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    turn: Option<CameraTurn>,
+}
+
+#[derive(Serialize)]
+struct CameraTurn {
+    pan: f32,
+    tilt: f32,
+    fov: f32,
 }
 
 #[derive(Serialize)]
@@ -278,6 +295,11 @@ pub fn export(p: &Project, dir: &Path, start: u32, end: u32, progress: impl FnMu
                 let cam = p.camera_at(f);
                 let m = if cam.active() { cam.layer_map(f, w, h, layer.depth) } else { Some(IDENTITY) };
                 let shown = m.unwrap_or(IDENTITY);
+                // a turned camera's exact (projective) map, beside the flat one
+                let perspective = match (cam.active(), cam.layer_warp(f, w, h, layer.depth)) {
+                    (true, Some(tooncraft_raster::projective::Warp::Projective(q))) => Some(q.m),
+                    _ => None,
+                };
                 let (x, y, scale, rotation) = split(&shown, w, h);
                 transforms.push(Transform {
                     frame: f + 1,
@@ -286,7 +308,8 @@ pub fn export(p: &Project, dir: &Path, start: u32, end: u32, progress: impl FnMu
                     y,
                     scale,
                     rotation,
-                    hidden: m.is_none(),
+                    hidden: m.is_none() && perspective.is_none(),
+                    perspective,
                 });
             }
         }
@@ -311,7 +334,9 @@ pub fn export(p: &Project, dir: &Path, start: u32, end: u32, progress: impl FnMu
                 } else {
                     tooncraft_doc::CameraKey { frame: f, x: w as f32 / 2.0, y: h as f32 / 2.0, zoom: 1.0, angle: 0.0 }
                 };
-                CameraFrame { frame: f + 1, camera: p.camera_name(index, "Camera").to_string(), x: k.x, y: k.y, zoom: k.zoom, angle: k.angle }
+                let t = cam.turn_at(f);
+                let turn = (cam.active() && !t.is_straight()).then_some(CameraTurn { pan: t.pan, tilt: t.tilt, fov: t.fov });
+                CameraFrame { frame: f + 1, camera: p.camera_name(index, "Camera").to_string(), x: k.x, y: k.y, zoom: k.zoom, angle: k.angle, turn }
             })
             .collect()
     } else {
@@ -352,7 +377,20 @@ pub fn export(p: &Project, dir: &Path, start: u32, end: u32, progress: impl FnMu
     if p.comp.active() {
         limitations.push("the shot builds its picture with a compositing graph; the layers are exported alone".to_string());
     }
+    if (start..end).any(|f| p.camera_at(f).active() && !p.camera_at(f).turn_at(f).is_straight()) {
+        limitations.push(
+            "the camera turns in 3D on some frames: there each transform's `matrix` is the flat camera's, and `perspective` gives the exact 3×3 map"
+                .to_string(),
+        );
+    }
+    if (start..end).any(|f| p.camera_at(f).active() && p.camera_at(f).defocus(f, w, h).is_some()) {
+        limitations.push("the camera has depth of field: the layer pictures are sharp".to_string());
+    }
     for l in p.layers.iter().filter(|l| l.visible) {
+        if l.model.is_some() {
+            limitations
+                .push(format!("\"{}\" is a 3D reference layer: its model is drawn as the flat camera sees it, not re-filmed by the camera's moves", l.name));
+        }
         if l.adjustment {
             limitations.push(format!("\"{}\" is an adjustment layer: its effect on the layers below is not in the scene", l.name));
         }
@@ -544,6 +582,41 @@ mod tests {
         export(&p, &dir.0, 0, 6, |_| {}).unwrap();
         let s = read(&dir.0);
         assert!(s["limitations"][0].as_str().unwrap().contains("adjustment"));
+    }
+
+    #[test]
+    fn a_turned_camera_adds_the_exact_map_and_says_so() {
+        let mut p = shot();
+        p.camera.enabled = true;
+        p.camera.set(tooncraft_doc::CameraKey { frame: 0, x: 20.0, y: 15.0, zoom: 1.0, angle: 0.0 });
+        p.camera.set_turn(tooncraft_doc::TurnKey { frame: 3, pan: 20.0, tilt: -5.0, fov: 60.0 });
+        let dir = Rm(temp_dir("scene-turn"));
+        export(&p, &dir.0, 0, 6, |_| {}).unwrap();
+        let s = read(&dir.0);
+        let t = &s["layers"][0]["transforms"];
+        // one turn key: every frame takes it
+        assert!(s["camera"][3]["turn"]["pan"].as_f64().unwrap() > 19.0);
+        let m = t[3]["perspective"].as_array().expect("an exact map on a turned frame");
+        assert_eq!(m.len(), 9);
+        // it is the map the camera films with: the canvas centre lands where render_camera puts it
+        let q = p.camera.layer_warp(3, 40, 30, 0.0).unwrap();
+        let (x, y) = (20.0f64, 15.0f64);
+        let v: Vec<f64> = m.iter().map(|v| v.as_f64().unwrap()).collect();
+        let w = v[6] * x + v[7] * y + v[8];
+        let got = ((v[0] * x + v[1] * y + v[2]) / w, (v[3] * x + v[4] * y + v[5]) / w);
+        let want = q.apply(20.0, 15.0).unwrap();
+        assert!((got.0 - want.0 as f64).abs() < 1e-3 && (got.1 - want.1 as f64).abs() < 1e-3, "{got:?} {want:?}");
+        assert!(s["limitations"].as_array().unwrap().iter().any(|l| l.as_str().unwrap().contains("turns in 3D")));
+        // a straight camera writes neither
+        let mut flat = shot();
+        flat.camera.enabled = true;
+        flat.camera.set(tooncraft_doc::CameraKey { frame: 0, x: 20.0, y: 15.0, zoom: 1.5, angle: 0.0 });
+        let dir2 = Rm(temp_dir("scene-flat"));
+        export(&flat, &dir2.0, 0, 6, |_| {}).unwrap();
+        let s2 = read(&dir2.0);
+        assert!(s2["layers"][0]["transforms"][3].get("perspective").is_none());
+        assert!(s2["camera"][3].get("turn").is_none());
+        assert!(s2["limitations"].as_array().unwrap().is_empty());
     }
 
     #[test]
