@@ -24,6 +24,7 @@ tooncraft-engine = { workspace = true }
 tooncraft-interop = { workspace = true }
 tooncraft-script = { workspace = true }
 serde_json = { workspace = true }
+craft-atomic = { workspace = true }
 craft-control = { workspace = true }
 # Ubuntu Light: the text command test and the printed exposure sheet (Ubuntu font licence)
 epaint_default_fonts = "0.37"
