@@ -17,6 +17,7 @@ tooncraft	2 frames
 tooncraft	25 %	
 tooncraft	3 Each Side	
 tooncraft	3 frames	
+tooncraft	3D turn	
 tooncraft	4 frames	
 tooncraft	5 Each Side	
 tooncraft	5 frames	
@@ -148,6 +149,7 @@ tooncraft	Apply Skew
 tooncraft	Arguments	
 tooncraft	Around	
 tooncraft	Arrange	
+tooncraft	Arrow keys look around the scene, plus and minus come nearer or go back; Reset View in the panel goes back to the start.	
 tooncraft	As a GIMP palette (.gpl)	
 tooncraft	As a gradient swatch in the palette shown	
 tooncraft	Asset Library	
@@ -211,6 +213,7 @@ tooncraft	Build Compositing Graph From Layers
 tooncraft	Build From Layers	
 tooncraft	Build the frame from the graph instead of stacking the layers	
 tooncraft	Build the graph from the layers or add nodes first	
+tooncraft	Building the scene…	
 tooncraft	Built-in brushes cannot be changed; duplicate one to make your own	
 tooncraft	Burn in the shot, frame and timecode	
 tooncraft	By	
@@ -223,6 +226,7 @@ tooncraft	Calibration pad
 tooncraft	Camera	
 tooncraft	Camera Keys	
 tooncraft	Camera key at frame {frame} moved	
+tooncraft	Camera keyed at frame {n} from the Space view	
 tooncraft	Camera keys ease in and out of each other	
 tooncraft	Camera look	
 tooncraft	Camera move cancelled	
@@ -568,6 +572,7 @@ tooncraft	Fade to transparent
 tooncraft	Favourites	
 tooncraft	Feather	
 tooncraft	Field Guide	
+tooncraft	Field of view across the frame; 53.1° films the flat camera's view	
 tooncraft	File	
 tooncraft	File {name}	
 tooncraft	Fill	
@@ -579,6 +584,8 @@ tooncraft	Fill the area under the click
 tooncraft	Fill the canvas	
 tooncraft	Filled	
 tooncraft	Film	
+tooncraft	Film from Here	
+tooncraft	Film from here	
 tooncraft	Filming…	
 tooncraft	Find	
 tooncraft	Find Command	
@@ -852,6 +859,7 @@ tooncraft	Key clip {n} volume here
 tooncraft	Key colour	
 tooncraft	Key drawings only	
 tooncraft	Key opacity here	
+tooncraft	Key the camera's pan, tilt and lens at this frame	
 tooncraft	Key the pose's pegs on the current frame	
 tooncraft	Key {name} here	
 tooncraft	Keyboard Shortcuts	
@@ -903,6 +911,7 @@ tooncraft	Left and right
 tooncraft	Length	
 tooncraft	Length (0: to the end)	
 tooncraft	Lengthen the shot to fit the video	
+tooncraft	Lens	
 tooncraft	Lens flare	
 tooncraft	Let other programs control ToonCraft	
 tooncraft	Letter spacing	
@@ -950,6 +959,7 @@ tooncraft	Lock {layer}
 tooncraft	Lock {name}	
 tooncraft	Log	
 tooncraft	Look at	
+tooncraft	Look at the shot from the front, a little from above	
 tooncraft	Loop	
 tooncraft	Loop in	
 tooncraft	Loop out	
@@ -1390,6 +1400,7 @@ tooncraft	Pucker (U W Q)
 tooncraft	Pull its points towards their neighbours	
 tooncraft	Purge Unused Drawings	
 tooncraft	Push	
+tooncraft	Put the camera where this view stands, looking the same way (a camera key and a turn key)	
 tooncraft	Put the current layer in a new folder inside its folder	
 tooncraft	Put the cursor on line {n}	
 tooncraft	Put this brush's own settings back (the colour stays)	
@@ -1478,6 +1489,7 @@ tooncraft	Remove Marker
 tooncraft	Remove Marker Here	
 tooncraft	Remove Sound	
 tooncraft	Remove Transform Key	
+tooncraft	Remove Turn Key	
 tooncraft	Remove Unused Drawings	
 tooncraft	Remove clip {n}	
 tooncraft	Remove clip {n} volume key	
@@ -1515,7 +1527,9 @@ tooncraft	Reset Panel
 tooncraft	Reset Panels	
 tooncraft	Reset Rotation	
 tooncraft	Reset Shift	
+tooncraft	Reset Space View	
 tooncraft	Reset Tool Settings	
+tooncraft	Reset View	
 tooncraft	Reset Workspace	
 tooncraft	Reset {what}	
 tooncraft	Resize	
@@ -1637,12 +1651,14 @@ tooncraft	Selected {n} pixels
 tooncraft	Selection	
 tooncraft	Send	
 tooncraft	Send reply to comment {n}	
+tooncraft	Set Camera Turn Key	
 tooncraft	Set In	
 tooncraft	Set Key	
 tooncraft	Set Loop In Here	
 tooncraft	Set Loop Out Here	
 tooncraft	Set Name	
 tooncraft	Set Out	
+tooncraft	Set Turn Key	
 tooncraft	Set a camera key at the current frame with its values there	
 tooncraft	Set a key at the current frame with the peg's values there	
 tooncraft	Set an opacity key at the current frame with the layer's opacity there	
@@ -1756,6 +1772,8 @@ tooncraft	Sound {name}, starts at frame {frame}
 tooncraft	Sounds	
 tooncraft	Sound…	
 tooncraft	Sources	
+tooncraft	Space	
+tooncraft	Space look: turned {pan}°, tilted {tilt}°	
 tooncraft	Spacing	
 tooncraft	Spacing chart: no next drawing	
 tooncraft	Spacing chart: {n} drawings between frames {a} and {b}	
@@ -1844,6 +1862,7 @@ tooncraft	That brush file is too large
 tooncraft	That brush is not in the library	
 tooncraft	The arc of the hand looks good.	
 tooncraft	The basic palette cannot be changed; add the colour to a palette of the shot	
+tooncraft	The camera cannot stand here: come round to the front of the drawing plane	
 tooncraft	The canvas is too large for quick mask	
 tooncraft	The canvas stays in its place	
 tooncraft	The colours of this shot's drawings are in this space.	
@@ -1871,6 +1890,7 @@ tooncraft	The layer already has a mask
 tooncraft	The layer has no mask	
 tooncraft	The layer has no other drawing	
 tooncraft	The layer is locked	
+tooncraft	The layers as cards in 3D with the camera; drag to look around	
 tooncraft	The layers from the side, at their depth; drag one to move it nearer or farther	
 tooncraft	The layers marked Reference layer, and this one	
 tooncraft	The microphone gives an unsupported sample format ({format})	
@@ -1978,6 +1998,9 @@ tooncraft	Trim start
 tooncraft	Turbulence	
 tooncraft	Turn	
 tooncraft	Turn each copy at random	
+tooncraft	Turn the camera in 3D: the layers stand as cards at their depth, so a pan or tilt shows them from an angle	
+tooncraft	Turn the camera right (negative: left)	
+tooncraft	Turn the camera up (negative: down)	
 tooncraft	Twirl left	
 tooncraft	Twirl right	
 tooncraft	Two Colours	

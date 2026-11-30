@@ -8,6 +8,10 @@ use tooncraft_raster::fill::FillOptions;
 use crate::undo::{Entry, Part};
 use crate::{Engine, EngineError, Result};
 
+fn default_fov() -> f32 {
+    tooncraft_doc::camera::DEFAULT_FOV
+}
+
 /// What the fill bucket looks at to find the area.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -431,6 +435,26 @@ pub enum Command {
         y: f32,
         zoom: f32,
         angle: f32,
+        #[serde(default)]
+        camera: usize,
+    },
+    /// Set (or replace) the camera's 3D turn at `frame`: `pan` turns it right (degrees), `tilt` up,
+    /// `fov` its lens in degrees across the width (53.13, the default, is the flat camera's). The
+    /// camera is switched on; a turned camera films each layer as a card at its depth.
+    SetCameraTurn {
+        frame: u32,
+        #[serde(default)]
+        pan: f32,
+        #[serde(default)]
+        tilt: f32,
+        #[serde(default = "default_fov")]
+        fov: f32,
+        #[serde(default)]
+        camera: usize,
+    },
+    /// Remove the camera's turn key at `frame`.
+    RemoveCameraTurn {
+        frame: u32,
         #[serde(default)]
         camera: usize,
     },
@@ -1704,6 +1728,20 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
                 c.enabled = true;
                 Ok(true)
             })
+        }
+        Command::SetCameraTurn { frame, pan, tilt, fov, camera } => {
+            frame_ok(e, frame)?;
+            cameras(e, "Camera turn", |p| {
+                let c = p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?;
+                if !c.set_turn(tooncraft_doc::TurnKey { frame, pan, tilt, fov }.sanitized()) {
+                    return Err(DocError::TooMany("camera turn keys"));
+                }
+                c.enabled = true;
+                Ok(true)
+            })
+        }
+        Command::RemoveCameraTurn { frame, camera } => {
+            cameras(e, "Remove camera turn", |p| Ok(p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?.remove_turn(frame)))
         }
         Command::RemoveCameraKey { frame, camera } => {
             cameras(e, "Remove camera key", |p| Ok(p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?.remove(frame)))

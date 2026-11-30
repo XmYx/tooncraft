@@ -173,6 +173,8 @@ mod shell_chrome_ui_tests;
 mod shell_ui_tests;
 mod sound;
 mod sound_panel;
+#[cfg(test)]
+mod space_ui_tests;
 mod start_screen;
 mod status_strip;
 #[cfg(test)]

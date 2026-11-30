@@ -762,6 +762,15 @@ impl ToonApp {
             app.run(Command::SetCameraKey { frame: last, x: w * 0.65, y: h * 0.55, zoom: 1.2, angle: -6.0, camera: 0 });
             app.tool = Tool::Transform;
         }
+        if cli.camera_3d {
+            // the bottom layer farthest back, each layer above it nearer; the camera turned a little
+            let n = app.engine.project.layers.len();
+            for layer in 0..n {
+                app.run(Command::SetLayerDepth { layer, depth: (n - 1 - layer) as f32 * 0.6 });
+            }
+            app.run(Command::SetCameraTurn { frame: 0, pan: 14.0, tilt: -6.0, fov: tooncraft_doc::camera::DEFAULT_FOV, camera: 0 });
+            app.workspace.raise(Pane::Camera);
+        }
         app.aids.vector_lines = cli.vector_lines;
         crate::colour_manage::display_from_prefs(&mut app);
         if cli.soft_proof {
