@@ -644,6 +644,18 @@ pub enum Command {
         index: usize,
         frame: u32,
     },
+    /// Write the rig under `peg` (the peg, every peg below it, the layers hanging from them with
+    /// their drawings and deformers, and the poses and controllers of those pegs) to `path` as a
+    /// rig template (`.toonrig`). Not an undo step.
+    SaveRigTemplate {
+        peg: PegId,
+        path: String,
+    },
+    /// Put the rig template at `path` into the shot: its pegs, layers (on top), drawings, poses
+    /// and controllers, with fresh ids; one undo step.
+    InsertRigTemplate {
+        path: String,
+    },
     /// A new master controller (a slider driving the rig between poses), with no stops yet.
     AddController {
         name: String,
@@ -1181,6 +1193,13 @@ pub enum Command {
         layer: usize,
         frame: u32,
         name: String,
+    },
+    /// A cut-out swap: key `drawing` at the frame, so it shows from here until the layer's next
+    /// drawing (the frames it held before now hold this one).
+    SwapFromHere {
+        layer: usize,
+        frame: u32,
+        drawing: tooncraft_doc::DrawingId,
     },
     /// Show the drawing called `name` at the frame (a substitution: only this frame changes),
     /// on any layer.
@@ -2260,6 +2279,11 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             let d = e.project.layer_mut(layer)?.deformers.get_mut(index).ok_or(DocError::NoSuchDeformer(index))?;
             if !d.remove_key(frame) { Err(DocError::NoKey(frame).into()) } else { Ok(()) }
         }),
+        Command::SaveRigTemplate { peg, path } => crate::rig::save_template(e, peg, &path),
+        Command::InsertRigTemplate { path } => {
+            let t = crate::rig::read_template(&path)?;
+            crate::rig::insert(e, t)
+        }
         Command::AddController { name } => {
             if e.project.controllers.len() >= tooncraft_doc::controller::MAX_CONTROLLERS {
                 return Err(DocError::TooManyControllers.into());
@@ -2749,6 +2773,21 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             e.push(Entry { label: "Name drawing".into(), parts: vec![before] });
             Ok(())
         }
+        Command::SwapFromHere { layer, frame, drawing }
+            if e.project.layers.get(layer).and_then(|l| l.cells.get(frame as usize)) == Some(&Cell::Key(drawing)) =>
+        {
+            // already keyed here: nothing to do, and no empty undo step
+            Ok(())
+        }
+        Command::SwapFromHere { layer, frame, drawing } => edit_layers(e, "Swap drawing", |e| {
+            e.check_unlocked(layer)?;
+            frame_ok(e, frame)?;
+            if e.project.drawing(drawing).is_none() {
+                return Err(DocError::NoDrawingId(drawing.0).into());
+            }
+            e.project.layer_mut(layer)?.set_key(frame, drawing);
+            Ok(())
+        }),
         Command::ExposeNamed { layer, frame, name } => edit_layers(e, "Expose drawing", |e| {
             e.check_unlocked(layer)?;
             frame_ok(e, frame)?;

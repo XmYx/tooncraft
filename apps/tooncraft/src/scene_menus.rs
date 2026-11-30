@@ -58,6 +58,12 @@ pub fn drawing_menu(app: &mut ToonApp, ui: &mut egui::Ui) {
         app.run(Command::DuplicateDrawing { layer, frame });
     }
     ui.menu_button(tl!("Swap Drawing"), |ui| crate::context_menus::swap_grid(app, ui, layer, frame));
+    if ui.button(tl!("Key Next Drawing From Here")).on_hover_text(tl!("A cut-out swap: the layer's next drawing shows from this frame on")).clicked() {
+        app.swap_from_here(true);
+    }
+    if ui.button(tl!("Key Previous Drawing From Here")).clicked() {
+        app.swap_from_here(false);
+    }
     crate::menus::item(ui, app, "layer.clean_scans");
     ui.separator();
     if ui.button(tl!("Previous Drawing")).clicked() {

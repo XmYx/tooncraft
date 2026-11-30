@@ -269,6 +269,22 @@ pub static ALL: &[Cmd] = &[
     toggle(cmd("select.quick_mask", tlm!("Quick Mask"), None, G::Select, Remap("Shift+Q"), |a, _, _| crate::quick_mask::toggle(a)), crate::quick_mask::is_on),
     cmd("select.invert", tlm!("Invert selection"), None, G::Select, Remap("Ctrl+Shift+I"), |a, _, _| crate::selection_tools::invert(a)),
     cmd("frame.swap_next", tlm!("Show the next drawing of the layer here"), None, G::Frame, Remap("Ctrl+Alt+Down"), |a, _, _| a.swap_step(true)),
+    when(
+        cmd("frame.swap_from_here_next", tlm!("Key the next drawing of the layer from here"), None, G::Frame, NoKey, |a, _, _| a.swap_from_here(true)),
+        not_stroking,
+    ),
+    when(
+        cmd("frame.swap_from_here_prev", tlm!("Key the previous drawing of the layer from here"), None, G::Frame, NoKey, |a, _, _| a.swap_from_here(false)),
+        not_stroking,
+    ),
+    when(
+        cmd("rig.save_template", tlm!("Save Rig Template"), Some(Icon::Rig), G::Layer, NoKey, |a, _, _| crate::rig_library::save_selected(a)),
+        crate::rig_library::can_save,
+    ),
+    when(
+        cmd("rig.insert_template", tlm!("Insert Rig Template…"), Some(Icon::Rig), G::Layer, NoKey, |a, _, _| crate::rig_library::insert_from_file(a)),
+        not_stroking,
+    ),
     cmd("frame.swap_prev", tlm!("Show the previous drawing of the layer here"), None, G::Frame, Remap("Ctrl+Alt+Up"), |a, _, _| a.swap_step(false)),
     cmd("flip.toggle", tlm!("Add or remove this frame from the flip set"), None, G::Frame, Remap("Ctrl+Alt+Enter"), |a, _, _| a.toggle_flip()),
     cmd("flip.next", tlm!("Flip to the next chosen frame"), None, G::Frame, Remap("Ctrl+Alt+Right"), |a, _, _| a.flip_step(true)),

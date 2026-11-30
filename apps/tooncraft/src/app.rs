@@ -362,6 +362,8 @@ pub struct ToonApp {
     /// The camera the Camera panel and the camera path edit (0: the main camera).
     pub camera_edit: usize,
     pub peg_ui: crate::pegs::PegUi,
+    /// The rig library folder and its templates (Pegs panel).
+    pub rigs: crate::rig_library::RigLibrary,
     /// Bend failures already reported (see `Project::bend_failures`).
     pub bend_failures_seen: u64,
     pub transform_ui: crate::peg_transform::TransformUi,
@@ -555,6 +557,7 @@ impl ToonApp {
             camera_drag: None,
             camera_edit: 0,
             peg_ui: Default::default(),
+            rigs: Default::default(),
             bend_failures_seen: 0,
             transform_ui: Default::default(),
             recorder: Default::default(),
@@ -1169,6 +1172,31 @@ impl ToonApp {
         let drawing = Some(all[j]);
         if self.run(Command::SwapDrawing { layer, frame, drawing }) {
             self.set_status(tlf!("Now showing drawing {id}", id = all[j].0));
+        }
+    }
+
+    /// A cut-out swap from the keyboard: key the layer's next (or previous) drawing on this
+    /// frame, held until the layer's next drawing (`swap_from_here`).
+    pub fn swap_from_here(&mut self, forward: bool) {
+        let (layer, frame) = (self.layer, self.frame);
+        let all = crate::context_menus::layer_drawings(self, layer);
+        if all.is_empty() {
+            self.set_status(tl!("The layer has no drawing to swap in"));
+            return;
+        }
+        let current = self.engine.project.layers.get(layer).and_then(|l| l.drawing_at(frame));
+        let j = match current.and_then(|c| all.iter().position(|d| *d == c)) {
+            Some(i) if forward => (i + 1) % all.len(),
+            Some(i) => (i + all.len() - 1) % all.len(),
+            None => 0,
+        };
+        let Some(&drawing) = all.get(j) else { return };
+        if Some(drawing) == current {
+            self.set_status(tl!("The layer has no other drawing"));
+            return;
+        }
+        if self.run(Command::SwapFromHere { layer, frame, drawing }) {
+            self.set_status(tlf!("Drawing {id} from frame {frame}", id = drawing.0, frame = frame + 1));
         }
     }
 

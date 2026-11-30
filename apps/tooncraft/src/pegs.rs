@@ -143,6 +143,8 @@ fn pegs(app: &mut ToonApp, ui: &mut egui::Ui) {
     });
     poses(app, ui);
     controllers(app, ui);
+    crate::rig_library::swaps(app, ui);
+    crate::rig_library::library(app, ui);
     let Some(id) = app.peg_ui.selected else { return };
     let Some(peg) = app.engine.project.peg(id).cloned() else { return };
     ui.separator();

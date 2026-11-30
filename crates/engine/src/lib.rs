@@ -51,6 +51,9 @@ pub mod playback;
 pub mod preset;
 pub mod preview;
 pub mod review;
+pub mod rig;
+#[cfg(test)]
+mod rig_tests;
 pub mod scan;
 #[cfg(test)]
 mod scan_tests;
@@ -205,6 +208,8 @@ pub struct Engine {
     recording: Option<macros::Recording>,
     changes: u64,
     saved_at: u64,
+    /// Poses and controllers the last inserted rig left out (see [`rig::insert`]).
+    pub(crate) rig_dropped: usize,
     /// Long shots: the page file drawings go to (made on first use) and how many bytes of
     /// drawings may stay in memory (see [`paging`]).
     pub(crate) pages: Option<std::sync::Arc<tooncraft_doc::paging::PageFile>>,
@@ -218,6 +223,12 @@ pub struct Engine {
 }
 
 impl Engine {
+    /// How many poses and controllers the last inserted rig template left out (the shot had
+    /// no room for them, or they named pegs outside the rig).
+    pub fn rig_dropped(&self) -> usize {
+        self.rig_dropped
+    }
+
     pub fn new(project: Project) -> Self {
         Self {
             project,
@@ -228,6 +239,7 @@ impl Engine {
             live: None,
             changes: 0,
             saved_at: 0,
+            rig_dropped: 0,
             pages: None,
             page_budget: paging::DEFAULT_PAGE_BUDGET,
             line_style: Default::default(),

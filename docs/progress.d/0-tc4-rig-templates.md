@@ -1,0 +1,1 @@
+- 2026-11-29: Cut-out puppets: drawing swaps for every part of a puppet, and rig templates (pegs, layers, drawings, deformers, poses, controllers) saved to a rig library shared by every shot and inserted with fresh ids.
