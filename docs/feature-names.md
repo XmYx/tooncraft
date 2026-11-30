@@ -52,6 +52,7 @@ are due in the pull request that proposes ToonCraft. Until then every label is p
 | Generate Inbetweens | Plain words for drawings made between two keys (instead of the reference apps' morphing names) | Use |
 | Clip to the layer below, Fold, Lock, Show layers labelled | Descriptive | Use |
 | Peg, Hangs from, Pivot, Motion path | Traditional animation terms (the peg bar) and generic motion words | Use (common) |
+| Camera Capture, Capture Frame, Watch a Folder, Live view | Descriptive (stop-motion capture is a generic workflow) | Use (common) |
 | Clean Up Scans, Peg holes, Line the sheets up by their peg holes | Descriptive; peg holes are the traditional paper-punch term | Use (common) |
 | Colour Management, Working space, Assign / Convert to profile, Display profile, Soft Proof, Gamut warning, Rendering intent, Black point compensation | Standard colour-management terms (ICC specification) used descriptively by many apps | Use (common) |
 | Ease in, Ease out, Ease in and out, Hold, Custom curve | Generic animation timing words | Use (common) |

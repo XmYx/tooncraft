@@ -32,6 +32,7 @@ pub enum Pane {
     SecondView,
     Navigator,
     ToolProperties,
+    Shots,
     Compositing,
     Script,
     Review,
@@ -40,7 +41,7 @@ pub enum Pane {
 
 impl Pane {
     /// Every panel, in the Window menu's order.
-    pub const ALL: [Pane; 24] = [
+    pub const ALL: [Pane; 25] = [
         Pane::Canvas,
         Pane::Timeline,
         Pane::Colour,
@@ -55,6 +56,7 @@ impl Pane {
         Pane::Sound,
         Pane::LipSync,
         Pane::Timing,
+        Pane::Shots,
         Pane::History,
         Pane::Curves,
         Pane::Palette,
@@ -127,6 +129,7 @@ impl Default for Workspace {
                     Pane::Sound,
                     Pane::LipSync,
                     Pane::Timing,
+                    Pane::Shots,
                     Pane::History,
                     Pane::Script,
                     Pane::Review,
