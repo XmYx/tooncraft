@@ -127,6 +127,9 @@ pub fn scene_menu(app: &mut ToonApp, ui: &mut egui::Ui) {
         app.canvas_ui.resize = Some((app.engine.project.width(), app.engine.project.height(), (1, 1)));
         ui.close();
     }
+    ui.separator();
+    // the project's shots (Window > Shots lists them)
+    crate::menus::context(ui, app, crate::shots_panel::MENU);
     if ui.button(tl!("Colour Management…")).on_hover_text(tl!("The working space, the display profile and soft proofing")).clicked() {
         app.colour_view.open = true;
         ui.close();

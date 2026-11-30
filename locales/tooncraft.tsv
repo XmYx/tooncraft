@@ -29,14 +29,17 @@ tooncraft	8 bits per channel
 tooncraft	8 frames	
 tooncraft	A button for it in the tool palette shown	
 tooncraft	A copy of the clip starting at the current frame	
+tooncraft	A copy of this shot right after it	
 tooncraft	A folder everyone on the team can reach, such as a network share	
 tooncraft	A layer below for colour that follows this layer's drawings and timing	
 tooncraft	A new camera, starting as a copy of the one being edited	
 tooncraft	A new layer	
 tooncraft	A new peg; with a peg selected, the new one hangs from it	
+tooncraft	A new shot after this one, with the same canvas and frame rate	
 tooncraft	A palette holds up to {n} commands	
 tooncraft	A picture to draw from, with an eyedropper	
 tooncraft	A plugin adds tools (sandboxed scripts) and effect stacks; it cannot read files, use the network or run programs. It does nothing until you enable it.	
+tooncraft	A project keeps at least one shot	
 tooncraft	A script is at most {n} bytes; the rest was cut off	
 tooncraft	A short bouncing-ball shot to try things on	
 tooncraft	A shot keeps at least one layer	
@@ -495,6 +498,7 @@ tooncraft	Duplicate Brush
 tooncraft	Duplicate Current Layer	
 tooncraft	Duplicate Drawing	
 tooncraft	Duplicate Layer	
+tooncraft	Duplicate Shot	
 tooncraft	Duplicate Swatch	
 tooncraft	Duplicate clip {n} here	
 tooncraft	Duplicate drawing	
@@ -522,7 +526,9 @@ tooncraft	Edit a copy that is saved somewhere else
 tooncraft	Edit palette	
 tooncraft	Edit swatch	
 tooncraft	Edit the curve of {source}	
+tooncraft	Edit this shot	
 tooncraft	Editing	
+tooncraft	Editing shot “{name}”	
 tooncraft	Effect	
 tooncraft	Effect Keys	
 tooncraft	Effect settings change evenly between keys	
@@ -1045,6 +1051,8 @@ tooncraft	Move Item Down
 tooncraft	Move Item Up	
 tooncraft	Move Layer Down	
 tooncraft	Move Layer Up	
+tooncraft	Move Shot Down	
+tooncraft	Move Shot Up	
 tooncraft	Move To	
 tooncraft	Move X	
 tooncraft	Move Y	
@@ -1077,6 +1085,7 @@ tooncraft	New Folder
 tooncraft	New Layer	
 tooncraft	New Palette	
 tooncraft	New Script	
+tooncraft	New Shot	
 tooncraft	New Shot from Template	
 tooncraft	New Shot…	
 tooncraft	New drawing	
@@ -1100,6 +1109,7 @@ tooncraft	Next Frame
 tooncraft	Next Key Drawing	
 tooncraft	Next Line	
 tooncraft	Next Marker	
+tooncraft	Next Shot	
 tooncraft	Next drawing	
 tooncraft	Next drawings	
 tooncraft	Next frame	
@@ -1211,6 +1221,7 @@ tooncraft	On your comments
 tooncraft	Once per stroke	
 tooncraft	One colour change for the whole stroke instead of one per dab	
 tooncraft	One layer per file name	
+tooncraft	One shot in this project	
 tooncraft	Onion Range	
 tooncraft	Onion Skin	
 tooncraft	Onion opacity	
@@ -1412,6 +1423,7 @@ tooncraft	Previous Frame
 tooncraft	Previous Key Drawing	
 tooncraft	Previous Line	
 tooncraft	Previous Marker	
+tooncraft	Previous Shot	
 tooncraft	Previous colour #{hex}	
 tooncraft	Previous drawing	
 tooncraft	Previous frame	
@@ -1515,6 +1527,7 @@ tooncraft	Remove Key
 tooncraft	Remove Layer Mask	
 tooncraft	Remove Marker	
 tooncraft	Remove Marker Here	
+tooncraft	Remove Shot	
 tooncraft	Remove Sound	
 tooncraft	Remove Transform Key	
 tooncraft	Remove Turn Key	
@@ -1528,6 +1541,7 @@ tooncraft	Remove point
 tooncraft	Remove specks up to	
 tooncraft	Remove this ruler	
 tooncraft	Remove this shake	
+tooncraft	Remove this shot and edit the next one (Undo brings it back)	
 tooncraft	Remove {command}	
 tooncraft	Remove {name}	
 tooncraft	Remove {name} from favourites	
@@ -1715,6 +1729,9 @@ tooncraft	Shot
 tooncraft	Shot Templates	
 tooncraft	Shot colours	
 tooncraft	Shot length	
+tooncraft	Shot name	
+tooncraft	Shot {n}	
+tooncraft	Shots	
 tooncraft	Shots you open or save are listed here.	
 tooncraft	Shoulder	
 tooncraft	Show	
@@ -1968,6 +1985,8 @@ tooncraft	This drawing's vector lines are pixels now (Undo brings the lines back
 tooncraft	This effect has no numbers to key	
 tooncraft	This frame	
 tooncraft	This graph needs too much memory at this canvas size, so the layer stack is shown.	
+tooncraft	This is the first shot	
+tooncraft	This is the last shot	
 tooncraft	This layer	
 tooncraft	This layer already has a colour layer; another one follows it too	
 tooncraft	This layer gets its own steps, opacity and colours; the others keep the shot's	
@@ -2201,6 +2220,7 @@ tooncraft	{name} (missing)
 tooncraft	{name} ({n} frames)	
 tooncraft	{name} and {n} more	
 tooncraft	{name} bar	
+tooncraft	{name} copy	
 tooncraft	{name} curve: {count} keys	
 tooncraft	{name} failed: {error}	
 tooncraft	{name} has changes that are not saved. Discard them?	
@@ -2221,6 +2241,8 @@ tooncraft	{n} images, from frame {frame}
 tooncraft	{n} keys	
 tooncraft	{n} points	
 tooncraft	{n} readings, hardest press {p} %	
+tooncraft	{n} shots in this project	
+tooncraft	{n}. {name} ({frames} frames)	
 tooncraft	{panel} is back in its place	
 tooncraft	{panel} panel menu	
 tooncraft	{seconds} s	
