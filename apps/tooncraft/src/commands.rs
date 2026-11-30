@@ -146,6 +146,26 @@ fn can_redo(a: &ToonApp) -> Result<(), Reason> {
     if a.engine.can_redo() { Ok(()) } else { Err(tl!("Nothing to redo").to_string()) }
 }
 
+fn can_check_out(a: &ToonApp) -> Result<(), Reason> {
+    if a.path.is_none() {
+        Err(tl!("Save the shot first").to_string())
+    } else if a.checkout.held.is_some() {
+        Err(tl!("The shot is checked out to you").to_string())
+    } else if a.checkout.theirs.is_some() {
+        Err(tl!("Someone else has the shot checked out").to_string())
+    } else {
+        Ok(())
+    }
+}
+
+fn holds_lock(a: &ToonApp) -> Result<(), Reason> {
+    if a.checkout.held.is_some() { Ok(()) } else { Err(tl!("The shot is not checked out to you").to_string()) }
+}
+
+fn locked_by_others(a: &ToonApp) -> Result<(), Reason> {
+    if a.checkout.theirs.is_some() || a.checkout.damaged { Ok(()) } else { Err(tl!("Nobody else has the shot checked out").to_string()) }
+}
+
 fn has_sound(a: &ToonApp) -> Result<(), Reason> {
     if a.engine.project.sounds.is_empty() { Err(tl!("The shot has no sound").to_string()) } else { Ok(()) }
 }
@@ -374,6 +394,10 @@ pub static ALL: &[Cmd] = &[
         a.save_as();
     }),
     cmd("file.save_version", tlm!("Save New Version"), None, G::File, Fixed("Ctrl+Alt+S"), |a, _, _| a.save_new_version()),
+    when(cmd("file.check_out", tlm!("Check Out"), None, G::File, NoKey, |a, _, _| crate::checkout::check_out(a)), can_check_out),
+    when(cmd("file.check_in", tlm!("Check In"), None, G::File, NoKey, |a, _, _| crate::checkout::check_in(a)), holds_lock),
+    when(cmd("file.release_lock", tlm!("Release Check-Out"), None, G::File, NoKey, |a, _, _| crate::checkout::release(a)), holds_lock),
+    when(cmd("file.take_over", tlm!("Take Over Check-Out"), None, G::File, NoKey, |a, _, _| crate::checkout::ask_take_over(a)), locked_by_others),
     cmd("file.import_images", tlm!("Import Image Sequence…"), None, G::File, NoKey, |a, _, _| a.import_images()),
     cmd("file.import_video", tlm!("Import Video…"), None, G::File, NoKey, |a, _, _| crate::video_dialog::open(a)),
     cmd("file.import_sound", tlm!("Import Sound…"), Some(Icon::Sound), G::File, NoKey, |a, _, _| a.import_sound()),
@@ -567,6 +591,9 @@ pub static ALL: &[Cmd] = &[
     toggle(when(cmd("layer.clip", tlm!("Clip to Layer Below"), None, G::Layer, NoKey, mc::run_layer_flag), mc::not_bottom), mc::is_clipped),
     cmd("layer.rename", tlm!("Rename Layer…"), Some(Icon::Rename), G::Layer, NoKey, mc::run_layer),
     cmd("layer.add_above", tlm!("Add Layer Above"), Some(Icon::Add), G::Layer, NoKey, mc::run_layer),
+    cmd("camera.set_turn_key", tlm!("Set Camera Turn Key"), Some(Icon::Camera), G::View, NoKey, crate::views::run_space),
+    cmd("view.space_reset", tlm!("Reset Space View"), Some(Icon::SecondView), G::View, NoKey, crate::views::run_space),
+    cmd("view.space_film", tlm!("Film from Here"), Some(Icon::Camera), G::View, NoKey, crate::views::run_space),
     cmd("layer.duplicate", tlm!("Duplicate Layer"), Some(Icon::Duplicate), G::Layer, NoKey, mc::run_layer),
     when(cmd("layer.delete", tlm!("Delete Layer"), Some(Icon::Delete), G::Layer, NoKey, mc::run_layer), mc::not_last),
     when(cmd("layer.merge_down", tlm!("Merge Down"), Some(Icon::MergeDown), G::Layer, NoKey, mc::run_layer), mc::not_bottom),

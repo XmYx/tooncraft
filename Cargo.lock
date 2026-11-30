@@ -4549,6 +4549,7 @@ dependencies = [
 name = "tooncraft-cli"
 version = "0.2.0"
 dependencies = [
+ "craft-atomic",
  "craft-control",
  "craft-psd",
  "epaint_default_fonts",

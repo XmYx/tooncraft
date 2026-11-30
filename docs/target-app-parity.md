@@ -355,7 +355,7 @@ Weight: 4
 | Camera path editing on the canvas | TB PD | D | S | The camera centre's path over the shot with a square per key; with the Transform tool a key's square drags to move it and the current frame's cross drags to key the camera there (one undo step, Escape cancels; the camera frame follows); typed values in the Camera panel (`--camera-path`) |
 | Depth of field by layer depth | TB | M | M | |
 | Several cameras and camera cuts in a shot | TB | D | M | Camera panel: add, rename and remove cameras (each with its own keys and shakes), pick the one to edit, Cut Here films the shot through it from the current frame; exports and Crop to Camera follow the cuts; cuts show on the timeline ruler; `add_camera`, `set_camera_cut`, a `camera` field on the camera commands |
-| Free 3D camera over a layered scene | TB | M | L | Depth trucks only |
+| Free 3D camera over a layered scene | TB | D | L | Turn keys pan and tilt the camera and set its lens (Camera panel ▸ 3D turn, `set_camera_turn`), eased between keys like the centre and zoom keys; a turned camera films each layer as a card standing at its depth (a projective map per layer, the flat camera's exact affine path while it is not turned), in exports and the camera look; the canvas draws its frame where it meets the drawing plane. The Second View's Space look shows the cards and the camera in 3D from anywhere (drag or arrow keys to orbit, wheel or + and − to come nearer) and Film from Here keys the camera where the view stands (`--second-view space`) |
 
 ## Effects and compositing
 
@@ -529,7 +529,7 @@ exists. `cargo xtask parity` reports this area's row parity as the UI parity.
 | Onion panel with a slider per step | TB | D | S | Also in the onion toggle's popover above the canvas |
 | Light table on the canvas | TB | D | S | |
 | Camera frame and safe areas | TB | D | S | |
-| Separate drawing, reference and perspective views | TB | D | M | The Second View panel has four looks: Shot (every layer), Drawing (the current layer alone), Camera (the camera's rendered picture, filmed off the UI thread) and Side (layers as lines at their depth with the camera's view cone; drag or Up/Down moves a layer in depth). Side is a flat side-on layout of the multiplane, not a free-orbit 3D view (`--second-view side`) |
+| Separate drawing, reference and perspective views | TB | D | M | The Second View panel has five looks: Shot (every layer), Drawing (the current layer alone), Camera (the camera's rendered picture, filmed off the UI thread), Side (layers as lines at their depth with the camera's view cone; drag or Up/Down moves a layer in depth) and Space (the layers as cards in 3D with the camera, orbited freely) (`--second-view side`, `--second-view space`) |
 | Curve editor | TB | D | L | The Curves panel beside the timeline: value buttons, the graph with keys, other values faintly behind, an ease box with handles and typed values (`--panel curves`) |
 | Layer properties window | TB | D | S | Inline in the Layers panel and the layer right-click menu |
 | Library window for drawings | TB | D | L | The Drawing Library panel: the shot's reusable drawings with thumbnails, names and lengths; add the selected frames, insert as copies or linked, rename, reorder, remove; My Drawings keeps items in the user's folder for every shot |
@@ -565,7 +565,7 @@ Weight: 2
 | Review notes drawn over frames, kept out of exports | TV TB | D | S | Review panel ▸ Review Pen (or `review.pen`): drag on the canvas to draw a note over the current frame, click for a dot, in a chosen colour and width; notes show over the canvas only and are never rendered, exported or thumbnailed; Show Review Notes hides them; clear one frame's or every note; one undo step each (`add_review_note`, `clear_review_notes`); saved with the shot |
 | Comments on frames | TB PD | D | M | Review panel: comment on the current frame under your name (Preferences ▸ General ▸ Your name), reply, mark resolved, remove; this frame's or every frame's comments, resolved ones on request; a dot on the timeline ruler on frames with open comments, Next and Previous open comment commands; one undo step each (`add_comment`, `reply_to_comment`, `edit_comment`, `resolve_comment`, `remove_comment`); saved with the shot |
 | Review movie with burn-ins (shot, frame, timecode) | TV TB | D | S | An Export dialog option for every frame format and MP4: shot name, frame of total and timecode in a bar along the bottom |
-| Check-out and check-in of shots for several artists | TB | M | L | |
+| Check-out and check-in of shots for several artists | TB | D | L | File-based, no server ([check-out](checkout.md)): File ▸ Check Out writes a lock beside the shot (create-new, so one artist gets it) with the artist, machine, time, a token and the shot's fingerprint; someone else's shot opens read-only with a bar (who and since when, Open a Copy, Take Over); Check In saves, keeps a numbered copy and removes the lock, refused when the lock was taken or the file changed; Release; the lock is read again before every save and every half minute; `tooncraft-cli checkout`, `checkin`, `release`, `lock-status`, and the command line will not write someone else's shot |
 | Vendor cloud sharing and production-tracking services | TB CS PD | O | L | Out of scope: tied to the vendors' own cloud services |
 
 ## Stability and performance
