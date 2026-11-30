@@ -1,0 +1,1 @@
+- 2026-11-30: Scene export carries a turned 3D camera: each frame's turn, an exact perspective map per layer, and limitations for 3D turns, depth of field and 3D reference layers.
