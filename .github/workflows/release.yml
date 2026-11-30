@@ -54,6 +54,11 @@ jobs:
       app-title: ToonCraft
       # No wasm build yet: the app uses native audio, file dialogs and threads throughout.
       has-web: false
+      # GitHub's standard macOS runner, free for public repositories. The shared default
+      # (macos-15-xlarge) needs a paid plan: 0.2.0's macOS job never started for that reason.
+      # The split build compiles each architecture on its own runner in parallel, then lipo joins them.
+      macos-runner: macos-15
+      macos-split-build: true
       # Keep identical to ci.yml and freebsd.yml. The shared release workflow sets
       # CRAFT_FONTS_REQUIRED=1 in its packaging steps, so a pin without the reviewed Chinese
       # manifest fails the release instead of silently skipping it.
