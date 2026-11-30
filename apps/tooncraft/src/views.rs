@@ -544,6 +544,13 @@ fn side(app: &mut ToonApp, ui: &mut Ui, rect: Rect) {
         let t = if dir.y.abs() > 1e-3 { ((far - cam.y) / dir.y).max(1.0) } else { 1.0 };
         painter.line_segment([cam, cam + dir * t], Stroke::new(1.0, pal.accent.gamma_multiply(0.6)));
     }
+    // the depth in focus, when the camera has depth of field
+    if let Some(f) = p.camera_at(app.frame).focus_at(app.frame).filter(|f| f.blur > 0.0) {
+        let y = s.y(f.depth);
+        let line = [pos2(s.rect.left(), y), pos2(s.rect.right(), y)];
+        painter.extend(egui::Shape::dashed_line(&line, Stroke::new(1.5, pal.playhead), 3.0, 3.0));
+        painter.text(pos2(s.rect.left(), y + 2.0), egui::Align2::LEFT_TOP, tl!("In focus"), egui::FontId::proportional(11.0), pal.playhead);
+    }
     painter.add(egui::Shape::convex_polygon(vec![cam + vec2(0.0, -7.0), cam + vec2(8.0, 7.0), cam + vec2(-8.0, 7.0)], pal.accent, Stroke::NONE));
     painter.text(cam + vec2(10.0, 0.0), egui::Align2::LEFT_CENTER, tl!("Camera"), egui::FontId::proportional(11.0), pal.accent);
     // the layers: the current one in the accent, a dragged one where it is going
@@ -742,6 +749,12 @@ fn space(app: &mut ToonApp, ui: &mut Ui, rect: Rect) {
     // the camera that films this frame: its eye, and rays to where its frame meets the plane
     let p = &app.engine.project;
     let cam = p.camera_at(app.frame);
+    // the depth in focus, as a dotted card
+    if let Some(f) = cam.focus_at(app.frame).filter(|f| f.blur > 0.0)
+        && let Some(pts) = card(f.depth)
+    {
+        painter.extend(egui::Shape::dashed_line(&[pts.clone(), vec![pts[0]]].concat(), Stroke::new(1.5, pal.playhead), 3.0, 3.0));
+    }
     let cv = cam.view3d(app.frame, cw, ch);
     if let Some(eye) = to_screen(cv.eye) {
         let ends: Vec<[f64; 3]> = match cam.frame_outline(app.frame, cw, ch) {

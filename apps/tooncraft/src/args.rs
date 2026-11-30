@@ -37,7 +37,7 @@ Options:
   --shift-trace              as --light-table, with the pin shifted and turned (shift and trace)
   --rulers                   start with a straight ruler and two-point perspective rulers on
   --vector-lines             show View ▸ Vector Lines (the centre lines of vector drawings)
-  --camera-3d                spread the layers in depth and turn the camera in 3D
+  --camera-3d                spread the layers in depth, turn the camera in 3D, focus near
   --soft-proof               soft proofing on the canvas with the gamut warning (View ▸ Soft Proof)
   --dual-tip                 give the chalk a dual tip and open the brush editor's Dual tip section
   --impasto                  give the ink thick paint, draw three strokes with it and open its section

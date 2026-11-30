@@ -31,6 +31,9 @@ pub struct RenderOptions {
     pub space: Option<Affine>,
     /// Composite with 16 bits per channel (exports of a 16-bit shot; see `tooncraft_raster::deep`).
     pub deep: bool,
+    /// Depth of field: blur each layer by its distance from the focus (the camera's render sets
+    /// it; `None` keeps every layer sharp).
+    pub defocus: Option<crate::camera::Defocus>,
     /// Draw guide layers ([`crate::Layer::guide`]): on for the screen, off (the default) for
     /// every export, so a forgotten export path still leaves them out.
     pub guides: bool,
@@ -48,6 +51,7 @@ impl Default for RenderOptions {
             effects: true,
             deep: false,
             guides: false,
+            defocus: None,
         }
     }
 }
@@ -286,6 +290,8 @@ fn draw_layer(
     };
     let Some(t) = map(li, frame) else { return };
     let fx = o.effects && tooncraft_fx::is_active(&layer.effects);
+    // depth of field: a gaussian of about half the circle of confusion
+    let soft = o.defocus.map(|d| d.radius(layer.depth) / 2.0).filter(|s| *s >= SOFT_START).unwrap_or(0.0);
     let mask = layer.mask.filter(|m| m.enabled).and_then(|m| p.drawing(m.drawing).map(|s| (m, s)));
     let time = if fx { tooncraft_fx::time_effects(&layer.effects, frame) } else { Vec::new() };
     // a lens flare lights the picture even where its layer has no drawing; time effects draw
@@ -293,7 +299,7 @@ fn draw_layer(
     if drawing.is_none() && time.is_empty() && !(fx && tooncraft_fx::generates(&layer.effects)) {
         return;
     }
-    if fx || mask.is_some() {
+    if fx || mask.is_some() || soft > 0.0 {
         // the whole canvas here (see the top of `render_region`); the effects run on the drawn
         // part plus the stack's reach, which gives the same pixels for far less work
         let (w, h) = (dst.width, dst.height);
@@ -307,6 +313,7 @@ fn draw_layer(
             time_picture(p, li, frame, origin, (w, h), &time, map)
         };
         let reach = if fx { tooncraft_fx::stack_reach(&layer.effects, frame) } else { Some(0) };
+        let reach = reach.map(|r| r.saturating_add((soft * 3.0).ceil() as u32));
         let (cx, cy, cx1, cy1) = match (reach, top.opaque_bounds()) {
             (Some(r), Some((x0, y0, x1, y1))) => (x0.saturating_sub(r), y0.saturating_sub(r), x1.saturating_add(r).min(w), y1.saturating_add(r).min(h)),
             (Some(_), None) => return,
@@ -318,6 +325,9 @@ fn draw_layer(
             let sources = source_images(p, li, frame, origin, (w, h), (cx, cy, cx1 - cx, cy1 - cy), map);
             let inputs = tooncraft_fx::Inputs { below: below.as_ref(), layers: &sources };
             tooncraft_fx::apply_stack_with(&mut part, (origin.0 + cx, origin.1 + cy), &layer.effects, frame, inputs);
+        }
+        if soft > 0.0 {
+            defocus(&mut part, soft, frame);
         }
         if let Some((m, ms)) = mask {
             let mut shape = RgbaImage::transparent(w, h);
@@ -334,6 +344,31 @@ fn draw_layer(
         let mut top = RgbaImage::transparent_like(dst);
         draw(s, &mut top, origin, t.as_ref(), opacity, None);
         dst.blend_image(&top, mode);
+    }
+}
+
+/// Below this gaussian size (pixels) depth of field leaves a layer sharp.
+const SOFT_START: f32 = 0.05;
+/// The smallest gaussian the blur effect draws; between [`SOFT_START`] and this the blurred
+/// picture fades in, so easing the focus never pops.
+const SOFT_FULL: f32 = 0.6;
+
+/// Soften `img` by depth of field: a gaussian of `soft` pixels, faded in from sharp below
+/// [`SOFT_FULL`].
+fn defocus(img: &mut RgbaImage, soft: f32, frame: u32) {
+    // the blur works on 8-bit values: a 16-bit picture's fine bits would no longer match them
+    if let Some(fine) = img.fine.as_mut() {
+        fine.fill(0);
+    }
+    let mut blurred = img.clone();
+    tooncraft_fx::apply(&mut blurred, &tooncraft_fx::EffectKind::Blur { radius: soft.max(SOFT_FULL) }, frame, None);
+    if soft >= SOFT_FULL {
+        *img = blurred;
+        return;
+    }
+    let k = ((soft - SOFT_START) / (SOFT_FULL - SOFT_START)).clamp(0.0, 1.0);
+    for (a, b) in img.data.iter_mut().zip(&blurred.data) {
+        *a = (*a as f32 + (*b as f32 - *a as f32) * k).round().clamp(0.0, 255.0) as u8;
     }
 }
 
@@ -604,6 +639,7 @@ pub fn render_camera(p: &Project, frame: u32, o: RenderOptions) -> RgbaImage {
     }
     let (w, h) = (p.width(), p.height());
     let mut out = background(p, (0, 0), w, h, o.paper, o.deep);
+    let o = RenderOptions { defocus: camera.defocus(frame, w, h), ..o };
     if uses_graph(p, o) {
         // the compositing graph builds the frame from each layer filmed on its own
         let layer = |id: u64| p.layer_index(crate::LayerId(id)).map(|li| render_camera(p, frame, layer_alone(o, li)));
@@ -806,6 +842,64 @@ mod tests {
         // hostile sizes give an empty picture, not a huge one
         assert_eq!(render_space(&p, 0, &rest, (0, 10)).width, 0);
         assert!(render_space(&p, 0, &rest, (100_000, 100_000)).data.len() <= 4);
+    }
+
+    #[test]
+    fn depth_of_field_softens_layers_away_from_the_focus() {
+        let (mut p, _) = dot_project();
+        // a second layer with the same dot, farther back
+        let far = p.add_layer("Far", 1).unwrap();
+        assert_eq!(far, 1);
+        p.layers[1].cells = p.layers[0].cells.clone();
+        p.layers[1].depth = 2.0;
+        // partly transparent pixels in the picture: soft edges
+        let soft = |img: &RgbaImage| img.data.chunks(4).filter(|px| px[3] > 10 && px[3] < 245).count();
+        let alone = |p: &Project, li: usize| render_camera(p, 0, RenderOptions { paper: false, only_layer: Some(li), ..Default::default() });
+        p.camera.enabled = true;
+        p.camera.set_focus(crate::FocusKey { frame: 0, depth: 0.0, blur: 4.0 });
+        assert_eq!(soft(&alone(&p, 0)), 0, "in focus: hard edges");
+        assert!(soft(&alone(&p, 1)) > 10, "the far dot is soft");
+        // focusing on the far layer swaps them
+        p.camera.set_focus(crate::FocusKey { frame: 0, depth: 2.0, blur: 4.0 });
+        assert!(soft(&alone(&p, 0)) > 10);
+        assert_eq!(soft(&alone(&p, 1)), 0);
+    }
+
+    #[test]
+    fn sharp_depth_of_field_films_exactly_the_same_pixels() {
+        let (mut p, _) = dot_project();
+        p.layers[0].depth = 1.5;
+        p.camera.enabled = true;
+        p.camera.set(crate::CameraKey { frame: 0, x: 60.0, y: 30.0, zoom: 1.3, angle: 5.0 });
+        let plain = render_camera(&p, 0, RenderOptions::default());
+        // a focus key with no blur
+        p.camera.set_focus(crate::FocusKey { frame: 0, depth: 0.0, blur: 0.0 });
+        assert_eq!(render_camera(&p, 0, RenderOptions::default()), plain);
+        // blur, with the layer exactly at the focus
+        p.camera.set_focus(crate::FocusKey { frame: 0, depth: 1.5, blur: 20.0 });
+        assert_eq!(render_camera(&p, 0, RenderOptions::default()), plain);
+        // a little out of focus fades in: between sharp and the full blur, never a jump
+        let soft = |depth: f32| {
+            let mut q = p.clone();
+            q.camera.set_focus(crate::FocusKey { frame: 0, depth, blur: 20.0 });
+            render_camera(&q, 0, RenderOptions::default())
+        };
+        let diff = |a: &RgbaImage, b: &RgbaImage| a.data.iter().zip(&b.data).map(|(x, y)| (*x as i32 - *y as i32).unsigned_abs()).sum::<u32>();
+        let (a, b, c) = (soft(1.5), soft(1.49), soft(1.47));
+        assert!(diff(&a, &b) < diff(&a, &c), "the softening grows smoothly");
+    }
+
+    #[test]
+    fn a_focus_behind_the_camera_and_hostile_depths_stay_bounded() {
+        let mut c = crate::Camera::default();
+        // trucked right up to the plane, focused on a layer behind the camera
+        c.set(crate::CameraKey { frame: 0, x: 50.0, y: 25.0, zoom: 50.0, angle: 0.0 });
+        c.set_focus(crate::FocusKey { frame: 0, depth: crate::camera::MIN_DEPTH, blur: 30.0 });
+        let d = c.defocus(0, 100, 50).unwrap();
+        for depth in [crate::camera::MIN_DEPTH, -0.5, 0.0, 1.0, crate::camera::MAX_DEPTH, f32::NAN, f32::INFINITY, -1e30] {
+            let r = d.radius(depth);
+            assert!(r.is_finite() && (0.0..=crate::camera::MAX_FOCUS_BLUR).contains(&r), "{depth}: {r}");
+        }
     }
 
     #[test]
