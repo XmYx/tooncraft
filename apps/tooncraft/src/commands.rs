@@ -598,6 +598,8 @@ pub static ALL: &[Cmd] = &[
     toggle(when(cmd("layer.clip", tlm!("Clip to Layer Below"), None, G::Layer, NoKey, mc::run_layer_flag), mc::not_bottom), mc::is_clipped),
     cmd("layer.rename", tlm!("Rename Layer…"), Some(Icon::Rename), G::Layer, NoKey, mc::run_layer),
     cmd("layer.add_above", tlm!("Add Layer Above"), Some(Icon::Add), G::Layer, NoKey, mc::run_layer),
+    cmd("layer.add_figure", tlm!("Add Posable Figure"), Some(Icon::Add), G::Layer, NoKey, crate::model_ui::run),
+    cmd("layer.add_model", tlm!("Add 3D Model…"), Some(Icon::Add), G::Layer, NoKey, crate::model_ui::run),
     cmd("camera.set_turn_key", tlm!("Set Camera Turn Key"), Some(Icon::Camera), G::View, NoKey, crate::views::run_space),
     cmd("view.space_reset", tlm!("Reset Space View"), Some(Icon::SecondView), G::View, NoKey, crate::views::run_space),
     cmd("view.space_film", tlm!("Film from Here"), Some(Icon::Camera), G::View, NoKey, crate::views::run_space),

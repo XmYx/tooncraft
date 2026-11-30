@@ -182,7 +182,8 @@ pub enum Joint {
 
 /// Rest-pose layout of a figure joint: its parent (an index into [`BONES`], always earlier), its
 /// place relative to the parent (figure units, about 1 tall, y down), and the limb that hangs
-/// from it (offset to the limb's far end, and its radius).
+/// from it (offset to the limb's far end, and its radius). The figure faces the viewer (its feet
+/// point towards −z), so its right side is on the left of the picture (−x).
 struct Bone {
     joint: Joint,
     parent: Option<usize>,
@@ -199,16 +200,16 @@ const BONES: [Bone; 17] = {
         Bone { joint: Chest, parent: Some(1), at: [0.0, -0.1, 0.0], end: [0.0, -0.12, 0.0], radius: 0.09 },
         Bone { joint: Neck, parent: Some(2), at: [0.0, -0.13, 0.0], end: [0.0, -0.05, 0.0], radius: 0.03 },
         Bone { joint: Head, parent: Some(3), at: [0.0, -0.05, 0.0], end: [0.0, -0.1, 0.0], radius: 0.065 },
-        Bone { joint: LeftShoulder, parent: Some(2), at: [-0.11, -0.11, 0.0], end: [0.0, 0.15, 0.0], radius: 0.03 },
+        Bone { joint: LeftShoulder, parent: Some(2), at: [0.11, -0.11, 0.0], end: [0.0, 0.15, 0.0], radius: 0.03 },
         Bone { joint: LeftElbow, parent: Some(5), at: [0.0, 0.15, 0.0], end: [0.0, 0.14, 0.0], radius: 0.026 },
         Bone { joint: LeftWrist, parent: Some(6), at: [0.0, 0.14, 0.0], end: [0.0, 0.07, 0.0], radius: 0.025 },
-        Bone { joint: RightShoulder, parent: Some(2), at: [0.11, -0.11, 0.0], end: [0.0, 0.15, 0.0], radius: 0.03 },
+        Bone { joint: RightShoulder, parent: Some(2), at: [-0.11, -0.11, 0.0], end: [0.0, 0.15, 0.0], radius: 0.03 },
         Bone { joint: RightElbow, parent: Some(8), at: [0.0, 0.15, 0.0], end: [0.0, 0.14, 0.0], radius: 0.026 },
         Bone { joint: RightWrist, parent: Some(9), at: [0.0, 0.14, 0.0], end: [0.0, 0.07, 0.0], radius: 0.025 },
-        Bone { joint: LeftHip, parent: Some(0), at: [-0.06, 0.03, 0.0], end: [0.0, 0.22, 0.0], radius: 0.045 },
+        Bone { joint: LeftHip, parent: Some(0), at: [0.06, 0.03, 0.0], end: [0.0, 0.22, 0.0], radius: 0.045 },
         Bone { joint: LeftKnee, parent: Some(11), at: [0.0, 0.22, 0.0], end: [0.0, 0.21, 0.0], radius: 0.035 },
         Bone { joint: LeftAnkle, parent: Some(12), at: [0.0, 0.21, 0.0], end: [0.0, 0.02, -0.07], radius: 0.025 },
-        Bone { joint: RightHip, parent: Some(0), at: [0.06, 0.03, 0.0], end: [0.0, 0.22, 0.0], radius: 0.045 },
+        Bone { joint: RightHip, parent: Some(0), at: [-0.06, 0.03, 0.0], end: [0.0, 0.22, 0.0], radius: 0.045 },
         Bone { joint: RightKnee, parent: Some(14), at: [0.0, 0.22, 0.0], end: [0.0, 0.21, 0.0], radius: 0.035 },
         Bone { joint: RightAnkle, parent: Some(15), at: [0.0, 0.21, 0.0], end: [0.0, 0.02, -0.07], radius: 0.025 },
     ]

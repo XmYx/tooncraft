@@ -17,6 +17,7 @@ are due in the pull request that proposes ToonCraft. Until then every label is p
 | Second View; Shot, Drawing, Camera, Side and Space looks | Plain words for what each look shows; avoids the reference apps' names for their extra viewers | Use |
 | 3D turn (Pan, Tilt, Lens), Film from Here | Plain camera words for turning the camera and putting it where a view stands | Use (descriptive) |
 | Depth of field, Focus depth, Focus on Current Layer | Plain photography words | Use (common) |
+| 3D Reference, Add Posable Figure, Add 3D Model…, Shaded, Lines, Silhouette, Bend, Twist, Swing | Plain words for a 3D model used as a drawing guide and for turning its joints; avoids the reference apps' names for their 3D figures | Use (descriptive) |
 | Navigator | Used descriptively by many drawing and image apps for a small overview of the picture | Use (common) |
 | Tool Properties | Plain words for a panel of the current tool's settings; used descriptively by many drawing apps | Use (common) |
 | Re-time layer, "each drawing on Ns" | Industry phrase "on twos / threes" | Use |

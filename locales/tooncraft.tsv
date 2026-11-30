@@ -17,6 +17,8 @@ tooncraft	2 frames
 tooncraft	25 %	
 tooncraft	3 Each Side	
 tooncraft	3 frames	
+tooncraft	3D Reference	
+tooncraft	3D models	
 tooncraft	3D turn	
 tooncraft	4 frames	
 tooncraft	5 Each Side	
@@ -55,6 +57,7 @@ tooncraft	Across
 tooncraft	Actual Size	
 tooncraft	Actual size	
 tooncraft	Add	
+tooncraft	Add 3D Model…	
 tooncraft	Add All to Palette	
 tooncraft	Add Area	
 tooncraft	Add Camera	
@@ -80,6 +83,7 @@ tooncraft	Add One-Point Perspective
 tooncraft	Add Other	
 tooncraft	Add Palette to Shot	
 tooncraft	Add Peg	
+tooncraft	Add Posable Figure	
 tooncraft	Add Shake Here	
 tooncraft	Add Sound Clip Here	
 tooncraft	Add Sound at Current Frame	
@@ -177,6 +181,7 @@ tooncraft	Basics
 tooncraft	Before	
 tooncraft	Before, step {n}	
 tooncraft	Behind	
+tooncraft	Bend	
 tooncraft	Beside {panel}	
 tooncraft	Bicubic (sharp)	
 tooncraft	Bigger brush	
@@ -274,6 +279,7 @@ tooncraft	Check-out released without saving
 tooncraft	Checked in; this version is also kept as {file}	
 tooncraft	Checked out by {artist} on {machine} since {time} ({age} ago)	
 tooncraft	Checked out: the shot is yours until you check it in	
+tooncraft	Chest	
 tooncraft	Choose Change, then press the new key. Escape cancels.	
 tooncraft	Choose Folder…	
 tooncraft	Choose a brush tool first	
@@ -599,6 +605,7 @@ tooncraft	Favourites
 tooncraft	Feather	
 tooncraft	Field Guide	
 tooncraft	Field of view across the frame; 53.1° films the flat camera's view	
+tooncraft	Figure	
 tooncraft	File	
 tooncraft	File {name}	
 tooncraft	Fill	
@@ -788,6 +795,7 @@ tooncraft	Hex
 tooncraft	Hide Layer	
 tooncraft	Hide the previous step	
 tooncraft	Highlight (lighten)	
+tooncraft	Hips	
 tooncraft	History	
 tooncraft	Hold	
 tooncraft	Hold For	
@@ -870,6 +878,7 @@ tooncraft	Its script or plugin is gone or turned off
 tooncraft	JPEG Sequence	
 tooncraft	JPEG Sequence…	
 tooncraft	Jitter	
+tooncraft	Joint	
 tooncraft	Joints	
 tooncraft	Keep Editing	
 tooncraft	Keep Overlap	
@@ -949,6 +958,12 @@ tooncraft	Lead
 tooncraft	Lean	
 tooncraft	Left	
 tooncraft	Left and right	
+tooncraft	Left ankle	
+tooncraft	Left elbow	
+tooncraft	Left hip	
+tooncraft	Left knee	
+tooncraft	Left shoulder	
+tooncraft	Left wrist	
 tooncraft	Length	
 tooncraft	Length (0: to the end)	
 tooncraft	Lengthen the shot to fit the video	
@@ -987,6 +1002,7 @@ tooncraft	Linear
 tooncraft	Linear burn	
 tooncraft	Linear light	
 tooncraft	Linear sRGB	
+tooncraft	Lines	
 tooncraft	Lip Sync	
 tooncraft	Lip sync	
 tooncraft	Liquify	
@@ -1000,6 +1016,7 @@ tooncraft	Lock transparency
 tooncraft	Lock {layer}	
 tooncraft	Lock {name}	
 tooncraft	Log	
+tooncraft	Look	
 tooncraft	Look Again	
 tooncraft	Look at	
 tooncraft	Look at the shot from the front, a little from above	
@@ -1056,6 +1073,13 @@ tooncraft	Mirror top and bottom
 tooncraft	Mirror view	
 tooncraft	Missing layer	
 tooncraft	Mix of the next frame	
+tooncraft	Model X	
+tooncraft	Model Y	
+tooncraft	Model depth	
+tooncraft	Model pan	
+tooncraft	Model roll	
+tooncraft	Model size	
+tooncraft	Model tilt	
 tooncraft	More	
 tooncraft	More Onion Settings…	
 tooncraft	More than one, with position jitter, makes a spray	
@@ -1101,6 +1125,7 @@ tooncraft	Name of this drawing
 tooncraft	Name, category or kind	
 tooncraft	Navigator	
 tooncraft	Nearest (hard edges)	
+tooncraft	Neck	
 tooncraft	Neighbours	
 tooncraft	Nest Next Shot Here	
 tooncraft	Nest {name} Here	
@@ -1404,6 +1429,7 @@ tooncraft	Place as New Layer
 tooncraft	Place as new layer	
 tooncraft	Place each new picture from a watched folder	
 tooncraft	Place in Cell	
+tooncraft	Placed at frame {n}	
 tooncraft	Placement	
 tooncraft	Play	
 tooncraft	Play / stop	
@@ -1559,6 +1585,8 @@ tooncraft	Remove Key
 tooncraft	Remove Layer Mask	
 tooncraft	Remove Marker	
 tooncraft	Remove Marker Here	
+tooncraft	Remove Model Key	
+tooncraft	Remove Pose Key	
 tooncraft	Remove Shot	
 tooncraft	Remove Sound	
 tooncraft	Remove Transform Key	
@@ -1620,6 +1648,12 @@ tooncraft	Review
 tooncraft	Review Pen	
 tooncraft	Ribbon	
 tooncraft	Right	
+tooncraft	Right ankle	
+tooncraft	Right elbow	
+tooncraft	Right hip	
+tooncraft	Right knee	
+tooncraft	Right shoulder	
+tooncraft	Right wrist	
 tooncraft	Ripple	
 tooncraft	Rotate 90°	
 tooncraft	Rotate 90° Clockwise	
@@ -1741,6 +1775,7 @@ tooncraft	Set an effect key at the current frame with the effect's settings ther
 tooncraft	Set an opacity key at the current frame with the layer's opacity there	
 tooncraft	Set the gradient's colours and where they sit	
 tooncraft	Settings	
+tooncraft	Shaded	
 tooncraft	Shadow colour	
 tooncraft	Shake the camera for 12 frames from the current frame	
 tooncraft	Shakes	
@@ -1801,6 +1836,7 @@ tooncraft	Shutter (frames)
 tooncraft	Side	
 tooncraft	Side look: {layer} at depth {depth}	
 tooncraft	Silence below	
+tooncraft	Silhouette	
 tooncraft	Similar pixels	
 tooncraft	Simulate paper white	
 tooncraft	Size	
@@ -1920,6 +1956,7 @@ tooncraft	Swatch #{hex}
 tooncraft	Swatch changed	
 tooncraft	Swatch name	
 tooncraft	Swatch {name}, #{hex}	
+tooncraft	Swing	
 tooncraft	Symmetry	
 tooncraft	System default	
 tooncraft	System language	
@@ -2030,6 +2067,7 @@ tooncraft	This layer
 tooncraft	This layer already has a colour layer; another one follows it too	
 tooncraft	This layer gets its own steps, opacity and colours; the others keep the shot's	
 tooncraft	This layer hangs from no peg: add one from the tool options	
+tooncraft	This layer shows a {kind}, drawn through the camera	
 tooncraft	This layer's effects change everything below it, where its drawing has paint (everywhere when it has none)	
 tooncraft	This node's picture needs too much memory to show.	
 tooncraft	This palette is empty: Edit adds commands to it.	
@@ -2105,8 +2143,12 @@ tooncraft	Turn each copy at random
 tooncraft	Turn the camera in 3D: the layers stand as cards at their depth, so a pan or tilt shows them from an angle	
 tooncraft	Turn the camera right (negative: left)	
 tooncraft	Turn the camera up (negative: down)	
+tooncraft	Turn the joint forward and back	
+tooncraft	Turn the joint out to the side	
+tooncraft	Turn the limb about itself	
 tooncraft	Twirl left	
 tooncraft	Twirl right	
+tooncraft	Twist	
 tooncraft	Two Colours	
 tooncraft	Type a frame number to go there	
 tooncraft	Type the line as it is spoken	
@@ -2164,6 +2206,7 @@ tooncraft	Vignette
 tooncraft	Violet	
 tooncraft	Vivid light	
 tooncraft	Volume	
+tooncraft	Waist	
 tooncraft	Watch a Folder…	
 tooncraft	Water	
 tooncraft	Watercolour	
@@ -2228,6 +2271,7 @@ tooncraft	fps
 tooncraft	frames	
 tooncraft	hold	
 tooncraft	locked	
+tooncraft	model	
 tooncraft	name	
 tooncraft	name=value; name=value	
 tooncraft	no drawing	
@@ -2235,6 +2279,7 @@ tooncraft	none
 tooncraft	not set	
 tooncraft	of {total}	
 tooncraft	peg key	
+tooncraft	posable figure	
 tooncraft	sRGB	
 tooncraft	stroke {ms} ms	
 tooncraft	stroke {ms} ms, on screen in {screen} ms	

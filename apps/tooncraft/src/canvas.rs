@@ -1202,7 +1202,8 @@ fn paint_layers(app: &mut ToonApp, ctx: &egui::Context, c: &Ctx, only: Option<us
                 || l.matte.is_some()
                 || l.mask.is_some_and(|m| m.enabled)
                 || l.adjustment
-                // a nested shot is rendered on the CPU
+                // a 3D reference layer or a nested shot is drawn on the CPU (neither has tiles)
+                || l.model.is_some()
                 || l.sequence.is_some())
                 && p.effective(l).0
         });

@@ -285,9 +285,9 @@ fn draw_layer(
     map: &impl Fn(usize, u32) -> Option<Option<Warp>>,
 ) {
     let Some(layer) = p.layers.get(li) else { return };
+    // a 3D reference layer draws its model first; drawings on the layer go over it
     if let Some(model) = &layer.model {
         draw_model(p, model, frame, dst, origin, o, mode, opacity);
-        return;
     }
     // a nested sequence shows another shot's frame instead of a drawing
     let nested = layer.sequence.and_then(|s| crate::shots::nested_picture(p, &s, frame));
@@ -725,10 +725,10 @@ pub fn render_space(p: &Project, frame: u32, view: &crate::camera::View3d, (w, h
     cards.sort_by(|a, b| b.0.total_cmp(&a.0));
     for (_, li) in cards {
         let Some(layer) = p.layers.get(li) else { continue };
+        // a model first, then the layer's drawing over it (as the camera films it)
         if let Some(m) = &layer.model {
             let img = crate::model3d::render_model(m, frame, view, (w, h));
             out.composite_at(&img, 0, 0, BlendMode::Normal, p.effective_at(layer, frame).1);
-            continue;
         }
         let Some(s) = layer.drawing_at(frame).and_then(|d| p.drawing(d)) else { continue };
         let opacity = p.effective_at(layer, frame).1;
@@ -932,6 +932,15 @@ mod tests {
         // and the space picture has it too
         let space = render_space(&p, 0, &crate::Camera::default().view3d(0, p.width(), p.height()), (p.width(), p.height()));
         assert!(ink(&space) > 200);
+        // a drawing on the model layer goes over the model, in the frame and in the space picture
+        let d = p.drawing_at(0, 0).unwrap();
+        p.layers[li].cells = vec![crate::Cell::Key(d), crate::Cell::Hold, crate::Cell::Hold, crate::Cell::Hold];
+        p.camera = crate::Camera::default();
+        let rest = crate::Camera::default().view3d(0, p.width(), p.height());
+        let frame = render_frame(&p, 0, RenderOptions { paper: false, only_layer: Some(li), ..Default::default() });
+        let space = render_space(&p, 0, &rest, (p.width(), p.height()));
+        assert_eq!(frame.pixel(11, 11), [0, 0, 0, 255], "the dot is drawn on the model layer");
+        assert_eq!(space.pixel(11, 11), [0, 0, 0, 255], "and the space picture shows it too");
     }
 
     #[test]
