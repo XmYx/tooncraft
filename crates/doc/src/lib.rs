@@ -222,6 +222,10 @@ pub struct Layer {
     /// look at reference layers (whatever layer they paint or select on).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reference: bool,
+    /// A nested sequence: the layer shows another shot of the project instead of drawings
+    /// (see [`shots::Sequence`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sequence: Option<shots::Sequence>,
     /// A guide layer: shown on screen to draw over (a rotoscoping video, a layout), but left out
     /// of every export and render ([`RenderOptions::guides`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -904,6 +908,7 @@ impl Project {
                 mask: None,
                 adjustment: false,
                 reference: false,
+                sequence: None,
                 guide: false,
                 cells: vec![Cell::Blank; self.length as usize],
             },

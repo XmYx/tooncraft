@@ -613,6 +613,21 @@ pub static ALL: &[Cmd] = &[
     cmd("shot.duplicate", tlm!("Duplicate Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::duplicate_shot(a)),
     when(cmd("shot.previous", tlm!("Previous Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::step(a, -1)), crate::shots_panel::has_previous),
     when(cmd("shot.next", tlm!("Next Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::step(a, 1)), crate::shots_panel::has_next),
+    when(
+        cmd("shot.nest_next", tlm!("Nest Next Shot Here"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::nest_next(a)),
+        crate::shots_panel::has_others,
+    ),
+    when(
+        cmd("shot.sequence_start_here", tlm!("Nested Shot Starts Here"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::sequence_start_here(a)),
+        crate::shots_panel::is_nested_layer,
+    ),
+    toggle(
+        when(
+            cmd("shot.sequence_loop", tlm!("Loop Nested Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::sequence_loop(a)),
+            crate::shots_panel::is_nested_layer,
+        ),
+        crate::shots_panel::is_looped,
+    ),
     when(cmd("shot.move_up", tlm!("Move Shot Up"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::move_shot(a, -1)), crate::shots_panel::has_previous),
     when(cmd("shot.move_down", tlm!("Move Shot Down"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::move_shot(a, 1)), crate::shots_panel::has_next),
     when(cmd("shot.remove", tlm!("Remove Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::remove_shot(a)), crate::shots_panel::has_others),
