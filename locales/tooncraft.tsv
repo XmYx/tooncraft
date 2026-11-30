@@ -255,6 +255,12 @@ tooncraft	Chalk
 tooncraft	Chalks	
 tooncraft	Change every frame	
 tooncraft	Change {what}	
+tooncraft	Check In	
+tooncraft	Check Out	
+tooncraft	Check-out released without saving	
+tooncraft	Checked in; this version is also kept as {file}	
+tooncraft	Checked out by {artist} on {machine} since {time} ({age} ago)	
+tooncraft	Checked out: the shot is yours until you check it in	
 tooncraft	Choose Change, then press the new key. Escape cancels.	
 tooncraft	Choose Folder…	
 tooncraft	Choose a brush tool first	
@@ -505,6 +511,7 @@ tooncraft	Edit
 tooncraft	Edit Decisions (OpenTimelineIO)…	
 tooncraft	Edit Stops	
 tooncraft	Edit Swatch…	
+tooncraft	Edit a copy that is saved somewhere else	
 tooncraft	Edit palette	
 tooncraft	Edit swatch	
 tooncraft	Edit the curve of {source}	
@@ -826,6 +833,7 @@ tooncraft	Jitter
 tooncraft	Joints	
 tooncraft	Keep Editing	
 tooncraft	Keep Overlap	
+tooncraft	Keep Read-Only	
 tooncraft	Keep in place	
 tooncraft	Keep proportions	
 tooncraft	Keep the bottom in place	
@@ -1131,13 +1139,22 @@ tooncraft	No such layer
 tooncraft	No symmetry	
 tooncraft	No tool {key}: its script or plugin is gone or turned off	
 tooncraft	No video chosen	
+tooncraft	Nobody else has the shot checked out	
 tooncraft	Node {node} at frame {frame}	
 tooncraft	None	
 tooncraft	Normal	
 tooncraft	Normals	
 tooncraft	Not a matte	
 tooncraft	Not added to the asset library: {error}	
+tooncraft	Not checked in: {error}	
+tooncraft	Not checked in: {error}. Use Save As to keep your work.	
+tooncraft	Not checked out: {error}	
 tooncraft	Not loaded: {error}	
+tooncraft	Not released: {error}	
+tooncraft	Not saved: {error}	
+tooncraft	Not saved: {who}	
+tooncraft	Not saved: {who}. Use Save As to keep your work.	
+tooncraft	Not taken over: {error}	
 tooncraft	Note colour	
 tooncraft	Note for frame {n}	
 tooncraft	Note width	
@@ -1201,6 +1218,7 @@ tooncraft	Open Palette…
 tooncraft	Open Recent	
 tooncraft	Open Script…	
 tooncraft	Open Stack…	
+tooncraft	Open a Copy	
 tooncraft	Open a picture to draw from	
 tooncraft	Open the Demo Shot	
 tooncraft	Open the menu on a brush	
@@ -1457,6 +1475,7 @@ tooncraft	Reference layers
 tooncraft	Reference picture {name}: click, or arrows and Enter, to pick a colour	
 tooncraft	Reference {name} open: click it to pick a colour	
 tooncraft	Relative colorimetric	
+tooncraft	Release Check-Out	
 tooncraft	Reload	
 tooncraft	Reload Library	
 tooncraft	Remove	
@@ -1574,14 +1593,18 @@ tooncraft	Save as Preset
 tooncraft	Save new version	
 tooncraft	Save the script (asks where the first time)	
 tooncraft	Save the shot before quitting?	
+tooncraft	Save the shot first	
+tooncraft	Save the shot first: a check-out needs its file	
 tooncraft	Save this layer's effects to a file (.toonfx)	
 tooncraft	Save to Library	
+tooncraft	Saved as a new file; the check-out of {file} was given back	
 tooncraft	Saved brush {name}	
 tooncraft	Saved to the library as {name}	
 tooncraft	Saved workspace {name}	
 tooncraft	Saved {file}	
 tooncraft	Saved {file} ({size} KB)	
 tooncraft	Saved {n} steps to {file}	
+tooncraft	Saved, but the check-out lock could not be updated: {error}	
 tooncraft	Scale 200 %	
 tooncraft	Scale 50 %	
 tooncraft	Scale X	
@@ -1741,6 +1764,7 @@ tooncraft	Soft smudge
 tooncraft	Softness	
 tooncraft	Solo {track}	
 tooncraft	Some of the recording was lost: the computer was too busy	
+tooncraft	Someone else has the shot checked out	
 tooncraft	Sound	
 tooncraft	Sound added at the current frame	
 tooncraft	Sound {file} added	
@@ -1817,8 +1841,13 @@ tooncraft	TGA Sequence
 tooncraft	TGA Sequence…	
 tooncraft	TIFF Sequence	
 tooncraft	TIFF Sequence…	
+tooncraft	Take Over Check-Out	
+tooncraft	Take Over…	
 tooncraft	Take dropped	
 tooncraft	Take every	
+tooncraft	Take the check-out, for example after a crash; the other artist's lock is recorded	
+tooncraft	Take the shot from them? Work they have not saved stays on their computer.	
+tooncraft	Taken over: the shot was opened again from disk and is checked out to you	
 tooncraft	Teeth on lip (F V)	
 tooncraft	Text	
 tooncraft	Text dropped	
@@ -1878,8 +1907,13 @@ tooncraft	The recording reached {minutes} minutes and was stopped
 tooncraft	The recording was not saved: {error}	
 tooncraft	The script reads them from ARGS	
 tooncraft	The selection is too detailed to keep; nothing changed	
+tooncraft	The shot changed on disk since you opened it: reload it before checking it out	
 tooncraft	The shot has as many palettes as it can hold	
 tooncraft	The shot has no sound	
+tooncraft	The shot is checked out to you	
+tooncraft	The shot is not checked out to you	
+tooncraft	The shot was checked in elsewhere: reload it to see the new version and edit it	
+tooncraft	The shot's lock file is damaged, so it is read-only	
 tooncraft	The size changes around the centre; Canvas Size… keeps another part in place. Each change is one undo step.	
 tooncraft	The tool has no brush	
 tooncraft	The tool palette is full or has it already	
@@ -2046,6 +2080,7 @@ tooncraft	Window
 tooncraft	Window puts it back	
 tooncraft	Wipe	
 tooncraft	With its opacity, to the palette shown (on Basic, a new shot palette)	
+tooncraft	Working on a copy: use Save As to keep it	
 tooncraft	Working space	
 tooncraft	Workspace	
 tooncraft	Wrote {file}	
@@ -2054,6 +2089,9 @@ tooncraft	XDTS Exposure Sheet with Drawings
 tooncraft	XDTS Exposure Sheet with Drawings…	
 tooncraft	Y	
 tooncraft	Yellow	
+tooncraft	Yes, Take Over	
+tooncraft	Your check-out is gone: the lock file was removed	
+tooncraft	Your check-out was taken over: {who}	
 tooncraft	Your monitor's ICC profile, kept in the preferences	
 tooncraft	Your name	
 tooncraft	Your own folder	

@@ -373,6 +373,8 @@ pub struct ToonApp {
     pub shape_drag: Option<((f32, f32), (f32, f32))>,
     /// Shape modes, lasso fill, gradient, symmetry, hold to straighten, grid snapping.
     pub aids: crate::draw_aids::DrawAids,
+    /// The open shot's check-out (see [`crate::checkout`]).
+    pub checkout: crate::checkout::Checkout,
     /// The Clean Up Scans window.
     pub scan_ui: crate::scan_ui::ScanUi,
     /// The review pen and the Review panel's state.
@@ -555,6 +557,7 @@ impl ToonApp {
             shape: tooncraft_engine::shapes::ShapeKind::Line,
             shape_drag: None,
             aids: crate::draw_aids::DrawAids::default(),
+            checkout: crate::checkout::Checkout::default(),
             scan_ui: Default::default(),
             review: crate::review_ui::ReviewUi::default(),
             assets: crate::asset_library::Assets::default(),
@@ -642,6 +645,8 @@ impl ToonApp {
         {
             app.workspace.raise(Pane::from_name(name));
         }
+        // a shot opened at launch: someone else's check-out makes it read-only
+        crate::checkout::opened(&mut app);
         if cli.review {
             let f = app.frame;
             let (w, h) = (app.engine.project.width() as f32, app.engine.project.height() as f32);
@@ -1246,6 +1251,7 @@ impl ToonApp {
         self.view_fitted = false;
         self.playback.stop();
         self.autosaved_changes = 0;
+        crate::checkout::opened(self);
     }
 
     pub fn save(&mut self) -> bool {
@@ -1267,7 +1273,11 @@ impl ToonApp {
     }
 
     pub fn save_to(&mut self, p: &Path) -> bool {
+        if !crate::checkout::may_save(self, p) {
+            return false;
+        }
         let old_key = self.autosave_key();
+        let before = self.path.clone();
         match tooncraft_format::save(p, &self.engine.project) {
             Ok(r) => {
                 self.engine.mark_saved();
@@ -1278,6 +1288,7 @@ impl ToonApp {
                     tooncraft_format::autosave::discard(dir, &self.autosave_key());
                 }
                 self.set_status(tlf!("Saved {file} ({size} KB)", file = p.display(), size = r.bytes / 1024));
+                crate::checkout::saved(self, before.as_deref());
                 true
             }
             Err(e) => {
@@ -1542,6 +1553,7 @@ impl ToonApp {
         crate::motion_record::tick(self, ctx);
         crate::camera_path::settle(self);
         self.autosave_tick();
+        crate::checkout::tick(self);
         // Sound: decode when the soundtrack changed, follow playback, scrub on frame changes.
         crate::mic::tick(self, ctx);
         self.sound.sync(&self.engine.project);
