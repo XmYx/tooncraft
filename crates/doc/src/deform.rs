@@ -80,6 +80,11 @@ pub struct DeformKey {
 /// One deformer on a layer.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Deformer {
+    /// Unique among the layer's deformers and kept for the deformer's life (poses name it by
+    /// this, so removing or reordering others never points them at the wrong one). 0 until the
+    /// layer gives it one ([`sanitize_stack`], `add_deformer`).
+    #[serde(default)]
+    pub id: u64,
     pub name: String,
     pub kind: DeformKind,
     /// The control points as laid on the drawing (drawing pixels).
@@ -114,7 +119,7 @@ impl Deformer {
         if !kind.fits(points.len()) {
             return None;
         }
-        Some(Deformer { name: name.to_owned(), kind, rest: points, keys: Vec::new(), reach: 0.0, enabled: true }.sanitized())
+        Some(Deformer { id: 0, name: name.to_owned(), kind, rest: points, keys: Vec::new(), reach: 0.0, enabled: true }.sanitized())
     }
 
     /// Hostile-input repair: points finite and bounded, keys sorted and unique with the rest's
@@ -577,9 +582,25 @@ pub fn stack_map(stack: &[Deformer], frame: u32) -> Option<impl Fn(f32, f32) -> 
     Some(move |x: f32, y: f32| maps.iter().fold((x, y), |p, m| m.apply(p.0, p.1)))
 }
 
-/// Repair a layer's deformer stack (file loading).
+/// Repair a layer's deformer stack (file loading): bounded, each repaired, and every deformer
+/// with a unique id (the first holder of an id keeps it; others get new ones).
 pub fn sanitize_stack(stack: Vec<Deformer>) -> Vec<Deformer> {
-    stack.into_iter().take(MAX_DEFORMERS).map(Deformer::sanitized).collect()
+    let mut out: Vec<Deformer> = stack.into_iter().take(MAX_DEFORMERS).map(Deformer::sanitized).collect();
+    give_ids(&mut out);
+    out
+}
+
+/// Give every deformer of a stack without a unique id a new one, past the largest in use.
+pub fn give_ids(stack: &mut [Deformer]) {
+    let mut seen: Vec<u64> = Vec::new();
+    let mut next = stack.iter().map(|d| d.id).max().unwrap_or(0);
+    for d in stack.iter_mut() {
+        if d.id == 0 || seen.contains(&d.id) {
+            next = next.saturating_add(1);
+            d.id = next;
+        }
+        seen.push(d.id);
+    }
 }
 
 #[cfg(test)]
@@ -657,6 +678,7 @@ mod tests {
     #[test]
     fn hostile_deformers_are_repaired() {
         let d = Deformer {
+            id: 0,
             name: "\u{7}n".repeat(500),
             kind: DeformKind::Curve,
             rest: vec![(f32::NAN, f32::INFINITY); 6],
@@ -679,6 +701,10 @@ mod tests {
         assert!(stack_map(&[d], 0).is_none(), "a switched-off deformer moves nothing");
         let many = sanitize_stack(vec![Deformer::new("b", DeformKind::Bone, vec![(0.0, 0.0), (1.0, 0.0)]).unwrap(); MAX_DEFORMERS * 3]);
         assert_eq!(many.len(), MAX_DEFORMERS);
+        let mut ids: Vec<u64> = many.iter().map(|d| d.id).collect();
+        ids.dedup();
+        assert_eq!(ids.len(), MAX_DEFORMERS, "every deformer gets its own id");
+        assert!(ids.iter().all(|i| *i > 0));
         // a bone of no length is skipped, not divided by
         let mut z = Deformer::new("z", DeformKind::Bone, vec![(5.0, 5.0), (5.0, 5.0)]).unwrap();
         z.set_key(0, vec![(5.0, 5.0), (50.0, 5.0)], Ease::Linear);

@@ -60,6 +60,8 @@ mod contour_ui_tests;
 mod control;
 #[cfg(test)]
 mod control_tests;
+#[cfg(test)]
+mod controllers_ui_tests;
 mod curves;
 #[cfg(test)]
 mod curves_ui_tests;

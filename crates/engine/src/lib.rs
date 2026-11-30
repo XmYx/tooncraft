@@ -23,6 +23,8 @@ mod clone_tests;
 mod colour;
 mod command;
 #[cfg(test)]
+mod controller_tests;
+#[cfg(test)]
 mod curves_tests;
 #[cfg(test)]
 mod deform_tests;

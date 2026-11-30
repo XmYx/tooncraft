@@ -13,6 +13,7 @@ pub mod camera;
 pub mod colour;
 pub mod colour_art;
 pub mod comp;
+pub mod controller;
 pub mod deform;
 mod exposure;
 pub mod guides;
@@ -123,6 +124,16 @@ pub enum DocError {
     TooManyPoses,
     #[error("none of the pose's pegs is in the shot")]
     PoseFitsNoPeg,
+    #[error("there is no controller {0}")]
+    NoSuchController(usize),
+    #[error("a shot can keep at most {} controllers", controller::MAX_CONTROLLERS)]
+    TooManyControllers,
+    #[error("a controller can have at most {} stops", controller::MAX_STOPS)]
+    TooManyStops,
+    #[error("the controller has no stop {0}")]
+    NoSuchStop(usize),
+    #[error("the controller has no stops yet: add a pose to it first")]
+    NoStops,
     #[error("a drawing could not be read back from the page file")]
     PageRead,
     #[error("a drawing could not be written to the page file (is the disk full?)")]
@@ -578,6 +589,8 @@ pub struct Project {
     pub comp: comp::CompGraph,
     /// Named poses of pegs, to put back on any frame.
     pub poses: Vec<pose::Pose>,
+    /// Master controllers: keyed sliders that drive the rig between poses.
+    pub controllers: Vec<controller::Controller>,
     /// Bent drawings already made (see [`Project::bent_drawing`]); not part of the shot.
     pub(crate) bends: deform::BendCache,
     /// This shot's id in the project's shot list.
@@ -620,6 +633,7 @@ impl PartialEq for Project {
             && self.deep == o.deep
             && self.comp == o.comp
             && self.poses == o.poses
+            && self.controllers == o.controllers
             && self.shot_id == o.shot_id
             && self.shots == o.shots
             && self.review == o.review
@@ -668,6 +682,7 @@ impl Project {
             deep: false,
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
+            controllers: Vec::new(),
             bends: Default::default(),
             shot_id: shots::ShotId::default(),
             shots: Vec::new(),
@@ -712,6 +727,7 @@ impl Project {
             deep: false,
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
+            controllers: Vec::new(),
             bends: Default::default(),
             shot_id: shots::ShotId::default(),
             shots: Vec::new(),

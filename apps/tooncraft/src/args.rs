@@ -27,7 +27,7 @@ Options:
   --select <A..B>            start with frames A to B (1-based) of the top layer selected
   --loop <A..B>              start with the loop range on frames A to B (1-based)
   --review                   comments with a reply and review notes on the current frame, the Review panel raised
-  --poses                    a peg rig with two saved poses, the Pegs panel raised (the pose library)
+  --poses                    a peg rig with two saved poses and a controller between them, the Pegs panel raised
   --record-motion            hang the layer from a peg, pick the Transform tool and arm record motion
   --ik                       an arm of three pegs, the layer on the hand, Transform with IK on
   --rig                      a bone chain fitted to the drawing and posed bent, the Rigging tool

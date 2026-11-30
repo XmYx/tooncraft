@@ -644,6 +644,40 @@ pub enum Command {
         index: usize,
         frame: u32,
     },
+    /// A new master controller (a slider driving the rig between poses), with no stops yet.
+    AddController {
+        name: String,
+    },
+    RemoveController {
+        index: usize,
+    },
+    RenameController {
+        index: usize,
+        name: String,
+    },
+    /// At value `at` (0…1) controller `index` takes pose `pose` of the pose library (a copy).
+    SetControllerStop {
+        index: usize,
+        at: f32,
+        pose: usize,
+    },
+    RemoveControllerStop {
+        index: usize,
+        stop: usize,
+    },
+    /// Take controller `index`'s value off `frame`, with the keys it made there on every peg and
+    /// deformer its stops name (one undo step).
+    RemoveControllerKey {
+        index: usize,
+        frame: u32,
+    },
+    /// Set controller `index` to `value` (0…1) at `frame`: keys every peg and deformer its stops
+    /// name with the blend of the stops either side, as one undo step.
+    SetControllerValue {
+        index: usize,
+        frame: u32,
+        value: f32,
+    },
     /// Keep the pose of `peg` and every peg below it at `frame` under `name` (the pose library).
     SavePose {
         peg: PegId,
@@ -1679,6 +1713,75 @@ fn pegs(e: &mut Engine, label: &str, edit: impl FnOnce(&mut tooncraft_doc::Proje
     }
 }
 
+/// Key `pose` (its pegs and deformers) at `frame` as one undo step, and with `drive` also record
+/// that controller's value there. Refused when the pose fits nothing in the shot.
+fn put_pose(e: &mut Engine, label: &str, pose: &tooncraft_doc::pose::Pose, frame: u32, drive: Option<(usize, f32)>) -> Result<()> {
+    let before = vec![Part::Pegs(e.project.pegs.clone()), Part::Layers(e.project.layers.clone()), Part::Controllers(e.project.controllers.clone())];
+    let n = pose.apply(&mut e.project.pegs, frame) + pose.apply_deformers(&mut e.project.layers, frame);
+    let driven = match drive {
+        Some((i, v)) => e.project.controllers.get_mut(i).is_some_and(|c| c.set_key(frame, v)),
+        None => true,
+    };
+    if n == 0 || !driven {
+        Entry { label: label.into(), parts: before }.swap(&mut e.project);
+        return Err(DocError::PoseFitsNoPeg.into());
+    }
+    e.push(Entry { label: label.into(), parts: before });
+    Ok(())
+}
+
+/// Change controller `index`'s stops with `edit`, then key every frame the controller has a value
+/// on again with the new blend, so no key made from the old stops is left behind. One undo step;
+/// nothing changes on an error.
+fn edit_stops(
+    e: &mut Engine,
+    label: &str,
+    index: usize,
+    edit: impl FnOnce(&mut tooncraft_doc::controller::Controller) -> std::result::Result<(), DocError>,
+) -> Result<()> {
+    let before = vec![Part::Pegs(e.project.pegs.clone()), Part::Layers(e.project.layers.clone()), Part::Controllers(e.project.controllers.clone())];
+    let done = (|| -> Result<()> {
+        let c = e.project.controllers.get_mut(index).ok_or(DocError::NoSuchController(index))?;
+        edit(c)?;
+        let c = c.clone();
+        for (frame, value) in &c.keys {
+            if let Some(pose) = c.blend(*value) {
+                pose.apply(&mut e.project.pegs, *frame);
+                pose.apply_deformers(&mut e.project.layers, *frame);
+            }
+        }
+        Ok(())
+    })();
+    match done {
+        Ok(()) => {
+            e.push(Entry { label: label.into(), parts: before });
+            Ok(())
+        }
+        Err(err) => {
+            Entry { label: String::new(), parts: before }.swap(&mut e.project);
+            Err(err)
+        }
+    }
+}
+
+fn controllers(
+    e: &mut Engine,
+    label: &str,
+    edit: impl FnOnce(&mut Vec<tooncraft_doc::controller::Controller>) -> std::result::Result<(), DocError>,
+) -> Result<()> {
+    let before = e.project.controllers.clone();
+    match edit(&mut e.project.controllers) {
+        Ok(()) => {
+            e.push(Entry { label: label.into(), parts: vec![Part::Controllers(before)] });
+            Ok(())
+        }
+        Err(err) => {
+            e.project.controllers = before;
+            Err(err.into())
+        }
+    }
+}
+
 fn vector_tolerance() -> f32 {
     0.6
 }
@@ -2108,6 +2211,7 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             let mut d = tooncraft_doc::deform::Deformer::new(&label, kind, points).ok_or(DocError::DeformerPoints(kind.label(), n))?;
             d.reach = reach.unwrap_or(0.0);
             l.deformers.push(d.sanitized());
+            tooncraft_doc::deform::give_ids(&mut l.deformers);
             Ok(())
         }),
         Command::RemoveDeformer { layer, index } => edit_layers(e, "Remove deformer", |e| {
@@ -2156,12 +2260,77 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             let d = e.project.layer_mut(layer)?.deformers.get_mut(index).ok_or(DocError::NoSuchDeformer(index))?;
             if !d.remove_key(frame) { Err(DocError::NoKey(frame).into()) } else { Ok(()) }
         }),
+        Command::AddController { name } => {
+            if e.project.controllers.len() >= tooncraft_doc::controller::MAX_CONTROLLERS {
+                return Err(DocError::TooManyControllers.into());
+            }
+            let before = Part::Controllers(e.project.controllers.clone());
+            let n = e.project.controllers.len() + 1;
+            let name = if name.trim().is_empty() { format!("Controller {n}") } else { name };
+            e.project.controllers.push(tooncraft_doc::controller::Controller::new(&name));
+            e.push(Entry { label: "Add controller".into(), parts: vec![before] });
+            Ok(())
+        }
+        Command::RemoveController { index } => controllers(e, "Remove controller", |c| {
+            if index >= c.len() {
+                return Err(DocError::NoSuchController(index));
+            }
+            c.remove(index);
+            Ok(())
+        }),
+        Command::RenameController { index, name } => controllers(e, "Rename controller", |c| {
+            let k = c.get_mut(index).ok_or(DocError::NoSuchController(index))?;
+            k.name = name;
+            *k = k.clone().sanitized();
+            Ok(())
+        }),
+        Command::SetControllerStop { index, at, pose } => {
+            let p = e.project.poses.get(pose).cloned().ok_or(DocError::NoSuchPose(pose))?;
+            edit_stops(e, "Controller stop", index, |k| if k.set_stop(at, p) { Ok(()) } else { Err(DocError::TooManyStops) })
+        }
+        Command::RemoveControllerStop { index, stop } => edit_stops(e, "Remove controller stop", index, |k| {
+            if stop >= k.stops.len() {
+                return Err(DocError::NoSuchStop(stop));
+            }
+            k.stops.remove(stop);
+            Ok(())
+        }),
+        Command::RemoveControllerKey { index, frame } => {
+            let before = vec![Part::Pegs(e.project.pegs.clone()), Part::Layers(e.project.layers.clone()), Part::Controllers(e.project.controllers.clone())];
+            let c = e.project.controllers.get_mut(index).ok_or(DocError::NoSuchController(index))?;
+            let n = c.keys.len();
+            c.keys.retain(|k| k.0 != frame);
+            if c.keys.len() == n {
+                return Err(DocError::NoKey(frame).into());
+            }
+            let driven = c.stops.clone();
+            for s in &driven {
+                for (id, _) in &s.pose.keys {
+                    if let Some(p) = e.project.peg_mut(*id) {
+                        p.keys.retain(|k| k.frame != frame);
+                    }
+                }
+                for d in &s.pose.deformers {
+                    if let Some(def) = e.project.layers.iter_mut().find(|l| l.id == d.layer).and_then(|l| l.deformers.iter_mut().find(|x| x.id == d.deformer)) {
+                        def.remove_key(frame);
+                    }
+                }
+            }
+            e.push(Entry { label: "Remove controller key".into(), parts: before });
+            Ok(())
+        }
+        Command::SetControllerValue { index, frame, value } => {
+            frame_ok(e, frame)?;
+            let c = e.project.controllers.get(index).ok_or(DocError::NoSuchController(index))?;
+            let pose = c.blend(value).ok_or(DocError::NoStops)?;
+            put_pose(e, "Set controller", &pose, frame, Some((index, value)))
+        }
         Command::SavePose { peg, frame, name } => {
             frame_ok(e, frame)?;
             if e.project.poses.len() >= tooncraft_doc::pose::MAX_POSES {
                 return Err(DocError::TooManyPoses.into());
             }
-            let pose = tooncraft_doc::pose::Pose::capture(&e.project.pegs, peg, frame, &name).ok_or(DocError::NoPeg(peg.0))?;
+            let pose = tooncraft_doc::pose::Pose::capture_rig(&e.project.pegs, &e.project.layers, peg, frame, &name).ok_or(DocError::NoPeg(peg.0))?;
             let before = Part::Poses(e.project.poses.clone());
             e.project.poses.push(pose);
             e.push(Entry { label: "Save pose".into(), parts: vec![before] });
@@ -2170,7 +2339,7 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
         Command::ApplyPose { index, frame } => {
             frame_ok(e, frame)?;
             let pose = e.project.poses.get(index).cloned().ok_or(DocError::NoSuchPose(index))?;
-            pegs(e, "Apply pose", |p| if pose.apply(&mut p.pegs, frame) == 0 { Err(DocError::PoseFitsNoPeg) } else { Ok(()) })
+            put_pose(e, "Apply pose", &pose, frame, None)
         }
         Command::RenamePose { index, name } => {
             let before = Part::Poses(e.project.poses.clone());

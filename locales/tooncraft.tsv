@@ -47,6 +47,7 @@ tooncraft	A project keeps at least one shot
 tooncraft	A script is at most {n} bytes; the rest was cut off	
 tooncraft	A short bouncing-ball shot to try things on	
 tooncraft	A shot keeps at least one layer	
+tooncraft	A slider that drives the rig between poses	
 tooncraft	A take holds at most {n} keys: the rest was not recorded	
 tooncraft	A track per layer and a clip per exposure, for editing and pipeline tools	
 tooncraft	A window of its own	
@@ -68,6 +69,7 @@ tooncraft	Add Colour Layer
 tooncraft	Add Comment	
 tooncraft	Add Compositing Node…	
 tooncraft	Add Concentric Ruler	
+tooncraft	Add Controller	
 tooncraft	Add Current Brush	
 tooncraft	Add Current Colour	
 tooncraft	Add Current Palette	
@@ -372,6 +374,9 @@ tooncraft	Concentric ruler
 tooncraft	Confidence	
 tooncraft	Contour	
 tooncraft	Contrast	
+tooncraft	Controller name	
+tooncraft	Controller {n}	
+tooncraft	Controllers	
 tooncraft	Convert every colour of the shot into an ICC profile from a file	
 tooncraft	Convert to	
 tooncraft	Convert to Profile File…	
@@ -429,6 +434,7 @@ tooncraft	Default size
 tooncraft	Deformer	
 tooncraft	Delete	
 tooncraft	Delete Brush	
+tooncraft	Delete Controller	
 tooncraft	Delete Current Layer	
 tooncraft	Delete Deformer	
 tooncraft	Delete Frame	
@@ -1192,6 +1198,7 @@ tooncraft	No command matches
 tooncraft	No comments in this shot.	
 tooncraft	No comments on this frame.	
 tooncraft	No compositing node called {id}	
+tooncraft	No controllers yet: save poses, add a controller, then give it stops	
 tooncraft	No cuts: the main camera films the whole shot	
 tooncraft	No deformers on this layer: lay one out in Build mode	
 tooncraft	No drawing files yet: save an item here to use it in other shots.	
@@ -1235,6 +1242,7 @@ tooncraft	No settings folder: tools and plugins are not read
 tooncraft	No shape yet: nothing is kept	
 tooncraft	No slot	
 tooncraft	No sound in this shot.	
+tooncraft	No stops: pick a pose above, choose where on the slider, then Add Stop	
 tooncraft	No such layer	
 tooncraft	No symmetry	
 tooncraft	No tool {key}: its script or plugin is gone or turned off	
@@ -1522,6 +1530,7 @@ tooncraft	Push
 tooncraft	Put the camera where this view stands, looking the same way (a camera key and a turn key)	
 tooncraft	Put the current layer in a new folder inside its folder	
 tooncraft	Put the cursor on line {n}	
+tooncraft	Put the picked pose on the controller's slider at this value	
 tooncraft	Put this brush's own settings back (the colour stays)	
 tooncraft	Put this tab's settings back	
 tooncraft	Put {pin} back where it was drawn	
@@ -1611,9 +1620,11 @@ tooncraft	Remove Model Key
 tooncraft	Remove Pose Key	
 tooncraft	Remove Shot	
 tooncraft	Remove Sound	
+tooncraft	Remove Stop {n}	
 tooncraft	Remove Transform Key	
 tooncraft	Remove Turn Key	
 tooncraft	Remove Unused Drawings	
+tooncraft	Remove Value Here	
 tooncraft	Remove clip {n}	
 tooncraft	Remove clip {n} volume key	
 tooncraft	Remove comment {n}	
@@ -1956,6 +1967,7 @@ tooncraft	Stop
 tooncraft	Stop Following the Line Layer	
 tooncraft	Stop Recording	
 tooncraft	Stop Recording and Save Macro… ({n} steps)	
+tooncraft	Stop at	
 tooncraft	Stop {n}	
 tooncraft	Stopped recording: no steps were recorded	
 tooncraft	Stopped recording; the macro was not saved	
@@ -1992,6 +2004,7 @@ tooncraft	Take Over…
 tooncraft	Take dropped	
 tooncraft	Take every	
 tooncraft	Take the check-out, for example after a crash; the other artist's lock is recorded	
+tooncraft	Take the controller's value off this frame, with the keys it made	
 tooncraft	Take the shot from them? Work they have not saved stays on their computer.	
 tooncraft	Taken over: the shot was opened again from disk and is checked out to you	
 tooncraft	Tangent: the ease of this key, for every value of the peg (Escape cancels)	
@@ -2312,6 +2325,7 @@ tooncraft	the file is not text (UTF-8)
 tooncraft	the file is too large	
 tooncraft	to	
 tooncraft	x {x}  y {y}	
+tooncraft	{at} · {name}	
 tooncraft	{command}: {reason}	
 tooncraft	{done} steps, {undone} to redo	
 tooncraft	{drawings} drawings ({unused} not exposed)	
