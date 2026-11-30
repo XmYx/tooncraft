@@ -1787,6 +1787,7 @@ impl ToonApp {
                     &["file.save", "file.save_as", "file.save_version", crate::menus::SEP, "file.import_images", "file.import_video", "camera.open"],
                 );
                 ui.menu_button(tl!("Import from Other Apps"), |ui| {
+                    crate::menus::item(ui, self, "rig.import_3d");
                     if ui.button(tl!("Layers from PSD or OpenRaster…")).clicked()
                         && let Some(f) = rfd::FileDialog::new().add_filter(tl!("Layered images"), &["psd", "psb", "ora"]).pick_file()
                     {
@@ -1810,6 +1811,7 @@ impl ToonApp {
                 });
                 crate::menus::context(ui, self, &["file.import_sound", "file.remove_sound", "file.export"]);
                 ui.menu_button(tl!("Export"), |ui| {
+                    crate::menus::item(ui, self, "rig.export_3d");
                     if ui.button(tl!("Video (MP4, H.264)…")).clicked() {
                         crate::export_dialog::open(self, "mp4");
                     }

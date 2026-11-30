@@ -424,6 +424,8 @@ pub static ALL: &[Cmd] = &[
     when(cmd("file.release_lock", tlm!("Release Check-Out"), None, G::File, NoKey, |a, _, _| crate::checkout::release(a)), holds_lock),
     when(cmd("file.take_over", tlm!("Take Over Check-Out"), None, G::File, NoKey, |a, _, _| crate::checkout::ask_take_over(a)), locked_by_others),
     cmd("file.import_images", tlm!("Import Image Sequence…"), None, G::File, NoKey, |a, _, _| a.import_images()),
+    cmd("rig.import_3d", tlm!("Rig from a 3D App…"), None, G::File, NoKey, |a, _, _| crate::rig_exchange_ui::import(a)),
+    when(cmd("rig.export_3d", tlm!("Rig for 3D Apps…"), None, G::File, NoKey, |a, _, _| crate::rig_exchange_ui::export(a)), crate::rig_exchange_ui::can_export),
     cmd("file.import_video", tlm!("Import Video…"), None, G::File, NoKey, |a, _, _| crate::video_dialog::open(a)),
     cmd("file.import_sound", tlm!("Import Sound…"), Some(Icon::Sound), G::File, NoKey, |a, _, _| a.import_sound()),
     toggle(cmd("file.record_voice", tlm!("Record Voice"), Some(Icon::Sound), G::File, NoKey, |a, _, _| crate::mic::toggle(a)), |a| a.mic.recording()),

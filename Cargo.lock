@@ -1053,6 +1053,8 @@ name = "craft-mesh"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=0649a07aa11834fa5bd7052c8b97a861db532a22#0649a07aa11834fa5bd7052c8b97a861db532a22"
 dependencies = [
+ "craft-zip",
+ "miniz_oxide 0.9.1",
  "serde_json",
 ]
 
@@ -4616,6 +4618,7 @@ dependencies = [
  "craft-gif",
  "craft-image-codecs",
  "craft-media",
+ "craft-mesh",
  "craft-ora",
  "craft-tga",
  "craft-video",

@@ -161,6 +161,7 @@ mod reference_viewer_ui_tests;
 mod review_ui;
 #[cfg(test)]
 mod review_ui_tests;
+mod rig_exchange_ui;
 mod rig_library;
 #[cfg(test)]
 mod rig_library_ui_tests;

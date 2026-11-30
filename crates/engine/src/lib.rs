@@ -52,6 +52,7 @@ pub mod preset;
 pub mod preview;
 pub mod review;
 pub mod rig;
+pub mod rig_exchange;
 #[cfg(test)]
 mod rig_tests;
 pub mod scan;

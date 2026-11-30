@@ -21,6 +21,7 @@ tooncraft	3 Each Side
 tooncraft	3 frames	
 tooncraft	3D Reference	
 tooncraft	3D models	
+tooncraft	3D rigs	
 tooncraft	3D turn	
 tooncraft	4 frames	
 tooncraft	5 Each Side	
@@ -1704,10 +1705,14 @@ tooncraft	Review
 tooncraft	Review Pen	
 tooncraft	Ribbon	
 tooncraft	Rig Library	
+tooncraft	Rig for 3D Apps…	
+tooncraft	Rig from a 3D App…	
+tooncraft	Rig imported: {n} pegs, keyed from frame {frame}	
 tooncraft	Rig inserted	
 tooncraft	Rig inserted; {n} poses or controllers were left out (the shot is full or they name pegs outside the rig)	
 tooncraft	Rig template {name}	
 tooncraft	Rig “{name}” saved to the rig library	
+tooncraft	Rig “{name}” written for 3D apps	
 tooncraft	Rigging	
 tooncraft	Right	
 tooncraft	Right ankle	
@@ -2341,6 +2346,7 @@ tooncraft	drawing {n}
 tooncraft	first frame	
 tooncraft	fps	
 tooncraft	frames	
+tooncraft	glTF binary	
 tooncraft	hold	
 tooncraft	locked	
 tooncraft	model	

@@ -1,0 +1,1 @@
+- 2026-11-30: Rig exchange with 3D apps: glTF, GLB and FBX skeletons and their animation come in as pegs, and a peg rig goes out as a GLB skeleton.

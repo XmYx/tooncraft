@@ -601,6 +601,24 @@ pub enum Command {
         peg: PegId,
         frame: u32,
     },
+    /// Bring a skeleton made in a 3D app (glTF, GLB or FBX) in as pegs: one per joint, hanging
+    /// as the joints hang, seen from `plane`, fitted to the canvas and keyed from `frame` on at
+    /// the shot's frame rate. One undo step.
+    ImportRig {
+        path: String,
+        #[serde(default)]
+        plane: crate::rig_exchange::Plane,
+        #[serde(default)]
+        frame: u32,
+    },
+    /// Write the rig under `peg` as a GLB skeleton for 3D apps: one node per peg, as the pegs
+    /// stand at `frame`. Not an undo step.
+    ExportRig {
+        peg: PegId,
+        path: String,
+        #[serde(default)]
+        frame: u32,
+    },
     /// Lay a deformer on a layer's drawings: `points` are its rest shape in drawing pixels (bone:
     /// the joints of a chain; curve: point, handle, handle, point, …; envelope: a closed outline).
     AddDeformer {
@@ -2219,6 +2237,33 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
                 p.peg_mut(peg).ok_or(DocError::NoPeg(peg.0))?.set_key(PegKey { frame, x, y, angle, scale_x, scale_y, skew, ease });
                 Ok(())
             })
+        }
+        Command::ImportRig { path, plane, frame } => {
+            frame_ok(e, frame)?;
+            let left = (e.project.length() - frame) as usize;
+            let sk = crate::rig_exchange::read_skeleton(std::path::Path::new(&path), e.project.fps() as f64, left)?;
+            let place = crate::rig_exchange::Placement::fit(&sk, plane, (e.project.width(), e.project.height()));
+            let before = e.project.pegs.clone();
+            match crate::rig_exchange::pegs_from_skeleton(&mut e.project, &sk, plane, place, frame) {
+                Ok(_) => {
+                    e.push(Entry { label: "Import rig".into(), parts: vec![Part::Pegs(before)] });
+                    Ok(())
+                }
+                Err(err) => {
+                    e.project.pegs = before;
+                    Err(err)
+                }
+            }
+        }
+        Command::ExportRig { peg, path, frame } => {
+            frame_ok(e, frame)?;
+            if !std::path::Path::new(&path).extension().is_some_and(|x| x.eq_ignore_ascii_case("glb")) {
+                return Err(EngineError::Import(format!("{path}: a rig for 3D apps is written as a .glb file")));
+            }
+            let sk = crate::rig_exchange::skeleton_from_pegs(&e.project, peg, frame, frame).ok_or(DocError::NoPeg(peg.0))?;
+            let bytes = crate::rig_exchange::skeleton_glb(&sk)?;
+            craft_atomic::atomic_write(std::path::Path::new(&path), &bytes).map_err(|err| EngineError::Import(format!("{path}: {err}")))?;
+            Ok(())
         }
         Command::AddDeformer { layer, kind, points, name, reach } => edit_layers(e, "Add deformer", |e| {
             let n = points.len();
