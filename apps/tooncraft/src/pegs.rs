@@ -19,11 +19,34 @@ pub struct PegUi {
     pub pose_name: String,
     /// The pose picked in the list.
     pub pose: Option<usize>,
+    /// The controller picked in the Controllers list.
+    pub controller: Option<usize>,
+    /// Where on its slider (0…1) Add Stop puts the picked pose.
+    pub stop_at: f32,
+    /// Motion tracking: the point to follow (canvas pixels), whether the next canvas click picks
+    /// it, the last frame to track to, and whether to key the opposite move.
+    pub track_point: Option<(f32, f32)>,
+    pub track_pick: bool,
+    pub track_to: Option<u32>,
+    /// Patch size, search reach, confidence and stabilising.
+    pub track_options: tooncraft_engine::track::TrackOptions,
 }
 
 impl Default for PegUi {
     fn default() -> Self {
-        Self { selected: None, show_path: true, renaming: None, pose_name: String::new(), pose: None }
+        Self {
+            selected: None,
+            show_path: true,
+            renaming: None,
+            pose_name: String::new(),
+            pose: None,
+            controller: None,
+            stop_at: 1.0,
+            track_point: None,
+            track_pick: false,
+            track_to: None,
+            track_options: tooncraft_engine::track::TrackOptions::default(),
+        }
     }
 }
 
@@ -51,6 +74,14 @@ fn key_command(peg: PegId, k: PegKey) -> Command {
 }
 
 pub fn panel(app: &mut ToonApp, ui: &mut egui::Ui) {
+    egui::ScrollArea::vertical().id_salt("pegs-panel").auto_shrink([false, false]).show(ui, |ui| {
+        pegs(app, ui);
+        ui.separator();
+        track_section(app, ui);
+    });
+}
+
+fn pegs(app: &mut ToonApp, ui: &mut egui::Ui) {
     // keep the selection valid
     if app.peg_ui.selected.is_some_and(|id| app.engine.project.peg(id).is_none()) {
         app.peg_ui.selected = None;
@@ -111,6 +142,9 @@ pub fn panel(app: &mut ToonApp, ui: &mut egui::Ui) {
         }
     });
     poses(app, ui);
+    controllers(app, ui);
+    crate::rig_library::swaps(app, ui);
+    crate::rig_library::library(app, ui);
     let Some(id) = app.peg_ui.selected else { return };
     let Some(peg) = app.engine.project.peg(id).cloned() else { return };
     ui.separator();
@@ -311,6 +345,97 @@ fn poses(app: &mut ToonApp, ui: &mut egui::Ui) {
     }
 }
 
+/// Master controllers: each a slider that drives the rig between poses. Moving a slider keys the
+/// blend of its stops on this frame (one undo step); a stop is a pose from the list above put at a
+/// place on the slider.
+fn controllers(app: &mut ToonApp, ui: &mut egui::Ui) {
+    ui.separator();
+    ui.label(egui::RichText::new(tl!("Controllers")).strong());
+    let count = app.engine.project.controllers.len();
+    if app.peg_ui.controller.is_some_and(|i| i >= count) {
+        app.peg_ui.controller = count.checked_sub(1);
+    }
+    if ui.button(tl!("Add Controller")).on_hover_text(tl!("A slider that drives the rig between poses")).clicked() {
+        let name = tlf!("Controller {n}", n = count + 1);
+        if app.run(Command::AddController { name }) {
+            app.peg_ui.controller = Some(count);
+        }
+    }
+    if count == 0 {
+        ui.weak(tl!("No controllers yet: save poses, add a controller, then give it stops"));
+        return;
+    }
+    let frame = app.frame;
+    let rows: Vec<(usize, String, f32, usize)> =
+        app.engine.project.controllers.iter().enumerate().map(|(i, c)| (i, c.name.clone(), c.value_at(frame), c.stops.len())).collect();
+    for (i, name, value, stops) in rows {
+        ui.horizontal(|ui| {
+            let pick = ui.selectable_label(app.peg_ui.controller == Some(i), &name);
+            if pick.clicked() {
+                app.peg_ui.controller = Some(i);
+            }
+            let mut v = value;
+            let r = ui.add_enabled(stops > 0, egui::Slider::new(&mut v, 0.0..=1.0).fixed_decimals(2)).labelled_by(pick.id);
+            // a drag keys once, when it ends; keys and typed values key each change
+            let done = r.drag_stopped() || (r.changed() && !r.dragged());
+            if done && (v - value).abs() > 1e-4 {
+                app.peg_ui.controller = Some(i);
+                app.run(Command::SetControllerValue { index: i, frame, value: v });
+            }
+        });
+    }
+    let Some(index) = app.peg_ui.controller else { return };
+    let Some(c) = app.engine.project.controllers.get(index).cloned() else { return };
+    let names: Vec<String> = c.stops.iter().map(|s| tlf!("{at} · {name}", at = format!("{:.2}", s.at), name = s.pose.name)).collect();
+    if names.is_empty() {
+        ui.weak(tl!("No stops: pick a pose above, choose where on the slider, then Add Stop"));
+    }
+    for (k, label) in names.into_iter().enumerate() {
+        ui.horizontal(|ui| {
+            ui.label(label);
+            if ui.small_button(tlf!("Remove Stop {n}", n = k + 1)).clicked() {
+                app.run(Command::RemoveControllerStop { index, stop: k });
+            }
+        });
+    }
+    ui.horizontal(|ui| {
+        let l = ui.label(tl!("Stop at"));
+        ui.add(egui::DragValue::new(&mut app.peg_ui.stop_at).range(0.0..=1.0).speed(0.01).fixed_decimals(2)).labelled_by(l.id);
+        let picked = app.peg_ui.pose;
+        if ui
+            .add_enabled(picked.is_some(), egui::Button::new(tl!("Add Stop")))
+            .on_hover_text(tl!("Put the picked pose on the controller's slider at this value"))
+            .clicked()
+            && let Some(pose) = picked
+        {
+            let at = app.peg_ui.stop_at;
+            app.run(Command::SetControllerStop { index, at, pose });
+        }
+    });
+    ui.horizontal(|ui| {
+        let l = ui.label(tl!("Controller name"));
+        let mut name = c.name.clone();
+        let r = ui.add(egui::TextEdit::singleline(&mut name).desired_width(140.0)).labelled_by(l.id);
+        if r.lost_focus() && name.trim() != c.name && !name.trim().is_empty() {
+            app.run(Command::RenameController { index, name });
+        }
+        if ui.button(tl!("Delete Controller")).clicked() {
+            app.run(Command::RemoveController { index });
+        }
+    });
+    let frame = app.frame;
+    ui.horizontal(|ui| {
+        let keyed = c.keys.iter().any(|k| k.0 == frame);
+        if ui
+            .add_enabled(keyed, egui::Button::new(tl!("Remove Value Here")))
+            .on_hover_text(tl!("Take the controller's value off this frame, with the keys it made"))
+            .clicked()
+        {
+            app.run(Command::RemoveControllerKey { index, frame });
+        }
+    });
+}
+
 /// The current layer's peg and multiplane depth.
 fn layer_peg(app: &mut ToonApp, ui: &mut egui::Ui) {
     let li = app.layer;
@@ -419,4 +544,98 @@ pub fn draw_path(app: &ToonApp, painter: &egui::Painter, screen: impl Fn(f32, f3
             painter.line_segment([*pt - vec2(0.0, 7.0), *pt + vec2(0.0, 7.0)], Stroke::new(1.5, accent));
         }
     }
+}
+
+/// Motion tracking: follow a point of the current layer's pictures (footage) and key a peg
+/// with its move, so drawings hung from the peg follow it (or, stabilising, hold it still).
+fn track_section(app: &mut ToonApp, ui: &mut egui::Ui) {
+    use tooncraft_engine::track::{MAX_PATCH, MAX_SEARCH};
+    ui.label(tl!("Track a Point"));
+    let (w, h) = (app.engine.project.width() as f32, app.engine.project.height() as f32);
+    let last = app.engine.project.length().saturating_sub(1);
+    let (mut x, mut y) = app.peg_ui.track_point.unwrap_or((w * 0.5, h * 0.5));
+    let mut to = app.peg_ui.track_to.unwrap_or(last).clamp(app.frame.min(last), last) + 1;
+    let o = &mut app.peg_ui.track_options;
+    egui::Grid::new("track-grid").num_columns(2).spacing(egui::vec2(8.0, 4.0)).show(ui, |ui| {
+        let l = ui.label(tl!("Point X"));
+        ui.add(egui::DragValue::new(&mut x).range(0.0..=w - 1.0).speed(0.5)).labelled_by(l.id);
+        ui.end_row();
+        let l = ui.label(tl!("Point Y"));
+        ui.add(egui::DragValue::new(&mut y).range(0.0..=h - 1.0).speed(0.5)).labelled_by(l.id);
+        ui.end_row();
+        let l = ui.label(tl!("Track to frame"));
+        ui.add(egui::DragValue::new(&mut to).range(1..=last + 1)).labelled_by(l.id);
+        ui.end_row();
+        let l = ui.label(tl!("Patch size (px)"));
+        ui.add(egui::DragValue::new(&mut o.patch).range(2..=MAX_PATCH))
+            .labelled_by(l.id)
+            .on_hover_text(tl!("Half the side of the square of picture that is followed"));
+        ui.end_row();
+        let l = ui.label(tl!("Search reach (px)"));
+        ui.add(egui::DragValue::new(&mut o.search).range(1..=MAX_SEARCH))
+            .labelled_by(l.id)
+            .on_hover_text(tl!("How far from where it is expected the point is looked for each frame: raise it for fast moves"));
+        ui.end_row();
+        let l = ui.label(tl!("Confidence"));
+        ui.add(egui::DragValue::new(&mut o.confidence).range(0.0..=1.0).speed(0.01))
+            .labelled_by(l.id)
+            .on_hover_text(tl!("How alike the patch must stay; below it the point counts as lost"));
+        ui.end_row();
+    });
+    app.peg_ui.track_point = Some((x, y));
+    app.peg_ui.track_to = Some(to.saturating_sub(1));
+    ui.checkbox(&mut app.peg_ui.track_options.stabilise, tl!("Stabilise (key the opposite move)"))
+        .on_hover_text(tl!("Hang the footage from the peg to hold the tracked point still"));
+    ui.horizontal(|ui| {
+        let label = if app.peg_ui.track_pick { tl!("Click the Point on the Canvas…") } else { tl!("Pick Point on Canvas") };
+        if ui
+            .selectable_label(app.peg_ui.track_pick, label)
+            .on_hover_text(tl!("The next click on the canvas sets the point to track (Escape cancels)"))
+            .clicked()
+        {
+            app.peg_ui.track_pick = !app.peg_ui.track_pick;
+        }
+        let can = app.frame < to.saturating_sub(1);
+        if ui
+            .add_enabled(can, egui::Button::new(tl!("Track Point")))
+            .on_hover_text(tl!("Follow the point through the current layer from this frame and key a new peg with its move"))
+            .on_disabled_hover_text(tl!("Go to the first frame to track from, before the last one"))
+            .clicked()
+        {
+            track_point(app);
+        }
+    });
+}
+
+/// `peg.track_point`: track the Pegs panel's point from the current frame onto a new peg.
+pub fn track_point(app: &mut ToonApp) {
+    let last = app.engine.project.length().saturating_sub(1);
+    let (w, h) = (app.engine.project.width() as f32, app.engine.project.height() as f32);
+    let (x, y) = app.peg_ui.track_point.unwrap_or((w * 0.5, h * 0.5));
+    let (from, to) = (app.frame, app.peg_ui.track_to.unwrap_or(last).min(last));
+    if from >= to {
+        app.set_status(tl!("Go to the first frame to track from, before the last one"));
+        return;
+    }
+    let before = app.engine.project.pegs.len();
+    let cmd = Command::TrackPoint { layer: app.layer, from, to, x, y, options: app.peg_ui.track_options, peg: None, name: tl!("Track").to_string() };
+    if app.run(cmd) && app.engine.project.pegs.len() > before {
+        let peg = app.engine.project.pegs.last().map(|p| (p.id, p.keys.len()));
+        if let Some((id, n)) = peg {
+            app.peg_ui.selected = Some(id);
+            let wanted = (to - from + 1) as usize;
+            app.set_status(if n < wanted {
+                tlf!("Tracked {n} frames; the point was lost at frame {f}", n = n, f = from as usize + n + 1)
+            } else {
+                tlf!("Tracked {n} frames onto a new peg", n = n)
+            });
+        }
+    }
+}
+
+/// `peg.pick_track_point`: the next canvas click sets the point to track.
+pub fn pick_track_point(app: &mut ToonApp) {
+    app.peg_ui.track_pick = true;
+    app.workspace.raise(crate::dock::Pane::Pegs);
+    app.set_status(tl!("Click the point to track on the canvas (Escape cancels)"));
 }

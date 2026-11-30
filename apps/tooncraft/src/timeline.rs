@@ -171,6 +171,7 @@ pub fn show(app: &mut ToonApp, ui: &mut egui::Ui) {
         }
     }
     crate::timeline_extras::paint_flags(app, &painter, ruler, frames_area.left(), first, visible_cols, CELL_W, pal.accent);
+    crate::review_ui::paint_marks(app, &painter, ruler, frames_area.left(), first, visible_cols, CELL_W);
     // frames chosen for flipping: a dot on the ruler
     for &f in &app.flip {
         if f >= first && f < first + visible_cols {

@@ -10,19 +10,28 @@
 mod i18n;
 mod app;
 mod args;
+mod asset_library;
+#[cfg(test)]
+mod asset_library_ui_tests;
 #[cfg(test)]
 mod auto_paint_ui_tests;
 mod brush_editor;
 mod brush_library;
 mod brush_presets;
+mod camera_capture;
 mod camera_path;
 #[cfg(test)]
 mod camera_path_ui_tests;
+#[cfg(test)]
+mod camera_ui_tests;
 #[cfg(test)]
 mod cameras_ui_tests;
 mod canvas;
 mod canvas_header;
 mod canvas_tools;
+mod checkout;
+#[cfg(test)]
+mod checkout_ui_tests;
 mod clone_tool;
 #[cfg(test)]
 mod clone_ui_tests;
@@ -30,17 +39,29 @@ mod color;
 mod colour_layers_ui;
 #[cfg(test)]
 mod colour_layers_ui_tests;
+mod colour_manage;
+#[cfg(test)]
+mod colour_manage_ui_tests;
 mod colour_tools;
 #[cfg(test)]
 mod colour_ui_tests;
 mod command_search;
 mod commands;
+mod comp_panel;
+#[cfg(test)]
+mod comp_ui_tests;
+mod comp_view;
 mod context_menus;
 #[cfg(test)]
 mod context_menus_ui_tests;
 mod contour_tool;
 #[cfg(test)]
 mod contour_ui_tests;
+mod control;
+#[cfg(test)]
+mod control_tests;
+#[cfg(test)]
+mod controllers_ui_tests;
 mod curves;
 #[cfg(test)]
 mod curves_ui_tests;
@@ -77,6 +98,7 @@ mod keyboard_reach_ui_tests;
 mod keys;
 #[cfg(test)]
 mod language_ui_tests;
+mod latency;
 mod layer_fx;
 mod layer_ops;
 mod layer_tree;
@@ -97,6 +119,15 @@ mod menus;
 mod menus_ui_tests;
 #[cfg(test)]
 mod mesh_warp_ui_tests;
+mod mic;
+#[cfg(test)]
+mod mic_ui_tests;
+mod model_ui;
+#[cfg(test)]
+mod model_ui_tests;
+mod morph_tool;
+#[cfg(test)]
+mod morph_ui_tests;
 mod motion_record;
 #[cfg(test)]
 mod motion_record_ui_tests;
@@ -115,6 +146,9 @@ mod pegs;
 #[cfg(test)]
 mod pen_ui_tests;
 mod pipeline;
+mod plugins_ui;
+#[cfg(test)]
+mod plugins_ui_tests;
 #[cfg(test)]
 mod poses_ui_tests;
 mod preferences;
@@ -124,13 +158,29 @@ mod quick_mask_ui_tests;
 mod reference_viewer;
 #[cfg(test)]
 mod reference_viewer_ui_tests;
+mod review_ui;
+#[cfg(test)]
+mod review_ui_tests;
+mod rig_exchange_ui;
+mod rig_library;
+#[cfg(test)]
+mod rig_library_ui_tests;
+mod rig_tool;
+#[cfg(test)]
+mod rig_ui_tests;
 mod rulers_ui;
 #[cfg(test)]
 mod rulers_ui_tests;
+mod scan_ui;
+#[cfg(test)]
+mod scan_ui_tests;
 mod scene_menus;
 mod scene_presets;
 #[cfg(test)]
 mod scene_ui_tests;
+mod script_panel;
+#[cfg(test)]
+mod script_ui_tests;
 mod selection_tools;
 #[cfg(test)]
 mod selection_ui_tests;
@@ -139,8 +189,13 @@ mod sheet;
 mod shell_chrome_ui_tests;
 #[cfg(test)]
 mod shell_ui_tests;
+mod shots_panel;
+#[cfg(test)]
+mod shots_ui_tests;
 mod sound;
 mod sound_panel;
+#[cfg(test)]
+mod space_ui_tests;
 mod start_screen;
 mod status_strip;
 #[cfg(test)]
@@ -176,10 +231,14 @@ mod top_bar;
 #[cfg(test)]
 mod touch_ui_tests;
 #[cfg(test)]
+mod track_ui_tests;
+#[cfg(test)]
 mod ui_tests;
 mod unsaved;
 #[cfg(test)]
 mod unsaved_ui_tests;
+#[cfg(test)]
+mod vector_layers_ui_tests;
 #[cfg(test)]
 mod vector_ui_tests;
 mod video_dialog;

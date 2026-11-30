@@ -29,6 +29,8 @@ pub enum Icon {
     Gradient,
     CloneStamp,
     Contour,
+    Rig,
+    Morph,
     Liquify,
     Hand,
     Transform,
@@ -81,7 +83,9 @@ pub enum Icon {
     Curves,
     Sound,
     Effects,
+    Nodes,
     Timing,
+    Shots,
     Canvas,
     Timeline,
     Camera,
@@ -113,6 +117,7 @@ pub enum Icon {
     Close,
     ToolPalette,
     Radial,
+    Script,
     // cell marks
     MarkKey,
     MarkBreakdown,
@@ -121,7 +126,7 @@ pub enum Icon {
 
 #[allow(dead_code, reason = "the shared icon family: the UI-pass shell, canvas and menu code draws from all of it; the tests paint every glyph")]
 impl Icon {
-    pub const ALL: [Icon; 95] = [
+    pub const ALL: [Icon; 100] = [
         Icon::Pencil,
         Icon::Ink,
         Icon::Airbrush,
@@ -136,6 +141,8 @@ impl Icon {
         Icon::Gradient,
         Icon::CloneStamp,
         Icon::Contour,
+        Icon::Rig,
+        Icon::Morph,
         Icon::Liquify,
         Icon::Hand,
         Icon::Transform,
@@ -183,7 +190,9 @@ impl Icon {
         Icon::Curves,
         Icon::Sound,
         Icon::Effects,
+        Icon::Nodes,
         Icon::Timing,
+        Icon::Shots,
         Icon::Canvas,
         Icon::Timeline,
         Icon::Camera,
@@ -214,6 +223,7 @@ impl Icon {
         Icon::Close,
         Icon::ToolPalette,
         Icon::Radial,
+        Icon::Script,
         Icon::MarkKey,
         Icon::MarkBreakdown,
         Icon::MarkInbetween,
@@ -237,6 +247,8 @@ impl Icon {
             Icon::Gradient => tl!("Gradient"),
             Icon::CloneStamp => tl!("Clone stamp"),
             Icon::Contour => tl!("Contour"),
+            Icon::Rig => tl!("Rigging"),
+            Icon::Morph => tl!("Morph"),
             Icon::Liquify => tl!("Liquify"),
             Icon::Hand => tl!("Hand"),
             Icon::Transform => tl!("Transform layer"),
@@ -292,7 +304,9 @@ impl Icon {
             Icon::Curves => tl!("Curves"),
             Icon::Sound => tl!("Sound"),
             Icon::Effects => tl!("Effects"),
+            Icon::Nodes => tl!("Compositing"),
             Icon::Timing => tl!("Timing"),
+            Icon::Shots => tl!("Shots"),
             Icon::Add => tl!("Add"),
             Icon::Duplicate => tl!("Duplicate"),
             Icon::Delete => tl!("Delete"),
@@ -315,6 +329,7 @@ impl Icon {
             Icon::Close => tl!("Close"),
             Icon::ToolPalette => tl!("Tool palette"),
             Icon::Radial => tl!("Radial menu"),
+            Icon::Script => tl!("Script"),
             Icon::MarkKey => tl!("Key"),
             Icon::MarkBreakdown => tl!("Breakdown"),
             Icon::MarkInbetween => tl!("In-between"),
@@ -340,6 +355,8 @@ impl From<Tool> for Icon {
             Tool::Gradient => Icon::Gradient,
             Tool::Clone => Icon::CloneStamp,
             Tool::Contour => Icon::Contour,
+            Tool::Rig => Icon::Rig,
+            Tool::Morph => Icon::Morph,
             Tool::Liquify => Icon::Liquify,
             Tool::Hand => Icon::Hand,
             Tool::Transform => Icon::Transform,
@@ -564,6 +581,24 @@ impl Glyph {
                 }
                 for p in pts {
                     self.rect((p.0 - 0.14, p.1 - 0.14), (p.0 + 0.14, p.1 + 0.14));
+                }
+            }
+            Icon::Morph => {
+                // one line bending into another, with the inbetweens faint between them
+                for (k, y) in [(0, -0.6f32), (1, 0.0), (2, 0.6)] {
+                    let bow = 0.5 * k as f32;
+                    self.line((-0.9, y), (0.0, y - bow + 0.5));
+                    self.line((0.0, y - bow + 0.5), (0.9, y));
+                }
+            }
+            Icon::Rig => {
+                // a bent bone chain: three joints and two bones
+                let pts = [(-0.85, 0.7), (-0.1, -0.2), (0.8, 0.35)];
+                for w in pts.windows(2) {
+                    self.line(w[0], w[1]);
+                }
+                for p in pts {
+                    self.circle(p, 0.17);
                 }
             }
             Icon::Liquify => {
@@ -871,6 +906,22 @@ impl Glyph {
             Icon::Effects => {
                 self.body(&[(0.0, -1.0), (0.22, -0.22), (1.0, 0.0), (0.22, 0.22), (0.0, 1.0), (-0.22, 0.22), (-1.0, 0.0), (-0.22, -0.22)]);
             }
+            Icon::Shots => {
+                // three film frames side by side, the middle one held
+                self.rect_outline((-0.95, -0.55), (-0.4, 0.55));
+                self.rect((-0.27, -0.55), (0.27, 0.55));
+                self.rect_outline((0.4, -0.55), (0.95, 0.55));
+                self.line((-0.95, -0.85), (0.95, -0.85));
+                self.line((-0.95, 0.85), (0.95, 0.85));
+            }
+            Icon::Nodes => {
+                // two pictures feeding a third
+                self.rect_outline((-1.0, -0.95), (-0.35, -0.35));
+                self.rect_outline((-1.0, 0.35), (-0.35, 0.95));
+                self.rect_outline((0.35, -0.3), (1.0, 0.3));
+                self.polyline(&[(-0.35, -0.65), (0.0, -0.65), (0.0, 0.0), (0.35, 0.0)]);
+                self.polyline(&[(-0.35, 0.65), (0.0, 0.65), (0.0, 0.0)]);
+            }
             Icon::Timing => {
                 self.circle((0.0, 0.15), 0.78);
                 self.line((0.0, 0.15), (0.0, -0.3));
@@ -986,6 +1037,17 @@ impl Glyph {
                     self.line((a.cos() * 0.35, a.sin() * 0.35), (a.cos() * 0.9, a.sin() * 0.9));
                 }
                 self.dot((0.0, 0.0), 0.16);
+            }
+            Icon::Script => {
+                // a page of code: angle brackets around a slash
+                self.rect_outline((-0.95, -0.85), (0.95, 0.85));
+                self.polyline(&[(-0.25, -0.4), (-0.6, 0.0), (-0.25, 0.4)]);
+                self.polyline(&[(0.25, -0.4), (0.6, 0.0), (0.25, 0.4)]);
+                if self.filled {
+                    self.line((0.12, -0.5), (-0.12, 0.5));
+                } else {
+                    self.dot((0.0, 0.0), 0.1);
+                }
             }
             // ── cell marks ──
             Icon::MarkKey => self.circle((0.0, 0.0), 0.7),

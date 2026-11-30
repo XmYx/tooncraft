@@ -1,0 +1,1 @@
+- 2026-11-24: The Curves panel also plots and edits camera keys (centre, zoom, rotation) and the current layer's opacity keys, by pointer and keyboard (`move_camera_keys`, `move_opacity_keys`).

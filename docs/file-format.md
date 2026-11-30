@@ -8,7 +8,12 @@ A ZIP archive (PKWARE APPNOTE), written and read with craft-zip.
 | `project.json` | `{"format":"tooncraft","version":1,"app","saved_at","project":{name,width,height,fps,length,paper,layers,onion,light_table},"drawings":[{id,tiles}]}` |
 | `drawings/<id>.tiles` | `TCT1`, u32 LE tile count, then per tile u32 LE tile index (row-major, 64 px tiles) and 16384 bytes of premultiplied RGBA8 |
 | `audio/sound-<n>` | a sound file as imported (any format craft-audio decodes), once per file |
+| `drawings/<id>.fine` | a 16-bit drawing's residuals (when its entry in `drawings` has `fine: true`): `TCF1`, u32 LE count, then per tile u32 LE tile index and 16384 signed bytes, one per channel; the 16-bit value is `8-bit value × 257 + residual` |
+| `profiles/working.icc`, `profiles/proof.icc` | an ICC profile loaded from a file for the working space or the soft proof (only when `project.colour` names no built-in `id`), at most 4 MB |
 | `preview.png` | frame 1, at most 256 px |
+| `shots/<id>.toon` | each other shot of a project with several shots: a whole `.toon` of its own, without a shot list. `project.json` gains `shot_id` (this shot's id) and `shots` (the list in order: `id`, and `current` for the shot being edited). Files of one shot have neither, as before |
+
+`project` may hold `deep: true` (the drawings keep 16 bits per channel; see `drawings/<id>.fine`) and `colour`: the working space and proof profile (`working`, `proof`, each a built-in `id` such as `srgb`, `display-p3`, `coated-fogra39`, or a loaded profile's `name`), `intent` (`perceptual`, `relative`, `saturation`, `absolute`), `black_point`, `paper_white` and `gamut_warning`. Drawing colours are in the working space (sRGB when absent). A profile that is missing or does not parse is replaced by sRGB (working) or the default press (proof); the shot still opens.
 
 `project` may also hold `pegs` (`id`, `name`, `parent`, `pivot`, `keys` with `frame`, `x`, `y`,
 `angle`, `scale_x`, `scale_y`, `skew`, `ease`) and `camera.shakes`; a layer may name its `peg` and its
@@ -40,6 +45,14 @@ single clip.
 `project.library` is the shot's drawing library: `[{"name", "cells"}]`, cells as on a layer (the first is
 never a hold). Its drawings are ordinary entries of `drawings`. Loading keeps at most 256 items of 1024
 cells, cuts names to 80 characters, turns keys to missing drawings into blanks and drops empty items.
+
+`project.review` holds the shot's review: `comments` (`[{"id", "frame", "author", "at", "text",
+"resolved", "replies": [{"author", "at", "text"}]}]`, frames 0-based, `at` an RFC 3339 UTC time),
+drawn `notes` (`[{"frame", "colour", "width", "points": [[x, y], …]}]` in canvas pixels) and `next_id`.
+Review notes are never rendered or exported. On load, comments and notes past the shot's end are
+dropped, texts and counts are capped (4096 comments, 256 replies each, 4000 characters, 4 MB of text
+in all, 8192 notes, one million note points in all), duplicate ids are renumbered, and a missing or
+malformed `at` reads as the start of 1970 instead of failing the load.
 
 ## Drawing files
 

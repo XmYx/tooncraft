@@ -110,3 +110,83 @@ fn a_palm_while_the_pen_is_near_draws_nothing() {
     h.run();
     assert!(h.state().engine.is_stroking());
 }
+
+fn pen_touch(h: &Harness<'static, ToonApp>, id: u64, phase: TouchPhase, pos: egui::Pos2, force: f32) {
+    h.event(Event::Touch { device_id: TouchDeviceId(0), id: TouchId(id), phase, pos, force: Some(force) });
+}
+
+#[test]
+fn with_windows_ink_the_pen_touch_draws_and_the_palm_beside_it_does_not() {
+    let mut h = harness();
+    let c = canvas_centre(&h);
+    // Windows Ink: no tablet reading, the pointer hooks say the pen is in range, and the pen
+    // itself arrives as touches with force
+    h.state().tablet.simulate_windows(true, false, false);
+    h.run();
+    // the palm lands first (so the window system's pointer follows the palm) ...
+    let palm = c + egui::vec2(160.0, 120.0);
+    touch(&h, 1, TouchPhase::Start, palm);
+    h.run();
+    assert!(!h.state().engine.is_stroking(), "the palm draws nothing");
+    // ... then the pen touches down and draws along, while the palm shifts
+    pen_touch(&h, 2, TouchPhase::Start, c, 0.6);
+    h.run();
+    assert!(h.state().engine.is_stroking(), "the touch with pen pressure is the pen");
+    let first = h.state().engine.live_last_sample().map(|s| (s.x, s.y)).unwrap_or_default();
+    for i in 1..=10 {
+        pen_touch(&h, 2, TouchPhase::Move, c + egui::vec2(i as f32 * 8.0, 0.0), 0.6);
+        touch(&h, 1, TouchPhase::Move, palm + egui::vec2(0.0, i as f32));
+        // the pointer events the window system makes from the palm (the first touch down)
+        h.event(Event::PointerMoved(palm + egui::vec2(0.0, i as f32)));
+        h.run();
+    }
+    let last = h.state().engine.live_last_sample().map(|s| (s.x, s.y)).unwrap_or_default();
+    // 80 screen points to the right, level: the pen's path, not the palm's (down and away)
+    let z = h.state().view.zoom.max(0.01);
+    assert!(last.0 - first.0 > 60.0 / z, "the stroke followed the pen: {first:?} to {last:?}");
+    assert!((last.1 - first.1).abs() < 2.0 / z, "and not the palm: {first:?} to {last:?}");
+    pen_touch(&h, 2, TouchPhase::End, c + egui::vec2(80.0, 0.0), 0.6);
+    touch(&h, 1, TouchPhase::End, palm);
+    h.run();
+    assert!(!h.state().engine.is_stroking());
+    assert_eq!(h.state().engine.undo_len(), 1, "one stroke, from the pen");
+    assert_eq!(h.state().ink_touch, None);
+    // with the pen gone, a finger draws again
+    h.state().tablet.simulate_windows(false, false, false);
+    h.state_mut().touch = Default::default();
+    h.run();
+    touch(&h, 3, TouchPhase::Start, c);
+    h.run();
+    assert!(h.state().engine.is_stroking());
+}
+
+#[test]
+fn a_pen_touch_stroke_ends_when_the_pointer_is_gone_and_a_cancelled_one_lets_go() {
+    let mut h = harness();
+    let c = canvas_centre(&h);
+    h.state().tablet.simulate_windows(true, false, false);
+    h.run();
+    pen_touch(&h, 5, TouchPhase::Start, c, 0.7);
+    pen_touch(&h, 5, TouchPhase::Move, c + egui::vec2(20.0, 0.0), 0.7);
+    h.run();
+    assert!(h.state().engine.is_stroking() && h.state().ink_touch == Some(5));
+    // the window loses the pointer (the pen left without a lift): the stroke ends
+    h.event(Event::PointerGone);
+    h.run();
+    assert!(!h.state().engine.is_stroking());
+    assert_eq!(h.state().ink_touch, None);
+    assert_eq!(h.state().engine.undo_len(), 1);
+    // a stroke cancelled from outside the canvas (Escape) also lets go of its touch
+    pen_touch(&h, 6, TouchPhase::Start, c, 0.7);
+    h.run();
+    assert_eq!(h.state().ink_touch, Some(6));
+    h.state_mut().engine.cancel_stroke();
+    h.run();
+    assert_eq!(h.state().ink_touch, None, "no stroke, no pen touch");
+    // so the mouse draws again
+    h.state().tablet.simulate_windows(false, false, false);
+    h.state_mut().touch = Default::default();
+    h.event(Event::PointerButton { pos: c, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() });
+    h.run();
+    assert!(h.state().engine.is_stroking());
+}

@@ -1,0 +1,1 @@
+- 2026-11-29: Depth of field by layer depth: focus keys on the camera soften each layer by its distance from the focus, in exports and the camera look, with Focus on Current Layer in the Camera panel.

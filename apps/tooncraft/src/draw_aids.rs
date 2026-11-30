@@ -52,6 +52,13 @@ pub struct DrawAids {
     pub clone: crate::clone_tool::CloneTool,
     /// The contour tool's chosen line and drag.
     pub contour: crate::contour_tool::ContourTool,
+    /// The rigging tool's mode, chosen deformer and points.
+    pub rig: crate::rig_tool::RigTool,
+    /// The morph tool's preview point and cached morph.
+    pub morph: crate::morph_tool::MorphTool,
+    /// View > Vector Lines: the centre lines and points of the current vector drawing drawn
+    /// over the canvas with every tool.
+    pub vector_lines: bool,
     /// The liquify tool's settings and stroke.
     pub liquify: crate::liquify_tool::LiquifyTool,
     /// The gradient's own stops (from a gradient swatch or the stop editor); empty: the
@@ -85,6 +92,9 @@ impl Default for DrawAids {
             auto_paint_count: 6,
             clone: Default::default(),
             contour: Default::default(),
+            rig: Default::default(),
+            morph: Default::default(),
+            vector_lines: false,
             liquify: Default::default(),
             gradient_stops: Vec::new(),
             snap_grid: false,
@@ -264,6 +274,7 @@ pub fn track_stroke(app: &mut ToonApp, ctx: &egui::Context) {
             let brush = app.brush();
             app.engine.cancel_stroke();
             app.stroke_start = None;
+            app.ink_touch = None;
             let (layer, frame) = (app.layer, app.frame);
             if app.run(Command::Shape { layer, frame, brush, shape: kind, from, to, constrain: false }) {
                 app.set_status(tl!("Straightened"));

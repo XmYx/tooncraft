@@ -72,13 +72,20 @@ pub fn view(pane: Pane) -> PanelView {
         Pane::Sound => panel("sound", &[], Icon::Sound, tlm!("Sound"), crate::sound_panel::show),
         Pane::LipSync => panel("lipsync", &["lip-sync"], Icon::LipSync, tlm!("Lip Sync"), crate::lipsync_panel::show),
         Pane::Timing => panel("timing", &[], Icon::Timing, tlm!("Timing"), crate::timing_panel::panel),
+        Pane::Shots => panel("shots", &["scenes"], Icon::Shots, tlm!("Shots"), crate::shots_panel::panel),
         Pane::History => panel("history", &[], Icon::History, tlm!("Undo History"), crate::history_panel::panel),
         Pane::Drawings => panel("drawings", &["drawing-library"], Icon::Drawings, tlm!("Drawing Library"), crate::drawing_library::panel),
         Pane::Curves => panel("curves", &["curve"], Icon::Curves, tlm!("Curves"), crate::curves::panel),
         Pane::Palette => panel("palette", &["tool-palette"], Icon::ToolPalette, tlm!("Tool Palette"), crate::tool_palettes::panel),
         Pane::SecondView => panel("view2", &["second-view"], Icon::SecondView, tlm!("Second View"), crate::views::panel),
         Pane::Navigator => panel("navigator", &[], Icon::Navigator, tlm!("Navigator"), crate::views::navigator),
+        Pane::Compositing => panel("compositing", &["nodes", "comp"], Icon::Nodes, tlm!("Compositing"), crate::comp_panel::show),
+        Pane::Review => panel("review", &["comments"], Icon::Label, tlm!("Review"), crate::review_ui::panel),
+        Pane::Assets => panel("assets", &["asset-library"], Icon::Library, tlm!("Asset Library"), crate::asset_library::panel),
         Pane::ToolProperties => panel("tool-properties", &["properties"], Icon::Settings, tlm!("Tool Properties"), crate::tool_options::panel),
+        Pane::Script => {
+            with_menu(panel("script", &["scripts", "script-editor"], Icon::Script, tlm!("Script"), crate::script_panel::panel), crate::script_panel::menu)
+        }
     }
 }
 
@@ -137,6 +144,8 @@ mod tests {
             "view2",
             "navigator",
             "tool-properties",
+            "compositing",
+            "script",
         ] {
             assert!(by_name(n).is_some(), "{n}");
             assert!(crate::args::USAGE.contains(n), "{n} is documented");

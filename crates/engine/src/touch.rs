@@ -5,6 +5,10 @@
 //! more than [`TAP_SLOP`] and all come up within [`TAP_WINDOW`] of the first touch). While the pen
 //! is near, or was a moment ago ([`PALM_HOLD`]), touches are ignored: a resting palm cannot draw,
 //! zoom or tap.
+//!
+//! Where the pen itself arrives as touches (Windows Ink), the canvas says which touches carry pen
+//! pressure ([`Touch::event_from`]): while the pen is near, such a touch is the pen, which draws and
+//! is no finger, and every other touch is a palm.
 
 use std::collections::BTreeMap;
 
@@ -57,6 +61,8 @@ pub struct Touch {
     fingers: BTreeMap<u64, Finger>,
     /// Fingers rejected as palms, until they lift.
     palms: BTreeMap<u64, (f32, f32)>,
+    /// Touches that are the pen itself (Windows Ink), until they lift.
+    pens: std::collections::BTreeSet<u64>,
     pen_seen: Option<f64>,
     /// When the current group of fingers began, and the most fingers it reached.
     group_start: Option<f64>,
@@ -93,9 +99,28 @@ impl Touch {
 
     /// Feed one touch event: finger `id` at `pos` (screen points) at time `now` (seconds).
     pub fn event(&mut self, now: f64, id: u64, phase: Phase, pos: (f32, f32)) -> Verdict {
+        self.event_from(now, id, phase, pos, false)
+    }
+
+    /// Whether touch `id` is the pen (it began with pen pressure while the pen was near).
+    pub fn is_pen(&self, id: u64) -> bool {
+        self.pens.contains(&id)
+    }
+
+    /// [`Touch::event`] for a touch that may be the pen: `pen_pressure` says the event carries pen
+    /// pressure (Windows Ink reports the pen as a touch with force; fingers on most touch screens
+    /// have none). A touch that begins with pen pressure while the pen is near is the pen: never
+    /// rejected and never a finger, until it lifts.
+    pub fn event_from(&mut self, now: f64, id: u64, phase: Phase, pos: (f32, f32), pen_pressure: bool) -> Verdict {
         let none = Verdict { rejected: false, gesture_begun: false, gesture: None };
         if !now.is_finite() || !pos.0.is_finite() || !pos.1.is_finite() {
             return Verdict { rejected: true, ..none };
+        }
+        if self.pens.contains(&id) {
+            if matches!(phase, Phase::End | Phase::Cancel) {
+                self.pens.remove(&id);
+            }
+            return none;
         }
         if let Some(p) = self.palms.get_mut(&id) {
             if matches!(phase, Phase::End | Phase::Cancel) {
@@ -107,6 +132,10 @@ impl Touch {
         }
         match phase {
             Phase::Start => {
+                if pen_pressure && self.pen_near(now) && self.pens.len() < MAX_FINGERS {
+                    self.pens.insert(id);
+                    return none;
+                }
                 if self.pen_near(now) || self.fingers.len() >= MAX_FINGERS {
                     if self.palms.len() < MAX_FINGERS {
                         self.palms.insert(id, pos);
@@ -257,6 +286,37 @@ mod tests {
         t.pen_seen(20.0);
         assert_eq!(tap(&mut t, 20.1, 2), None);
         assert_eq!(tap(&mut t, 22.0, 2), Some(Gesture::Undo));
+    }
+
+    #[test]
+    fn a_pen_that_arrives_as_a_touch_draws_and_palms_beside_it_do_not() {
+        let mut t = Touch::default();
+        t.pen_seen(5.0);
+        // the palm lands first, then the pen touches down with pressure
+        assert!(t.event_from(5.0, 1, Phase::Start, (300.0, 400.0), false).rejected, "no pressure: a palm");
+        let pen = t.event_from(5.01, 2, Phase::Start, (100.0, 100.0), true);
+        assert_eq!(pen, Verdict { rejected: false, gesture_begun: false, gesture: None }, "the pen draws and starts no gesture");
+        assert!(t.is_pen(2) && !t.is_pen(1));
+        assert_eq!(t.fingers(), 0, "the pen is not a finger");
+        // its moves keep drawing, even past the hold time and with the pressure dropping
+        assert!(!t.event_from(5.5, 2, Phase::Move, (120.0, 100.0), false).rejected);
+        assert!(!t.event_from(5.6, 2, Phase::End, (120.0, 100.0), true).rejected);
+        assert!(!t.is_pen(2), "a lifted pen touch is forgotten");
+        // a second palm while the pen is still near is a palm
+        assert!(t.event_from(5.7, 3, Phase::Start, (310.0, 400.0), false).rejected);
+        // with no pen near, a touch with pressure is an ordinary finger (touch screens that
+        // report pressure still tap)
+        let mut t = Touch::default();
+        t.event_from(1.0, 1, Phase::Start, (0.0, 0.0), true);
+        assert!(t.event_from(1.02, 2, Phase::Start, (40.0, 0.0), true).gesture_begun);
+        assert!(!t.is_pen(1));
+        // pen touches are capped like fingers
+        let mut t = Touch::default();
+        t.pen_seen(0.0);
+        for id in 0..100u64 {
+            t.event_from(0.0, id, Phase::Start, (id as f32, 0.0), true);
+        }
+        assert!(t.pens.len() <= MAX_FINGERS);
     }
 
     #[test]

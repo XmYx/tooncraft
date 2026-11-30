@@ -26,13 +26,37 @@ fn refuse(why: impl Into<String>) -> EngineError {
 
 /// A layer next to `layer` with everything of it: its look, and a private copy of every drawing
 /// it exposes. The copy goes just above the original.
+/// Triangles of all the meshes on model layers in the shot (they share
+/// [`tooncraft_doc::model3d::MAX_SHOT_MODEL_TRIANGLES`]).
+pub(crate) fn model_triangles(p: &tooncraft_doc::Project) -> usize {
+    p.layers
+        .iter()
+        .filter_map(|l| match l.model.as_ref().map(|m| &m.source) {
+            Some(tooncraft_doc::model3d::ModelSource::Mesh(m)) => Some(m.triangles.len()),
+            _ => None,
+        })
+        .sum()
+}
+
 pub(crate) fn duplicate(e: &mut Engine, layer: usize) -> Result<()> {
     let src = e.project.layer(layer)?.clone();
+    if let Some(tooncraft_doc::model3d::ModelSource::Mesh(m)) = src.model.as_ref().map(|m| &m.source)
+        && model_triangles(&e.project) + m.triangles.len() > tooncraft_doc::model3d::MAX_SHOT_MODEL_TRIANGLES
+    {
+        return Err(crate::EngineError::ModelsTooLarge);
+    }
     let before = Part::Layers(e.project.layers.clone());
     let mut made = Vec::new();
     match build_copy(e, layer, &src, &mut made) {
         Ok(()) => {
-            let mut parts: Vec<Part> = made.into_iter().map(|id| Part::Drawing { id, surface: None }).collect();
+            let mut parts: Vec<Part> = Vec::with_capacity(made.len() * 2 + 1);
+            for id in made {
+                parts.push(Part::Drawing { id, surface: None });
+                // a vector drawing's copy keeps its lines
+                if e.project.vectors.contains_key(&id) {
+                    parts.push(Part::Vector { id, strokes: None });
+                }
+            }
             parts.push(before);
             e.push(Entry { label: "Duplicate layer".into(), parts });
             Ok(())
@@ -40,6 +64,7 @@ pub(crate) fn duplicate(e: &mut Engine, layer: usize) -> Result<()> {
         Err(err) => {
             for id in made {
                 e.project.swap_drawing(id, None);
+                e.project.vectors.remove(&id);
             }
             Entry { label: String::new(), parts: vec![before] }.swap(&mut e.project);
             Err(err)
@@ -58,6 +83,9 @@ fn build_copy(e: &mut Engine, layer: usize, src: &Layer, made: &mut Vec<DrawingI
         let Some(surface) = e.project.drawing_owned(d)? else { return Ok(None) };
         let n = e.project.add_drawing(Some(surface))?;
         made.push(n);
+        if let Some(v) = e.project.vectors.get(&d).cloned() {
+            e.project.vectors.insert(n, v);
+        }
         map.insert(d, n);
         Ok(Some(n))
     };
@@ -139,9 +167,14 @@ pub(crate) fn merge(e: &mut Engine, kind: Merge) -> Result<()> {
             if layer == 0 {
                 return Err(refuse("there is no layer below"));
             }
+            // a guide is drawn over, never baked into a drawing
+            if let Some(g) = [layer - 1, layer].iter().filter_map(|i| p.layers.get(*i)).find(|l| l.guide) {
+                return Err(refuse(format!("“{}” is a guide layer; guides are not merged", g.name)));
+            }
             vec![layer - 1, layer]
         }
-        Merge::Visible | Merge::Flatten => p.layers.iter().enumerate().filter(|(_, l)| p.effective(l).0).map(|(i, _)| i).collect(),
+        // guide layers stay as they are: not merged, not flattened away
+        Merge::Visible | Merge::Flatten => p.layers.iter().enumerate().filter(|(_, l)| p.effective(l).0 && !l.guide).map(|(i, _)| i).collect(),
     };
     if set.len() < 2 {
         return Err(refuse("fewer than two visible layers"));
@@ -226,11 +259,17 @@ pub(crate) fn merge(e: &mut Engine, kind: Merge) -> Result<()> {
     merged.matte = None;
     merged.mouth_chart = BTreeMap::new();
     merged.visible = true;
+    merged.guide = false;
     if !matches!(kind, Merge::Down(_)) {
         merged.folder = None;
         merged.name = "Merged".into();
     }
-    let hidden: Vec<usize> = if kind == Merge::Flatten { (0..e.project.layers.len()).filter(|i| !set.contains(i)).collect() } else { Vec::new() };
+    let guides: Vec<bool> = e.project.layers.iter().map(|l| l.guide).collect();
+    let hidden: Vec<usize> = if kind == Merge::Flatten {
+        (0..e.project.layers.len()).filter(|i| !set.contains(i) && !guides.get(*i).copied().unwrap_or(false)).collect()
+    } else {
+        Vec::new()
+    };
     let layers = &mut e.project.layers;
     if let Some(slot) = layers.get_mut(target) {
         *slot = merged;
@@ -258,6 +297,7 @@ pub(crate) fn merge(e: &mut Engine, kind: Merge) -> Result<()> {
 
 /// Render every frame of `temp` into new drawings of `e`'s project and return the cells.
 fn render_cells(e: &mut Engine, temp: &Project, (w, h, frames): (u32, u32, u32), made: &mut Vec<DrawingId>) -> Result<Vec<Cell>> {
+    // guide layers are never part of a merge (see `merge`), so the default leaves them out anyway
     let opts = RenderOptions { paper: false, ..Default::default() };
     let mut cache: HashMap<Signature, Option<DrawingId>> = HashMap::new();
     let mut cells = Vec::with_capacity(frames as usize);

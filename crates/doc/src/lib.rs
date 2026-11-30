@@ -10,25 +10,32 @@
 #![forbid(unsafe_code)]
 
 pub mod camera;
+pub mod colour;
 pub mod colour_art;
 pub mod comp;
+pub mod controller;
+pub mod deform;
 mod exposure;
 pub mod guides;
 pub mod ik;
+pub mod keyed;
 pub mod library;
 pub mod markers;
+pub mod model3d;
 mod onion;
 pub mod paging;
 pub mod palette;
 pub mod peg;
 pub mod pose;
 pub mod render;
+pub mod review;
 pub mod rulers;
+pub mod shots;
 pub mod sound;
 pub mod symmetry;
 pub mod timing;
 
-pub use camera::{Camera, CameraCut, CameraKey, Shake, ShotCamera};
+pub use camera::{Camera, CameraCut, CameraKey, CameraValue, Defocus, FocusKey, Shake, ShotCamera, TurnKey, View3d};
 pub use exposure::{Cell, ExposureError, reverse_cells};
 pub use markers::{MAX_MARKER_TEXT, MAX_MARKERS, MAX_NAME, parse_timecode, timecode};
 pub use onion::{
@@ -36,7 +43,7 @@ pub use onion::{
     PickError, Pin, PinShift,
 };
 pub use peg::{Channel, Ease, Peg, PegId, PegKey};
-pub use render::{RenderOptions, render_camera, render_frame, render_region};
+pub use render::{RenderOptions, render_camera, render_comp_node, render_frame, render_region, render_space};
 pub use sound::{AudioTrack, Soundtrack, VolumeKey};
 pub use timing::{Mark, TimingPreset};
 pub use tooncraft_raster::select::Affine;
@@ -117,6 +124,16 @@ pub enum DocError {
     TooManyPoses,
     #[error("none of the pose's pegs is in the shot")]
     PoseFitsNoPeg,
+    #[error("there is no controller {0}")]
+    NoSuchController(usize),
+    #[error("a shot can keep at most {} controllers", controller::MAX_CONTROLLERS)]
+    TooManyControllers,
+    #[error("a controller can have at most {} stops", controller::MAX_STOPS)]
+    TooManyStops,
+    #[error("the controller has no stop {0}")]
+    NoSuchStop(usize),
+    #[error("the controller has no stops yet: add a pose to it first")]
+    NoStops,
     #[error("a drawing could not be read back from the page file")]
     PageRead,
     #[error("a drawing could not be written to the page file (is the disk full?)")]
@@ -135,6 +152,24 @@ pub enum DocError {
     KeyInTheWay(u32),
     #[error("a key cannot move before the first frame")]
     KeyBeforeStart,
+    #[error("there is no deformer {0} on this layer")]
+    NoSuchDeformer(usize),
+    #[error("a layer can have at most {} deformers", deform::MAX_DEFORMERS)]
+    TooManyDeformers,
+    #[error("{0} deformer: {1} points will not do (a bone chain takes 2 or more, a curve 4, 7, 10 …, an envelope 3 or more)")]
+    DeformerPoints(&'static str, usize),
+    #[error("a deformer can have at most {} keys", deform::MAX_KEYS)]
+    TooManyDeformerKeys,
+    #[error("there is no shot {0}")]
+    NoShot(u64),
+    #[error("a project can have at most {} shots", shots::MAX_SHOTS)]
+    TooManyShots,
+    #[error("the shot being edited cannot be removed; switch to another shot first")]
+    CurrentShot,
+    #[error("too many {0} (at most 10000)")]
+    TooMany(&'static str),
+    #[error("no keys were given to move")]
+    NoKeysChosen,
 }
 
 pub type Result<T> = std::result::Result<T, DocError>;
@@ -208,6 +243,22 @@ pub struct Layer {
     /// look at reference layers (whatever layer they paint or select on).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reference: bool,
+    /// Deformers bending the layer's drawings (bone, curve, envelope), applied in order before
+    /// its peg (see [`deform`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deformers: Vec<deform::Deformer>,
+    /// A nested sequence: the layer shows another shot of the project instead of drawings
+    /// (see [`shots::Sequence`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sequence: Option<shots::Sequence>,
+    /// A guide layer: shown on screen to draw over (a rotoscoping video, a layout), but left out
+    /// of every export and render ([`RenderOptions::guides`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub guide: bool,
+    /// A 3D reference layer: a model (an imported mesh or the posable figure) drawn in place
+    /// of drawings (see [`model3d`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<model3d::ModelLayer>,
     /// One cell per frame of the shot.
     pub cells: Vec<Cell>,
 }
@@ -293,6 +344,29 @@ impl Layer {
             (Some(a), _) => a.opacity,
             _ => self.opacity,
         }
+    }
+
+    /// Move the opacity keys at `frames` by `by_frames` and add `by_value` to them (clamped to
+    /// 0…1), as one change (see [`keyed::move_keys`]).
+    pub fn move_opacity_keys(&mut self, frames: &[u32], by_frames: i64, by_value: f32, last: u32) -> Result<Vec<u32>> {
+        let by_value = if by_value.is_finite() { by_value } else { 0.0 };
+        keyed::move_keys(
+            &mut self.opacity_keys,
+            |k| k.frame,
+            frames,
+            by_frames,
+            last,
+            MAX_OPACITY_KEYS,
+            |k, to| OpacityKey { frame: to, opacity: (k.opacity + by_value).clamp(0.0, 1.0) },
+        )
+    }
+
+    /// Remove the opacity keys at `frames`; returns how many went.
+    pub fn remove_opacity_keys(&mut self, frames: &[u32]) -> usize {
+        let set: std::collections::BTreeSet<u32> = frames.iter().copied().take(MAX_OPACITY_KEYS).collect();
+        let before = self.opacity_keys.len();
+        self.opacity_keys.retain(|k| !set.contains(&k.frame));
+        before - self.opacity_keys.len()
     }
 
     /// Set (or replace) an opacity key. False when the layer has too many keys.
@@ -507,10 +581,25 @@ pub struct Project {
     pub library: Vec<library::Item>,
     /// Stroke rulers and grid snapping (a drawing aid stored with the shot).
     pub rulers: rulers::Rulers,
+    /// Working space and soft-proof setup (see [`colour`]).
+    pub colour: colour::ColourSettings,
+    /// The drawings keep 16 bits per channel.
+    deep: bool,
     /// The compositing graph (when switched on, it builds the frame instead of the layer stack).
     pub comp: comp::CompGraph,
     /// Named poses of pegs, to put back on any frame.
     pub poses: Vec<pose::Pose>,
+    /// Master controllers: keyed sliders that drive the rig between poses.
+    pub controllers: Vec<controller::Controller>,
+    /// Bent drawings already made (see [`Project::bent_drawing`]); not part of the shot.
+    pub(crate) bends: deform::BendCache,
+    /// This shot's id in the project's shot list.
+    pub shot_id: shots::ShotId,
+    /// The project's shot list, with the other shots waiting in it (see [`shots`]); empty for a
+    /// project of one shot.
+    pub shots: Vec<shots::Shot>,
+    /// Comments on frames and notes drawn over them; never rendered (see [`review`]).
+    pub review: review::Review,
     next_drawing: u64,
     next_layer: u64,
 }
@@ -540,8 +629,14 @@ impl PartialEq for Project {
             && self.palettes == o.palettes
             && self.library == o.library
             && self.rulers == o.rulers
+            && self.colour == o.colour
+            && self.deep == o.deep
             && self.comp == o.comp
             && self.poses == o.poses
+            && self.controllers == o.controllers
+            && self.shot_id == o.shot_id
+            && self.shots == o.shots
+            && self.review == o.review
     }
 }
 
@@ -583,8 +678,15 @@ impl Project {
             vectors: BTreeMap::new(),
             library: Vec::new(),
             rulers: rulers::Rulers::default(),
+            colour: colour::ColourSettings::default(),
+            deep: false,
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
+            controllers: Vec::new(),
+            bends: Default::default(),
+            shot_id: shots::ShotId::default(),
+            shots: Vec::new(),
+            review: review::Review::default(),
             light_table: LightTable::default(),
             sounds: Vec::new(),
             audio_tracks: Vec::new(),
@@ -621,8 +723,15 @@ impl Project {
             vectors: BTreeMap::new(),
             library: Vec::new(),
             rulers: rulers::Rulers::default(),
+            colour: colour::ColourSettings::default(),
+            deep: false,
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
+            controllers: Vec::new(),
+            bends: Default::default(),
+            shot_id: shots::ShotId::default(),
+            shots: Vec::new(),
+            review: review::Review::default(),
             light_table: LightTable::default(),
             sounds: Vec::new(),
             audio_tracks: Vec::new(),
@@ -679,6 +788,7 @@ impl Project {
         for layer in &mut p.layers {
             layer.onion = layer.onion.map(OnionSkin::sanitized);
         }
+        let mut model_triangles = 0usize;
         for layer in &mut p.layers {
             layer.cells.resize(p.length as usize, Cell::Blank);
             exposure::repair(&mut layer.cells, |id| p.drawings.contains_key(&id));
@@ -686,6 +796,15 @@ impl Project {
                 layer.opacity = 1.0;
             }
             layer.depth = if layer.depth.is_finite() { layer.depth.clamp(camera::MIN_DEPTH, camera::MAX_DEPTH) } else { 0.0 };
+            layer.model = layer.model.take().map(|m| m.sanitized(p.width, p.height));
+            // the models in a shot share one triangle budget: a mesh past it is dropped
+            if let Some(model3d::ModelSource::Mesh(m)) = layer.model.as_ref().map(|m| &m.source) {
+                if model_triangles + m.triangles.len() > model3d::MAX_SHOT_MODEL_TRIANGLES {
+                    layer.model = None;
+                } else {
+                    model_triangles += m.triangles.len();
+                }
+            }
             layer.opacity = layer.opacity.clamp(0.0, 1.0);
             layer.name = layer.name.chars().take(200).collect();
             layer.effects = tooncraft_fx::sanitize_stack(std::mem::take(&mut layer.effects));
@@ -697,6 +816,7 @@ impl Project {
             }
             layer.opacity_keys = keys;
             layer.mouth_chart.retain(|_, d| p.drawings.contains_key(d));
+            layer.deformers = deform::sanitize_stack(std::mem::take(&mut layer.deformers));
             if layer.mask.is_some_and(|m| !p.drawings.contains_key(&m.drawing)) {
                 layer.mask = None;
             }
@@ -837,6 +957,10 @@ impl Project {
                 mask: None,
                 adjustment: false,
                 reference: false,
+                deformers: Vec::new(),
+                sequence: None,
+                guide: false,
+                model: None,
                 cells: vec![Cell::Blank; self.length as usize],
             },
         );
@@ -872,8 +996,29 @@ impl Project {
 
     /// A drawing to edit (a paged one becomes resident).
     pub fn drawing_mut(&mut self, id: DrawingId) -> Option<&mut Surface> {
-        let (w, h) = (self.width, self.height);
-        self.drawings.get_mut(&id)?.make_resident(w, h)
+        let (w, h, deep) = (self.width, self.height, self.deep);
+        let s = self.drawings.get_mut(&id)?.make_resident(w, h)?;
+        // every edit goes through here, so painting follows the shot's bit depth
+        s.set_deep(deep);
+        Some(s)
+    }
+
+    /// Whether the drawings keep 16 bits per channel (see `tooncraft_raster::deep`).
+    pub fn is_deep(&self) -> bool {
+        self.deep
+    }
+
+    /// Paint with 16 bits per channel from now on, or back to 8 (which drops every drawing's
+    /// residuals; the 8-bit colours stay as they are).
+    pub fn set_deep(&mut self, deep: bool) {
+        self.deep = deep;
+        // drawings in memory now; paged ones when they are next edited (a long shot is not read
+        // back all at once)
+        for slot in self.drawings.values_mut() {
+            if let paging::Slot::Resident(s) = slot {
+                s.set_deep(deep);
+            }
+        }
     }
 
     /// Every drawing (paged ones are read back and cached; prefer [`Project::drawing_ids`] with
@@ -952,6 +1097,45 @@ impl Project {
     }
 
     /// The drawing shown on a layer at a frame.
+    /// Layer `layer`'s drawing at `frame` as it is shown: bent by the layer's deformers when
+    /// any of them moves at that frame (see [`Project::bent_drawing`]).
+    pub fn shown_drawing(&self, layer: usize, frame: u32) -> Option<std::borrow::Cow<'_, Surface>> {
+        let d = self.layers.get(layer)?.drawing_at(frame)?;
+        self.bent_drawing(layer, d, frame)
+    }
+
+    /// Drawing `d` bent by layer `layer`'s deformers as they are at `frame` (the drawing itself
+    /// when none moves). Bends are kept in a small cache keyed by the layer, the drawing's
+    /// revision and the deformers' pose, so a frame drawn again (or the same drawing used by
+    /// several effects) is warped once. A bend that cannot be made shows the drawing unbent and
+    /// is counted in [`Project::bend_failures`].
+    pub fn bent_drawing(&self, layer: usize, d: DrawingId, frame: u32) -> Option<std::borrow::Cow<'_, Surface>> {
+        let l = self.layers.get(layer)?;
+        let s = self.drawing(d)?;
+        let Some(sig) = deform::signature(&l.deformers, frame) else { return Some(std::borrow::Cow::Borrowed(s)) };
+        let key = deform::BendKey { layer: l.id.0, drawing: d.0, revision: deform::revision(s), pose: sig };
+        if let Some(hit) = self.bends.get(&key) {
+            return Some(std::borrow::Cow::Owned(hit));
+        }
+        let Some(map) = deform::stack_map(&l.deformers, frame) else { return Some(std::borrow::Cow::Borrowed(s)) };
+        match tooncraft_raster::deform::warp(s, &map) {
+            Ok(bent) => {
+                self.bends.put(key, bent.clone());
+                Some(std::borrow::Cow::Owned(bent))
+            }
+            Err(_) => {
+                self.bends.failed();
+                Some(std::borrow::Cow::Borrowed(s))
+            }
+        }
+    }
+
+    /// How many bends could not be made (a broken pose or too much work) since the project was
+    /// loaded; the app tells the user when it grows.
+    pub fn bend_failures(&self) -> u64 {
+        self.bends.failures()
+    }
+
     pub fn drawing_at(&self, layer: usize, frame: u32) -> Option<DrawingId> {
         self.layers.get(layer)?.drawing_at(frame)
     }
@@ -1098,6 +1282,17 @@ impl Project {
     }
 
     /// Bytes of pixel data held by the library (shared tiles counted in full).
+    /// This shot without its guide layers ([`Layer::guide`]), for every export that lists layers
+    /// (layered files, per-layer files, exposure sheets). Borrowed when there are none.
+    pub fn without_guides(&self) -> std::borrow::Cow<'_, Project> {
+        if !self.layers.iter().any(|l| l.guide) {
+            return std::borrow::Cow::Borrowed(self);
+        }
+        let mut p = self.clone();
+        p.layers.retain(|l| !l.guide);
+        std::borrow::Cow::Owned(p)
+    }
+
     pub fn memory_bytes(&self) -> u64 {
         self.drawings.values().map(paging::Slot::memory_bytes).sum()
     }
