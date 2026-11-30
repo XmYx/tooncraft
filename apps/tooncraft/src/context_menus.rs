@@ -68,7 +68,7 @@ pub fn canvas(app: &mut ToonApp, ui: &mut Ui, at: Option<(f32, f32)>) {
     let tools: Vec<String> = Tool::ALL.iter().map(|t| format!("tool.{}", t.id())).collect();
     let tools: Vec<&str> = tools.iter().map(String::as_str).collect();
     sub(ui, app, tl!("Tool"), &tools);
-    context(ui, app, &[SEP, "frame.new_drawing", "edit.clear_drawing", SEP]);
+    context(ui, app, &[SEP, "frame.new_drawing", "edit.clear_drawing", SEP, "peg.pick_track_point", "peg.track_point", SEP]);
     sub(ui, app, tl!("Flip"), &["canvas.flip_h", "canvas.flip_v"]);
     sub(ui, app, tl!("Rotate 90°"), &["canvas.rotate_cw", "canvas.rotate_ccw"]);
     ui.separator();

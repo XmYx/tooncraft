@@ -109,3 +109,4 @@ are due in the pull request that proposes ToonCraft. Until then every label is p
 | Review Pen, Review Notes, Comment, Reply, Resolved | Descriptive (generic review words) | Use (common) |
 | Record Voice | Descriptive | Use |
 | Asset Library, Shot Templates | Descriptive (generic words) | Use (common) |
+| Check Out, Check In, Release Check-Out, Take Over, Open a Copy | Descriptive (generic version-control words) | Use (common) |
