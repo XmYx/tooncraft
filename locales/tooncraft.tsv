@@ -986,9 +986,11 @@ tooncraft	Log
 tooncraft	Look at	
 tooncraft	Look at the shot from the front, a little from above	
 tooncraft	Loop	
+tooncraft	Loop Nested Shot	
 tooncraft	Loop in	
 tooncraft	Loop out	
 tooncraft	Loop playback	
+tooncraft	Loop {name}	
 tooncraft	Lower button (middle click)	
 tooncraft	Luminosity	
 tooncraft	MP4, AV1…	
@@ -1079,6 +1081,9 @@ tooncraft	Name, category or kind
 tooncraft	Navigator	
 tooncraft	Nearest (hard edges)	
 tooncraft	Neighbours	
+tooncraft	Nest Next Shot Here	
+tooncraft	Nest {name} Here	
+tooncraft	Nested Shot Starts Here	
 tooncraft	New Area	
 tooncraft	New Drawing	
 tooncraft	New Folder	
@@ -1732,6 +1737,7 @@ tooncraft	Shot length
 tooncraft	Shot name	
 tooncraft	Shot {n}	
 tooncraft	Shots	
+tooncraft	Shots nested in this shot	
 tooncraft	Shots you open or save are listed here.	
 tooncraft	Shoulder	
 tooncraft	Show	
@@ -1753,6 +1759,7 @@ tooncraft	Show these keys
 tooncraft	Show this drawing at the current frame, leaving the frames after it as they are	
 tooncraft	Show this layer only where the layer below has paint	
 tooncraft	Show this layer's onion skin (when it is the current layer, or with onion skin on every layer)	
+tooncraft	Show this shot as a layer of the edited shot, from the current frame	
 tooncraft	Show this window at start	
 tooncraft	Show {category} brushes	
 tooncraft	Show {layer}	
@@ -1920,6 +1927,7 @@ tooncraft	The canvas stays in its place
 tooncraft	The colours of this shot's drawings are in this space.	
 tooncraft	The contour tool edits lines on a vector layer (Layers: Vector lines)	
 tooncraft	The current colour, half way	
+tooncraft	The current layer does not show another shot	
 tooncraft	The current layer has no effects	
 tooncraft	The current layer's drawing alone; draw here too	
 tooncraft	The current layer, from this frame	
