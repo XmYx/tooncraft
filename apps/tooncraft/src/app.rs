@@ -804,12 +804,18 @@ impl ToonApp {
         }
         if cli.camera_3d {
             // the bottom layer farthest back, each layer above it nearer; the camera turned a little
+            // and focused on the nearest layer
             let n = app.engine.project.layers.len();
             for layer in 0..n {
                 app.run(Command::SetLayerDepth { layer, depth: (n - 1 - layer) as f32 * 0.6 });
             }
-            app.run(Command::SetCameraTurn { frame: 0, pan: 14.0, tilt: -6.0, fov: tooncraft_doc::camera::DEFAULT_FOV, camera: 0 });
+            app.run(Command::SetCameraTurn { frame: 0, pan: 6.0, tilt: -4.0, fov: tooncraft_doc::camera::DEFAULT_FOV, camera: 0 });
+            // depth of field on the top (nearest) layer: the layers behind it soften
+            app.run(Command::SetCameraFocus { frame: 0, depth: 0.0, blur: 10.0, camera: 0 });
             app.workspace.raise(Pane::Camera);
+        }
+        if cli.figure {
+            crate::model_ui::demo(&mut app);
         }
         app.aids.vector_lines = cli.vector_lines;
         crate::colour_manage::display_from_prefs(&mut app);

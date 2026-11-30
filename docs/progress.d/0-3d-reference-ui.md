@@ -1,0 +1,1 @@
+- 2026-11-29: 3D references in the app: Layer ▸ Add Posable Figure and Add 3D Model…, the model on the canvas, and a 3D Reference section in the Layers panel for the look, the placement and the figure's joints.

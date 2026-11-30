@@ -465,6 +465,24 @@ pub enum Command {
         #[serde(default)]
         camera: usize,
     },
+    /// Set (or replace) the camera's depth of field at `frame`: layers at `depth` are sharp and
+    /// the rest blur with their distance from it, up to `blur` pixels for the far distance (0:
+    /// sharp). The camera is switched on.
+    SetCameraFocus {
+        frame: u32,
+        #[serde(default)]
+        depth: f32,
+        #[serde(default)]
+        blur: f32,
+        #[serde(default)]
+        camera: usize,
+    },
+    /// Remove the camera's focus key at `frame`.
+    RemoveCameraFocus {
+        frame: u32,
+        #[serde(default)]
+        camera: usize,
+    },
     /// Remove the camera's turn key at `frame`.
     RemoveCameraTurn {
         frame: u32,
@@ -1021,6 +1039,65 @@ pub enum Command {
     DeleteLayer {
         layer: usize,
     },
+    /// A new 3D reference layer at `index` (default: on top) named `name`: the model file at
+    /// `path` (glTF / GLB, OBJ or STL), or the built-in posable figure without one. It starts
+    /// centred on the canvas, 0.6 of its height tall.
+    AddModelLayer {
+        name: String,
+        #[serde(default)]
+        path: Option<String>,
+        #[serde(default)]
+        index: Option<usize>,
+    },
+    /// Place a 3D reference layer's model at `frame` (adds or replaces the key there): its centre
+    /// at canvas `x`, `y` at `depth`, turned by `pan`, `tilt` and `roll` (degrees), `size` canvas
+    /// pixels across.
+    SetModelKey {
+        layer: usize,
+        frame: u32,
+        x: f32,
+        y: f32,
+        #[serde(default)]
+        depth: f32,
+        #[serde(default)]
+        pan: f32,
+        #[serde(default)]
+        tilt: f32,
+        #[serde(default)]
+        roll: f32,
+        size: f32,
+    },
+    /// Remove a model's placement key at `frame` (its last key stays).
+    RemoveModelKey {
+        layer: usize,
+        frame: u32,
+    },
+    /// Turn one of the posable figure's joints at `frame` (degrees): `bend`, `twist` along the
+    /// limb, `swing` to the side. Keys the pose there.
+    SetModelJoint {
+        layer: usize,
+        frame: u32,
+        joint: tooncraft_doc::model3d::Joint,
+        #[serde(default)]
+        bend: f32,
+        #[serde(default)]
+        twist: f32,
+        #[serde(default)]
+        swing: f32,
+    },
+    /// Remove the figure's pose key at `frame`.
+    RemoveModelPose {
+        layer: usize,
+        frame: u32,
+    },
+    /// How a model is drawn (`shaded`, `lines`, `silhouette`) and its tint (straight RGB).
+    SetModelLook {
+        layer: usize,
+        #[serde(default)]
+        look: Option<tooncraft_doc::model3d::ModelLook>,
+        #[serde(default)]
+        tint: Option<[u8; 3]>,
+    },
     RenameLayer {
         layer: usize,
         name: String,
@@ -1453,6 +1530,22 @@ pub enum Command {
         shot: tooncraft_doc::shots::ShotId,
         to: usize,
     },
+    /// A new layer at the top showing another shot of the project (a nested sequence) from
+    /// frame `start`; refused when the shot would end up inside itself.
+    NestShot {
+        shot: tooncraft_doc::shots::ShotId,
+        #[serde(default)]
+        start: u32,
+        #[serde(default)]
+        looped: bool,
+    },
+    /// Change where a nested-sequence layer starts and whether it loops (`sequence: null`
+    /// makes it a normal layer again).
+    SetLayerSequence {
+        layer: usize,
+        #[serde(default)]
+        sequence: Option<tooncraft_doc::shots::Sequence>,
+    },
     /// Make the layer a guide (shown on screen to draw over, left out of every export), or not.
     SetLayerGuide {
         layer: usize,
@@ -1540,6 +1633,17 @@ fn edit_layers(e: &mut Engine, label: &str, edit: impl FnOnce(&mut Engine) -> Re
             Err(err)
         }
     }
+}
+
+/// Change layer `layer`'s model as one undo step (an error leaves it as it was).
+fn edit_model(e: &mut Engine, layer: usize, label: &str, edit: impl FnOnce(&mut tooncraft_doc::model3d::ModelLayer) -> Result<()>) -> Result<()> {
+    if e.project.layers.get(layer).is_some_and(|l| l.model.is_none()) {
+        return Err(EngineError::NotAModel(layer));
+    }
+    edit_layers(e, label, |e| {
+        let m = e.project.layer_mut(layer)?.model.as_mut().ok_or(EngineError::NotAModel(layer))?;
+        edit(m)
+    })
 }
 
 fn shot_length() -> u32 {
@@ -1813,6 +1917,9 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
         }
         Command::NewDrawing { layer, frame } => {
             e.check_unlocked(layer)?;
+            if let Some(l) = e.project.layers.get(layer).filter(|l| l.sequence.is_some()) {
+                return Err(EngineError::NestedLayer(l.name.clone()));
+            }
             frame_ok(e, frame)?;
             let before = Part::Layers(e.project.layers.clone());
             let id = e.project.add_drawing(None)?;
@@ -2008,6 +2115,20 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
                 c.enabled = true;
                 Ok(true)
             })
+        }
+        Command::SetCameraFocus { frame, depth, blur, camera } => {
+            frame_ok(e, frame)?;
+            cameras(e, "Camera focus", |p| {
+                let c = p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?;
+                if !c.set_focus(tooncraft_doc::FocusKey { frame, depth, blur }.sanitized()) {
+                    return Err(DocError::TooMany("camera focus keys"));
+                }
+                c.enabled = true;
+                Ok(true)
+            })
+        }
+        Command::RemoveCameraFocus { frame, camera } => {
+            cameras(e, "Remove camera focus", |p| Ok(p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?.remove_focus(frame)))
         }
         Command::RemoveCameraTurn { frame, camera } => {
             cameras(e, "Remove camera turn", |p| Ok(p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?.remove_turn(frame)))
@@ -2493,6 +2614,65 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             e.project.add_layer(&name, at)?;
             Ok(())
         }),
+        Command::AddModelLayer { name, path, index } => {
+            use tooncraft_doc::model3d::{MAX_SHOT_MODEL_TRIANGLES, ModelLayer, ModelSource};
+            let source = match path {
+                Some(path) => {
+                    let mesh = tooncraft_interop::model::read_model_file(std::path::Path::new(&path)).map_err(|err| EngineError::Import(err.to_string()))?;
+                    ModelSource::Mesh(std::sync::Arc::new(mesh))
+                }
+                None => ModelSource::Figure,
+            };
+            let adds = match &source {
+                ModelSource::Mesh(m) => m.triangles.len(),
+                ModelSource::Figure => 0,
+            };
+            if crate::layerops::model_triangles(&e.project) + adds > MAX_SHOT_MODEL_TRIANGLES {
+                return Err(EngineError::ModelsTooLarge);
+            }
+            let (w, h) = (e.project.width(), e.project.height());
+            edit_layers(e, "Add 3D reference", |e| {
+                let at = index.unwrap_or(e.project.layers.len());
+                let li = e.project.add_layer(&name, at)?;
+                e.project.layer_mut(li)?.model = Some(ModelLayer::new(source, w, h));
+                Ok(())
+            })
+        }
+        Command::SetModelKey { layer, frame, x, y, depth, pan, tilt, roll, size } => {
+            frame_ok(e, frame)?;
+            let (w, h) = (e.project.width(), e.project.height());
+            edit_model(e, layer, "Place model", |m| {
+                m.set_key(tooncraft_doc::model3d::ModelKey { frame, x, y, depth, pan, tilt, roll, size }.sanitized(w, h));
+                Ok(())
+            })
+        }
+        Command::RemoveModelKey { layer, frame } => edit_model(e, layer, "Remove model key", |m| {
+            m.remove_key(frame);
+            Ok(())
+        }),
+        Command::SetModelJoint { layer, frame, joint, bend, twist, swing } => {
+            frame_ok(e, frame)?;
+            edit_model(e, layer, "Pose figure", |m| {
+                if !matches!(m.source, tooncraft_doc::model3d::ModelSource::Figure) {
+                    return Err(EngineError::NotAFigure);
+                }
+                m.set_joint(frame, joint, [bend, twist, swing]);
+                Ok(())
+            })
+        }
+        Command::RemoveModelPose { layer, frame } => edit_model(e, layer, "Remove pose key", |m| {
+            m.remove_pose(frame);
+            Ok(())
+        }),
+        Command::SetModelLook { layer, look, tint } => edit_model(e, layer, "Model look", |m| {
+            if let Some(l) = look {
+                m.look = l;
+            }
+            if let Some(t) = tint {
+                m.tint = t;
+            }
+            Ok(())
+        }),
         Command::DeleteLayer { layer } => edit_layers(e, "Delete layer", |e| {
             e.project.delete_layer(layer)?;
             Ok(())
@@ -2892,6 +3072,32 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
         Command::RemoveShot { shot } => shots(e, "Remove shot", |p| p.remove_shot(shot).map(|_| ())),
         Command::RenameShot { shot, name } => shots(e, "Rename shot", |p| p.rename_shot(shot, &name)),
         Command::MoveShot { shot, to } => shots(e, "Move shot", |p| p.move_shot(shot, to)),
+        Command::NestShot { shot, start, looped } => {
+            let name = e.project.shot(shot).map(|s| s.name.clone()).ok_or(DocError::NoShot(shot.0))?;
+            if e.project.nesting_loops(shot) {
+                return Err(EngineError::NestLoop);
+            }
+            let start = start.min(e.project.length().saturating_sub(1));
+            edit_layers(e, "Nest shot", |e| {
+                let li = e.project.add_layer(&name, e.project.layers.len())?;
+                e.project.layer_mut(li)?.sequence = Some(tooncraft_doc::shots::Sequence { shot, start, looped });
+                Ok(())
+            })
+        }
+        Command::SetLayerSequence { layer, sequence } => {
+            let last = e.project.length().saturating_sub(1);
+            let sequence = sequence.map(|s| tooncraft_doc::shots::Sequence { start: s.start.min(last), ..s });
+            if let Some(s) = sequence {
+                e.project.shot(s.shot).ok_or(DocError::NoShot(s.shot.0))?;
+                if e.project.nesting_loops(s.shot) {
+                    return Err(EngineError::NestLoop);
+                }
+            }
+            edit_layers(e, "Nested shot", |e| {
+                e.project.layer_mut(layer)?.sequence = sequence;
+                Ok(())
+            })
+        }
         Command::SetLayerGuide { layer, guide } => edit_layers(e, "Guide layer", |e| {
             e.project.layer_mut(layer)?.guide = guide;
             Ok(())
