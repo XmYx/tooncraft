@@ -380,6 +380,10 @@ pub struct ToonApp {
     pub shape_drag: Option<((f32, f32), (f32, f32))>,
     /// Shape modes, lasso fill, gradient, symmetry, hold to straighten, grid snapping.
     pub aids: crate::draw_aids::DrawAids,
+    /// The Camera Capture window and its live source.
+    pub camera: crate::camera_capture::CameraUi,
+    /// The open shot's check-out (see [`crate::checkout`]).
+    pub checkout: crate::checkout::Checkout,
     /// The Clean Up Scans window.
     pub scan_ui: crate::scan_ui::ScanUi,
     /// The review pen and the Review panel's state.
@@ -563,6 +567,8 @@ impl ToonApp {
             shape: tooncraft_engine::shapes::ShapeKind::Line,
             shape_drag: None,
             aids: crate::draw_aids::DrawAids::default(),
+            camera: Default::default(),
+            checkout: crate::checkout::Checkout::default(),
             scan_ui: Default::default(),
             review: crate::review_ui::ReviewUi::default(),
             assets: crate::asset_library::Assets::default(),
@@ -594,6 +600,7 @@ impl ToonApp {
         }
         match cli.open.as_deref() {
             Some("preferences") => app.preferences.open = true,
+            Some("camera") => app.camera.open = true,
             Some("scans") => app.scan_ui.open = true,
             Some("colour") => app.colour_view.open = true,
             Some("pen") => {
@@ -650,6 +657,8 @@ impl ToonApp {
         {
             app.workspace.raise(Pane::from_name(name));
         }
+        // a shot opened at launch: someone else's check-out makes it read-only
+        crate::checkout::opened(&mut app);
         if cli.review {
             let f = app.frame;
             let (w, h) = (app.engine.project.width() as f32, app.engine.project.height() as f32);
@@ -790,6 +799,15 @@ impl ToonApp {
             app.run(Command::SetCameraKey { frame: last, x: w * 0.65, y: h * 0.55, zoom: 1.2, angle: -6.0, camera: 0 });
             app.tool = Tool::Transform;
         }
+        if cli.camera_3d {
+            // the bottom layer farthest back, each layer above it nearer; the camera turned a little
+            let n = app.engine.project.layers.len();
+            for layer in 0..n {
+                app.run(Command::SetLayerDepth { layer, depth: (n - 1 - layer) as f32 * 0.6 });
+            }
+            app.run(Command::SetCameraTurn { frame: 0, pan: 14.0, tilt: -6.0, fov: tooncraft_doc::camera::DEFAULT_FOV, camera: 0 });
+            app.workspace.raise(Pane::Camera);
+        }
         app.aids.vector_lines = cli.vector_lines;
         crate::colour_manage::display_from_prefs(&mut app);
         if cli.soft_proof {
@@ -912,7 +930,8 @@ impl ToonApp {
     }
 
     fn autosave_key(&self) -> String {
-        tooncraft_format::autosave::key_for(self.path.as_deref(), &self.engine.project.name)
+        // the project's name, not the edited shot's: switching shots keeps the same recovery copy
+        tooncraft_format::autosave::key_for(self.path.as_deref(), self.engine.project.project_name())
     }
 
     fn offer_recovery(&mut self) {
@@ -1270,6 +1289,7 @@ impl ToonApp {
         self.view_fitted = false;
         self.playback.stop();
         self.autosaved_changes = 0;
+        crate::checkout::opened(self);
     }
 
     pub fn save(&mut self) -> bool {
@@ -1291,7 +1311,11 @@ impl ToonApp {
     }
 
     pub fn save_to(&mut self, p: &Path) -> bool {
+        if !crate::checkout::may_save(self, p) {
+            return false;
+        }
         let old_key = self.autosave_key();
+        let before = self.path.clone();
         match tooncraft_format::save(p, &self.engine.project) {
             Ok(r) => {
                 self.engine.mark_saved();
@@ -1302,6 +1326,7 @@ impl ToonApp {
                     tooncraft_format::autosave::discard(dir, &self.autosave_key());
                 }
                 self.set_status(tlf!("Saved {file} ({size} KB)", file = p.display(), size = r.bytes / 1024));
+                crate::checkout::saved(self, before.as_deref());
                 true
             }
             Err(e) => {
@@ -1572,6 +1597,7 @@ impl ToonApp {
         crate::motion_record::tick(self, ctx);
         crate::camera_path::settle(self);
         self.autosave_tick();
+        crate::checkout::tick(self);
         // Sound: decode when the soundtrack changed, follow playback, scrub on frame changes.
         crate::mic::tick(self, ctx);
         self.sound.sync(&self.engine.project);
@@ -1719,7 +1745,7 @@ impl ToonApp {
                 crate::menus::context(
                     ui,
                     self,
-                    &["file.save", "file.save_as", "file.save_version", crate::menus::SEP, "file.import_images", "file.import_video"],
+                    &["file.save", "file.save_as", "file.save_version", crate::menus::SEP, "file.import_images", "file.import_video", "camera.open"],
                 );
                 ui.menu_button(tl!("Import from Other Apps"), |ui| {
                     if ui.button(tl!("Layers from PSD or OpenRaster…")).clicked()
@@ -2135,6 +2161,7 @@ impl ToonApp {
         crate::scene_menus::window(self, ctx);
         crate::unsaved::window(self, ctx);
         crate::canvas_tools::dialog(self, ctx);
+        crate::camera_capture::window(self, ctx);
         crate::scan_ui::window(self, ctx);
         crate::colour_manage::window(self, ctx);
         crate::tool_palettes::radial(self, ctx);

@@ -14,6 +14,7 @@ workspace = true
 
 [dependencies]
 tooncraft-raster = { workspace = true }
+craft-image-codecs = { workspace = true }
 tooncraft-vector = { workspace = true }
 tooncraft-brush = { workspace = true }
 tooncraft-doc = { workspace = true }
@@ -58,3 +59,5 @@ photocraft-tablet = { git = "https://github.com/storytold/photocraft", rev = "c3
 # event-loop builder (see display_session.rs). The suite's winit fork, patched in the workspace.
 [target.'cfg(target_os = "linux")'.dependencies]
 winit = { version = "0.30", default-features = false }
+# Camera capture through V4L2 (pure Rust, 0BSD); `camera_capture.rs` gates its use to Linux too.
+linuxvideo = "0.3.5"

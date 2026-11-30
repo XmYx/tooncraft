@@ -18,14 +18,20 @@ mod auto_paint_ui_tests;
 mod brush_editor;
 mod brush_library;
 mod brush_presets;
+mod camera_capture;
 mod camera_path;
 #[cfg(test)]
 mod camera_path_ui_tests;
+#[cfg(test)]
+mod camera_ui_tests;
 #[cfg(test)]
 mod cameras_ui_tests;
 mod canvas;
 mod canvas_header;
 mod canvas_tools;
+mod checkout;
+#[cfg(test)]
+mod checkout_ui_tests;
 mod clone_tool;
 #[cfg(test)]
 mod clone_ui_tests;
@@ -173,8 +179,13 @@ mod sheet;
 mod shell_chrome_ui_tests;
 #[cfg(test)]
 mod shell_ui_tests;
+mod shots_panel;
+#[cfg(test)]
+mod shots_ui_tests;
 mod sound;
 mod sound_panel;
+#[cfg(test)]
+mod space_ui_tests;
 mod start_screen;
 mod status_strip;
 #[cfg(test)]
@@ -209,6 +220,8 @@ mod tool_rail;
 mod top_bar;
 #[cfg(test)]
 mod touch_ui_tests;
+#[cfg(test)]
+mod track_ui_tests;
 #[cfg(test)]
 mod ui_tests;
 mod unsaved;
