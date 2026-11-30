@@ -65,10 +65,12 @@ hand a script can do.
 | `add_tip`, `add_tip_from_image` | `id`, `name`, `width`, `height`, `alpha`; or `id`, `path` |
 | `add_effect` | `layer`, `effect` (`enabled`, `kind` with a `type` such as `blur`, `drop_shadow`, `levels`, `mask`, `colour_key`, and its parameters, `keys`, `blend`, `mix`), optional `index` |
 | `set_effect`, `edit_effect`, `set_effect_key`, `remove_effect_key` | `layer`, `index`; `effect`; `frame` and `value` (`edit_effect` keys the frame when the effect has keys); `value` optional for `set_effect_key` |
+| `move_effect_keys`, `remove_effect_keys` | `layer`, `index` (the effect), `frames`; `move_effect_keys` also `by_frames`, optional `param` (a real-number parameter by name, such as `radius`) and `by_value`; refused whole like the other key moves |
 | `enable_effect`, `remove_effect`, `move_effect` | `layer`, `index` (+ `enabled`; `from` / `to` for `move_effect`) |
 | `set_opacity_key`, `remove_opacity_key` | `layer`, `frame` (+ `opacity` 0…1) |
 | `set_layer_matte` | `layer`, `matte` (`inside` / `outside`; absent: a normal layer) |
 | `set_layer_guide` | `layer`, `guide` (shown on screen to draw over, left out of every export and render; a video imported as a reference is one) |
+| `track_point` | `layer`, `from`, `to` (frames, 0-based), `x`, `y` (the point on frame `from`), optional `options` (`patch` half-size 2–64, `search` 1–256 px, `confidence` 0–1, `stabilise`), `peg` (an existing peg to key; default a new one called `name`, default "Track"): keys the peg with the point's move on each frame until the point is lost; one undo step |
 | `set_layer_reference` | `layer`, `reference` (the fill and the wand look at it with `reference: reference_layers`) |
 | `set_layer_adjustment` | `layer`, `adjustment` (its effects act on everything below it) |
 | `add_layer_mask` | `layer`, `invert` (optional): an empty painted mask; painting goes into it |

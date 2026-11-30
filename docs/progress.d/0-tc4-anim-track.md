@@ -1,0 +1,1 @@
+- 2026-11-29: Motion tracking: Pegs panel > Track a Point follows a picked point through the current layer and keys a peg with its move, or the opposite move to stabilise (`track_point`).
