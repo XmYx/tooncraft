@@ -1326,6 +1326,37 @@ pub enum Command {
         layer: usize,
         reference: bool,
     },
+    /// Add a new shot (one empty layer, this shot's canvas and frame rate) to the project's shot
+    /// list, at position `at` (the end when left out). The edited shot does not change.
+    AddShot {
+        name: String,
+        #[serde(default = "shot_length")]
+        length: u32,
+        #[serde(default)]
+        at: Option<usize>,
+    },
+    /// Add a copy of a shot right after it.
+    DuplicateShot {
+        shot: tooncraft_doc::shots::ShotId,
+        name: String,
+    },
+    /// Edit another shot of the project.
+    SwitchShot {
+        shot: tooncraft_doc::shots::ShotId,
+    },
+    /// Remove a shot that is not being edited.
+    RemoveShot {
+        shot: tooncraft_doc::shots::ShotId,
+    },
+    RenameShot {
+        shot: tooncraft_doc::shots::ShotId,
+        name: String,
+    },
+    /// Move a shot to position `to` in the shot list.
+    MoveShot {
+        shot: tooncraft_doc::shots::ShotId,
+        to: usize,
+    },
     /// Make the layer a guide (shown on screen to draw over, left out of every export), or not.
     SetLayerGuide {
         layer: usize,
@@ -1413,6 +1444,25 @@ fn edit_layers(e: &mut Engine, label: &str, edit: impl FnOnce(&mut Engine) -> Re
             Err(err)
         }
     }
+}
+
+fn shot_length() -> u32 {
+    48
+}
+
+/// A change to the shot list, as one undo step holding the whole project before it (drawing
+/// tiles are shared, so this is cheap).
+fn shots(e: &mut Engine, label: &str, f: impl FnOnce(&mut tooncraft_doc::Project) -> std::result::Result<(), DocError>) -> Result<()> {
+    if e.is_stroking() {
+        return Err(EngineError::Busy);
+    }
+    let before = Box::new(e.project.clone());
+    if let Err(x) = f(&mut e.project) {
+        e.project = *before;
+        return Err(x.into());
+    }
+    e.push(Entry { label: label.into(), parts: vec![Part::Whole(before)] });
+    Ok(())
 }
 
 fn reframe(e: &mut Engine, label: &str, width: u32, height: u32, dx: i64, dy: i64) -> Result<()> {
@@ -2522,6 +2572,17 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             e.project.layer_mut(layer)?.matte = matte;
             Ok(())
         }),
+        Command::AddShot { name, length, at } => shots(e, "Add shot", |p| p.add_shot(&name, length, at).map(|_| ())),
+        Command::DuplicateShot { shot, name } => shots(e, "Duplicate shot", |p| p.duplicate_shot(shot, &name).map(|_| ())),
+        Command::SwitchShot { shot } => {
+            if shot == e.project.shot_id {
+                return Ok(());
+            }
+            shots(e, "Switch shot", |p| p.switch_shot(shot))
+        }
+        Command::RemoveShot { shot } => shots(e, "Remove shot", |p| p.remove_shot(shot).map(|_| ())),
+        Command::RenameShot { shot, name } => shots(e, "Rename shot", |p| p.rename_shot(shot, &name)),
+        Command::MoveShot { shot, to } => shots(e, "Move shot", |p| p.move_shot(shot, to)),
         Command::SetLayerGuide { layer, guide } => edit_layers(e, "Guide layer", |e| {
             e.project.layer_mut(layer)?.guide = guide;
             Ok(())

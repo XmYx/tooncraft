@@ -27,6 +27,7 @@ pub mod pose;
 pub mod render;
 pub mod review;
 pub mod rulers;
+pub mod shots;
 pub mod sound;
 pub mod symmetry;
 pub mod timing;
@@ -138,6 +139,12 @@ pub enum DocError {
     KeyInTheWay(u32),
     #[error("a key cannot move before the first frame")]
     KeyBeforeStart,
+    #[error("there is no shot {0}")]
+    NoShot(u64),
+    #[error("a project can have at most {} shots", shots::MAX_SHOTS)]
+    TooManyShots,
+    #[error("the shot being edited cannot be removed; switch to another shot first")]
+    CurrentShot,
     #[error("too many {0} (at most 10000)")]
     TooMany(&'static str),
     #[error("no keys were given to move")]
@@ -549,6 +556,11 @@ pub struct Project {
     pub comp: comp::CompGraph,
     /// Named poses of pegs, to put back on any frame.
     pub poses: Vec<pose::Pose>,
+    /// This shot's id in the project's shot list.
+    pub shot_id: shots::ShotId,
+    /// The project's shot list, with the other shots waiting in it (see [`shots`]); empty for a
+    /// project of one shot.
+    pub shots: Vec<shots::Shot>,
     /// Comments on frames and notes drawn over them; never rendered (see [`review`]).
     pub review: review::Review,
     next_drawing: u64,
@@ -584,6 +596,8 @@ impl PartialEq for Project {
             && self.deep == o.deep
             && self.comp == o.comp
             && self.poses == o.poses
+            && self.shot_id == o.shot_id
+            && self.shots == o.shots
             && self.review == o.review
     }
 }
@@ -630,6 +644,8 @@ impl Project {
             deep: false,
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
+            shot_id: shots::ShotId::default(),
+            shots: Vec::new(),
             review: review::Review::default(),
             light_table: LightTable::default(),
             sounds: Vec::new(),
@@ -671,6 +687,8 @@ impl Project {
             deep: false,
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
+            shot_id: shots::ShotId::default(),
+            shots: Vec::new(),
             review: review::Review::default(),
             light_table: LightTable::default(),
             sounds: Vec::new(),
