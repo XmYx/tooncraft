@@ -81,12 +81,18 @@ jobs:
             hdiutil verify "$dmg"
             mnt=$(mktemp -d)
             hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg"
-            app=$(find "$mnt" -maxdepth 1 -name '*.app' | head -1)
-            codesign --verify --strict --deep --verbose=2 "$app"
+            # Copy the app out as a user dragging it to Applications would, then check that copy.
+            # Not --strict: `hdiutil makehybrid -hfs` gives every file on the volume a
+            # com.apple.FinderInfo attribute, which only --strict rejects. package.sh has already
+            # verified the app with --strict before building the image.
+            apps=$(mktemp -d)
+            ditto "$mnt/ToonCraft.app" "$apps/ToonCraft.app"
+            hdiutil detach "$mnt"
+            app="$apps/ToonCraft.app"
+            codesign --verify --deep --verbose=2 "$app"
             lipo -info "$app/Contents/MacOS/ToonCraft"
             lipo "$app/Contents/MacOS/ToonCraft" -verify_arch arm64 x86_64
             "$app/Contents/MacOS/ToonCraft" --version
-            hdiutil detach "$mnt"
           done
       - uses: actions/upload-artifact@v7.0.2
         with:
