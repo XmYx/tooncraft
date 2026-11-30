@@ -234,3 +234,43 @@ fn camera_and_opacity_keys_move_and_go_as_one_undo_step_each() {
     assert_eq!(e.project, before, "refusals change nothing");
     assert_eq!(e.undo_len(), depth, "and push no undo step");
 }
+
+fn blur(radius: f32) -> tooncraft_fx::EffectKind {
+    tooncraft_fx::EffectKind::Blur { radius }
+}
+
+fn effect_keys(e: &Engine) -> Vec<(u32, f32)> {
+    e.project.layers[0].effects[0].keys.iter().map(|k| (k.frame, crate::effect_params::param(&k.value, "radius").unwrap_or(-1.0))).collect()
+}
+
+#[test]
+fn effect_keys_move_in_time_and_value_as_one_undo_step() {
+    let mut e = Engine::new(Project::new("C", 64, 64, 24, 40).unwrap());
+    e.apply(Command::AddEffect { layer: 0, effect: tooncraft_fx::Effect::new(blur(2.0)), index: None }).unwrap();
+    e.apply(Command::SetEffectKey { layer: 0, index: 0, frame: 0, value: Some(blur(2.0)) }).unwrap();
+    e.apply(Command::SetEffectKey { layer: 0, index: 0, frame: 10, value: Some(blur(8.0)) }).unwrap();
+    let depth = e.undo_len();
+    let cmd: Command =
+        serde_json::from_str(r#"{"cmd":"move_effect_keys","layer":0,"index":0,"frames":[10],"by_frames":-2,"param":"radius","by_value":1.0}"#).unwrap();
+    e.apply(cmd).unwrap();
+    assert_eq!(effect_keys(&e), [(0, 2.0), (8, 9.0)]);
+    assert_eq!(e.undo_len(), depth + 1);
+    let before = e.project.clone();
+    // refused whole: onto a key that stays, before the start, an unknown or non-number parameter
+    for bad in [
+        Command::MoveEffectKeys { layer: 0, index: 0, frames: vec![8], by_frames: -8, param: None, by_value: 0.0 },
+        Command::MoveEffectKeys { layer: 0, index: 0, frames: vec![0], by_frames: -1, param: None, by_value: 0.0 },
+        Command::MoveEffectKeys { layer: 0, index: 0, frames: vec![8], by_frames: 0, param: Some("nope".into()), by_value: 1.0 },
+        Command::MoveEffectKeys { layer: 0, index: 0, frames: vec![3], by_frames: 1, param: None, by_value: 0.0 },
+        Command::MoveEffectKeys { layer: 0, index: 4, frames: vec![8], by_frames: 1, param: None, by_value: 0.0 },
+    ] {
+        assert!(e.apply(bad.clone()).is_err(), "{bad:?}");
+    }
+    assert_eq!(e.project, before, "refusals change nothing");
+    e.apply(Command::RemoveEffectKeys { layer: 0, index: 0, frames: vec![0, 8] }).unwrap();
+    assert!(effect_keys(&e).is_empty());
+    assert!(e.apply(Command::RemoveEffectKeys { layer: 0, index: 0, frames: vec![0] }).is_err(), "nothing to remove");
+    e.undo().unwrap();
+    e.undo().unwrap();
+    assert_eq!(effect_keys(&e), [(0, 2.0), (10, 8.0)]);
+}

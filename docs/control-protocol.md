@@ -36,6 +36,7 @@ hand a script can do.
 | `shape` | `layer`, `frame`, `brush`, `shape` (line / rectangle / ellipse), `from`, `to`, `constrain` |
 | `fill_all_frames` | as `fill`, without `frame` |
 | `set_camera_key`, `remove_camera_key`, `set_camera` | `frame`, `x`, `y`, `zoom`, `angle` (degrees); `enabled` |
+| `set_camera_turn`, `remove_camera_turn` | `frame`; `pan` (degrees, right), `tilt` (degrees, up, at most 89), `fov` (lens in degrees across the width, 5 to 150; 53.13, the default, is the flat camera's); optional `camera`. A turned camera films each layer as a card at its depth; turn keys ease between frames like camera keys. At most 10000 turn keys |
 | `add_camera`, `rename_camera`, `remove_camera`, `set_camera_cut`, `remove_camera_cut` | `add_camera`: `name`, optional `from` (a camera to copy); `rename_camera`: `camera`, `name`; `remove_camera`: `camera` (not 0; its cuts go, later cameras move down one); `set_camera_cut`: `frame`, `camera` (from that frame on, film through it); `remove_camera_cut`: `frame`. `set_camera_key`, `remove_camera_key`, `set_camera`, `add_camera_shake` and `remove_camera_shake` take an optional `camera` (0, the main camera, by default). At most 32 cameras besides the main one and 2000 cuts |
 | `move_camera_keys`, `remove_camera_keys`, `move_opacity_keys`, `remove_opacity_keys` | `move_camera_keys`: `camera` (default 0), `frames`, `by_frames`, optional `value` (`x`, `y`, `zoom`, `angle`) and `by_value`; `move_opacity_keys`: `layer`, `frames`, `by_frames`, `by_value`; the `remove_` forms take `frames` (and `camera` or `layer`). A move is refused whole when a key would leave the shot or land on a key that is not moving |
 | `import_boards` | `path` (a `.boardcraft` file), `frame` (start, default 0), `camera` (default true) |
@@ -63,10 +64,12 @@ hand a script can do.
 | `add_tip`, `add_tip_from_image` | `id`, `name`, `width`, `height`, `alpha`; or `id`, `path` |
 | `add_effect` | `layer`, `effect` (`enabled`, `kind` with a `type` such as `blur`, `drop_shadow`, `levels`, `mask`, `colour_key`, and its parameters, `keys`, `blend`, `mix`), optional `index` |
 | `set_effect`, `edit_effect`, `set_effect_key`, `remove_effect_key` | `layer`, `index`; `effect`; `frame` and `value` (`edit_effect` keys the frame when the effect has keys); `value` optional for `set_effect_key` |
+| `move_effect_keys`, `remove_effect_keys` | `layer`, `index` (the effect), `frames`; `move_effect_keys` also `by_frames`, optional `param` (a real-number parameter by name, such as `radius`) and `by_value`; refused whole like the other key moves |
 | `enable_effect`, `remove_effect`, `move_effect` | `layer`, `index` (+ `enabled`; `from` / `to` for `move_effect`) |
 | `set_opacity_key`, `remove_opacity_key` | `layer`, `frame` (+ `opacity` 0…1) |
 | `set_layer_matte` | `layer`, `matte` (`inside` / `outside`; absent: a normal layer) |
 | `set_layer_guide` | `layer`, `guide` (shown on screen to draw over, left out of every export and render; a video imported as a reference is one) |
+| `track_point` | `layer`, `from`, `to` (frames, 0-based), `x`, `y` (the point on frame `from`), optional `options` (`patch` half-size 2–64, `search` 1–256 px, `confidence` 0–1, `stabilise`), `peg` (an existing peg to key; default a new one called `name`, default "Track"): keys the peg with the point's move on each frame until the point is lost; one undo step |
 | `set_layer_reference` | `layer`, `reference` (the fill and the wand look at it with `reference: reference_layers`) |
 | `set_layer_adjustment` | `layer`, `adjustment` (its effects act on everything below it) |
 | `add_layer_mask` | `layer`, `invert` (optional): an empty painted mask; painting goes into it |

@@ -8,6 +8,10 @@ use tooncraft_raster::fill::FillOptions;
 use crate::undo::{Entry, Part};
 use crate::{Engine, EngineError, Result};
 
+fn default_fov() -> f32 {
+    tooncraft_doc::camera::DEFAULT_FOV
+}
+
 /// What the fill bucket looks at to find the area.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -447,6 +451,26 @@ pub enum Command {
         #[serde(default)]
         camera: usize,
     },
+    /// Set (or replace) the camera's 3D turn at `frame`: `pan` turns it right (degrees), `tilt` up,
+    /// `fov` its lens in degrees across the width (53.13, the default, is the flat camera's). The
+    /// camera is switched on; a turned camera films each layer as a card at its depth.
+    SetCameraTurn {
+        frame: u32,
+        #[serde(default)]
+        pan: f32,
+        #[serde(default)]
+        tilt: f32,
+        #[serde(default = "default_fov")]
+        fov: f32,
+        #[serde(default)]
+        camera: usize,
+    },
+    /// Remove the camera's turn key at `frame`.
+    RemoveCameraTurn {
+        frame: u32,
+        #[serde(default)]
+        camera: usize,
+    },
     /// Remove the camera key at `frame`.
     RemoveCameraKey {
         frame: u32,
@@ -486,6 +510,23 @@ pub enum Command {
         name: String,
         #[serde(default)]
         parent: Option<PegId>,
+    },
+    /// Follow the point (`x`, `y`) of `layer`'s pictures from frame `from` to `to` and key `peg`
+    /// (a new peg called `name` when left out) with its move, so drawings hung from the peg
+    /// follow the footage; `options.stabilise` keys the opposite move. Stops where the point is
+    /// lost. One undo step.
+    TrackPoint {
+        layer: usize,
+        from: u32,
+        to: u32,
+        x: f32,
+        y: f32,
+        #[serde(default)]
+        options: crate::track::TrackOptions,
+        #[serde(default)]
+        peg: Option<PegId>,
+        #[serde(default = "track_name")]
+        name: String,
     },
     /// Add a peg and hang `layer` from it, as one undo step.
     AddPegForLayer {
@@ -1195,6 +1236,24 @@ pub enum Command {
         index: usize,
         frame: u32,
     },
+    /// Move several keys of an effect together in time, adding `by_value` to the real-number
+    /// parameter `param` (by name, see [`crate::effect_params`]) when one is given. Refused whole.
+    MoveEffectKeys {
+        layer: usize,
+        index: usize,
+        frames: Vec<u32>,
+        #[serde(default)]
+        by_frames: i64,
+        #[serde(default)]
+        param: Option<String>,
+        #[serde(default)]
+        by_value: f32,
+    },
+    RemoveEffectKeys {
+        layer: usize,
+        index: usize,
+        frames: Vec<u32>,
+    },
     /// Switch an effect on or off.
     EnableEffect {
         layer: usize,
@@ -1401,6 +1460,11 @@ fn cameras(e: &mut Engine, label: &str, edit: impl FnOnce(&mut tooncraft_doc::Pr
             Err(err.into())
         }
     }
+}
+
+/// The name of the peg a track makes when none is given.
+fn track_name() -> String {
+    "Track".into()
 }
 
 /// Run `edit` on the project's pegs as one undo step; on error the pegs are restored.
@@ -1719,6 +1783,20 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
                 Ok(true)
             })
         }
+        Command::SetCameraTurn { frame, pan, tilt, fov, camera } => {
+            frame_ok(e, frame)?;
+            cameras(e, "Camera turn", |p| {
+                let c = p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?;
+                if !c.set_turn(tooncraft_doc::TurnKey { frame, pan, tilt, fov }.sanitized()) {
+                    return Err(DocError::TooMany("camera turn keys"));
+                }
+                c.enabled = true;
+                Ok(true)
+            })
+        }
+        Command::RemoveCameraTurn { frame, camera } => {
+            cameras(e, "Remove camera turn", |p| Ok(p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?.remove_turn(frame)))
+        }
         Command::RemoveCameraKey { frame, camera } => {
             cameras(e, "Remove camera key", |p| Ok(p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?.remove(frame)))
         }
@@ -1774,6 +1852,7 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             Ok(p.camera_cuts.len() != before)
         }),
         Command::AddPeg { name, parent } => pegs(e, "Add peg", |p| p.add_peg(&name, parent).map(|_| ())),
+        Command::TrackPoint { layer, from, to, x, y, options, peg, name } => crate::track::run(e, layer, from, to, x, y, options, peg, &name).map(|_| ()),
         Command::AddPegForLayer { layer, name } => {
             e.project.layer(layer)?;
             let parts = vec![Part::Layers(e.project.layers.clone()), Part::Pegs(e.project.pegs.clone())];
@@ -2380,6 +2459,22 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             fx.set_key(frame, v)
         }),
         Command::RemoveEffectKey { layer, index, frame } => crate::effects::edit(e, layer, index, "Remove effect key", |fx| fx.remove_key(frame)),
+        Command::MoveEffectKeys { layer, index, frames, by_frames, param, by_value } => {
+            let last = e.project.length().saturating_sub(1);
+            let label = if by_frames == 0 { "Change key values" } else { "Move keys" };
+            let mut outcome = Ok(());
+            let r = crate::effects::edit(e, layer, index, label, |fx| {
+                outcome = crate::effect_params::move_keys(fx, &frames, by_frames, param.as_deref(), by_value, last);
+                outcome.is_ok()
+            });
+            outcome.and(r)
+        }
+        Command::RemoveEffectKeys { layer, index, frames } => crate::effects::edit(e, layer, index, "Remove effect keys", |fx| {
+            let set: std::collections::BTreeSet<u32> = frames.iter().copied().take(tooncraft_fx::MAX_KEYS).collect();
+            let before = fx.keys.len();
+            fx.keys.retain(|k| !set.contains(&k.frame));
+            fx.keys.len() != before
+        }),
         Command::EnableEffect { layer, index, enabled } => crate::effects::edit(e, layer, index, "Effect on / off", |fx| {
             fx.enabled = enabled;
             true

@@ -17,6 +17,7 @@ tooncraft	2 frames
 tooncraft	25 %	
 tooncraft	3 Each Side	
 tooncraft	3 frames	
+tooncraft	3D turn	
 tooncraft	4 frames	
 tooncraft	5 Each Side	
 tooncraft	5 frames	
@@ -124,6 +125,8 @@ tooncraft	Alt+click sets a new source
 tooncraft	Alt+click where to copy from first	
 tooncraft	Alt+click where to copy from, then paint	
 tooncraft	Amount	
+tooncraft	Amount across	
+tooncraft	Amount down	
 tooncraft	An animated tip: the image is this many pictures side by side	
 tooncraft	An image under the drawing, locked and faded, shown for the whole shot	
 tooncraft	Angle	
@@ -148,6 +151,7 @@ tooncraft	Apply Skew
 tooncraft	Arguments	
 tooncraft	Around	
 tooncraft	Arrange	
+tooncraft	Arrow keys look around the scene, plus and minus come nearer or go back; Reset View in the panel goes back to the start.	
 tooncraft	As a GIMP palette (.gpl)	
 tooncraft	As a gradient swatch in the palette shown	
 tooncraft	Asset Library	
@@ -183,6 +187,7 @@ tooncraft	Blend
 tooncraft	Blend mode	
 tooncraft	Bloat	
 tooncraft	Blue	
+tooncraft	Blur	
 tooncraft	BoardCraft Board or Animatic…	
 tooncraft	Body	
 tooncraft	Both tips	
@@ -211,6 +216,7 @@ tooncraft	Build Compositing Graph From Layers
 tooncraft	Build From Layers	
 tooncraft	Build the frame from the graph instead of stacking the layers	
 tooncraft	Build the graph from the layers or add nodes first	
+tooncraft	Building the scene…	
 tooncraft	Built-in brushes cannot be changed; duplicate one to make your own	
 tooncraft	Burn in the shot, frame and timecode	
 tooncraft	By	
@@ -225,6 +231,7 @@ tooncraft	Camera Capture
 tooncraft	Camera Capture…	
 tooncraft	Camera Keys	
 tooncraft	Camera key at frame {frame} moved	
+tooncraft	Camera keyed at frame {n} from the Space view	
 tooncraft	Camera keys ease in and out of each other	
 tooncraft	Camera look	
 tooncraft	Camera move cancelled	
@@ -258,6 +265,12 @@ tooncraft	Chalk
 tooncraft	Chalks	
 tooncraft	Change every frame	
 tooncraft	Change {what}	
+tooncraft	Check In	
+tooncraft	Check Out	
+tooncraft	Check-out released without saving	
+tooncraft	Checked in; this version is also kept as {file}	
+tooncraft	Checked out by {artist} on {machine} since {time} ({age} ago)	
+tooncraft	Checked out: the shot is yours until you check it in	
 tooncraft	Choose Change, then press the new key. Escape cancels.	
 tooncraft	Choose Folder…	
 tooncraft	Choose a brush tool first	
@@ -291,8 +304,10 @@ tooncraft	Clear {mouth}
 tooncraft	Click a node in the Compositing panel first	
 tooncraft	Click an area to select the pixels like it	
 tooncraft	Click or drag to move the view there; the arrow keys move it too.	
+tooncraft	Click the Point on the Canvas…	
 tooncraft	Click the canvas to pick a colour (Alt+click with any brush)	
 tooncraft	Click the canvas to place text; Enter places it at the keyboard pen	
+tooncraft	Click the point to track on the canvas (Escape cancels)	
 tooncraft	Click to place points; Enter or double-click finishes	
 tooncraft	Click to zoom in, Alt+click to zoom out, drag left or right to zoom smoothly	
 tooncraft	Clip to Layer Below	
@@ -339,7 +354,9 @@ tooncraft	Composite
 tooncraft	Compositing	
 tooncraft	Compositing: the canvas as the viewer, the compositing graph and effects beside it	
 tooncraft	Concentric ruler	
+tooncraft	Confidence	
 tooncraft	Contour	
+tooncraft	Contrast	
 tooncraft	Convert every colour of the shot into an ICC profile from a file	
 tooncraft	Convert to	
 tooncraft	Convert to Profile File…	
@@ -511,11 +528,14 @@ tooncraft	Edit
 tooncraft	Edit Decisions (OpenTimelineIO)…	
 tooncraft	Edit Stops	
 tooncraft	Edit Swatch…	
+tooncraft	Edit a copy that is saved somewhere else	
 tooncraft	Edit palette	
 tooncraft	Edit swatch	
 tooncraft	Edit the curve of {source}	
 tooncraft	Editing	
 tooncraft	Effect	
+tooncraft	Effect Keys	
+tooncraft	Effect settings change evenly between keys	
 tooncraft	Effect stack	
 tooncraft	Effects	
 tooncraft	Effects on {layer}, frame {frame}	
@@ -571,6 +591,7 @@ tooncraft	Fade to transparent
 tooncraft	Favourites	
 tooncraft	Feather	
 tooncraft	Field Guide	
+tooncraft	Field of view across the frame; 53.1° films the flat camera's view	
 tooncraft	File	
 tooncraft	File {name}	
 tooncraft	Fill	
@@ -582,6 +603,8 @@ tooncraft	Fill the area under the click
 tooncraft	Fill the canvas	
 tooncraft	Filled	
 tooncraft	Film	
+tooncraft	Film from Here	
+tooncraft	Film from here	
 tooncraft	Filming…	
 tooncraft	Find	
 tooncraft	Find Command	
@@ -598,7 +621,10 @@ tooncraft	First frame
 tooncraft	Fit	
 tooncraft	Fit / actual size	
 tooncraft	Fit Curve to My Hand	
+tooncraft	Fit Curves View	
+tooncraft	Fit View	
 tooncraft	Fit inside the canvas	
+tooncraft	Fit the view to the chosen keys, or to every key (F)	
 tooncraft	Fit to Window	
 tooncraft	Flat	
 tooncraft	Flatten	
@@ -633,6 +659,8 @@ tooncraft	Folder for the scene
 tooncraft	Folder {name}	
 tooncraft	Folder {n}	
 tooncraft	Folder: {folder}	
+tooncraft	Follow the point through the current layer from this frame and key a new peg with its move	
+tooncraft	Following every key; the wheel zooms, a drag on empty graph chooses keys	
 tooncraft	Font	
 tooncraft	For review copies: a bar along the bottom of every frame	
 tooncraft	Format	
@@ -694,6 +722,7 @@ tooncraft	Go To
 tooncraft	Go To Frame	
 tooncraft	Go back to just after this step	
 tooncraft	Go to Line	
+tooncraft	Go to the first frame to track from, before the last one	
 tooncraft	Go to the frame	
 tooncraft	Gradient	
 tooncraft	Gradient added to the palette	
@@ -723,12 +752,14 @@ tooncraft	Guide layer
 tooncraft	Guides on a layer above	
 tooncraft	HD, 24 fps	
 tooncraft	Half size	
+tooncraft	Half the side of the square of picture that is followed	
 tooncraft	Hand	
 tooncraft	Hand-drawn, frame-by-frame animation. Part of the ArtCraft Crafting Apps.	
 tooncraft	Handle 1 time	
 tooncraft	Handle 1 value	
 tooncraft	Handle 2 time	
 tooncraft	Handle 2 value	
+tooncraft	Hang the footage from the peg to hold the tracked point still	
 tooncraft	Hangs from	
 tooncraft	Hard edges	
 tooncraft	Hard eraser	
@@ -761,6 +792,8 @@ tooncraft	Hold one frame shorter
 tooncraft	Hold the blink two frames longer, and open the eyes wider here.	
 tooncraft	Hold the pen still at the end of a stroke to turn it into a clean line or ellipse	
 tooncraft	Hold to straighten	
+tooncraft	How alike the patch must stay; below it the point counts as lost	
+tooncraft	How far from where it is expected the point is looked for each frame: raise it for fast moves	
 tooncraft	How many frames this drawing is shown (1 to 9 in the sheet)	
 tooncraft	How much darker than the paper a mark must be to stay: higher removes more grain and smudges	
 tooncraft	How much the colour already on the layer mixes into the paint; 0 keeps the paint pure	
@@ -829,6 +862,7 @@ tooncraft	Jitter
 tooncraft	Joints	
 tooncraft	Keep Editing	
 tooncraft	Keep Overlap	
+tooncraft	Keep Read-Only	
 tooncraft	Keep in place	
 tooncraft	Keep proportions	
 tooncraft	Keep the bottom in place	
@@ -854,6 +888,7 @@ tooncraft	Key clip {n} volume here
 tooncraft	Key colour	
 tooncraft	Key drawings only	
 tooncraft	Key opacity here	
+tooncraft	Key the camera's pan, tilt and lens at this frame	
 tooncraft	Key the pose's pegs on the current frame	
 tooncraft	Key {name} here	
 tooncraft	Keyboard Shortcuts	
@@ -905,6 +940,7 @@ tooncraft	Left and right
 tooncraft	Length	
 tooncraft	Length (0: to the end)	
 tooncraft	Lengthen the shot to fit the video	
+tooncraft	Lens	
 tooncraft	Lens flare	
 tooncraft	Let other programs control ToonCraft	
 tooncraft	Letter spacing	
@@ -954,6 +990,7 @@ tooncraft	Lock {name}
 tooncraft	Log	
 tooncraft	Look Again	
 tooncraft	Look at	
+tooncraft	Look at the shot from the front, a little from above	
 tooncraft	Look for cameras again (after plugging one in)	
 tooncraft	Looking for cameras…	
 tooncraft	Loop	
@@ -1138,13 +1175,22 @@ tooncraft	No such layer
 tooncraft	No symmetry	
 tooncraft	No tool {key}: its script or plugin is gone or turned off	
 tooncraft	No video chosen	
+tooncraft	Nobody else has the shot checked out	
 tooncraft	Node {node} at frame {frame}	
 tooncraft	None	
 tooncraft	Normal	
 tooncraft	Normals	
 tooncraft	Not a matte	
 tooncraft	Not added to the asset library: {error}	
+tooncraft	Not checked in: {error}	
+tooncraft	Not checked in: {error}. Use Save As to keep your work.	
+tooncraft	Not checked out: {error}	
 tooncraft	Not loaded: {error}	
+tooncraft	Not released: {error}	
+tooncraft	Not saved: {error}	
+tooncraft	Not saved: {who}	
+tooncraft	Not saved: {who}. Use Save As to keep your work.	
+tooncraft	Not taken over: {error}	
 tooncraft	Note colour	
 tooncraft	Note for frame {n}	
 tooncraft	Note width	
@@ -1167,6 +1213,7 @@ tooncraft	OK
 tooncraft	Off	
 tooncraft	Off: that colour everywhere in the picture	
 tooncraft	Off: the layers are stacked as usual.	
+tooncraft	Offset	
 tooncraft	Offset X	
 tooncraft	Offset Y	
 tooncraft	Offset {n} is out of range: use −{max} to +{max}, not 0	
@@ -1208,7 +1255,9 @@ tooncraft	Open Palette…
 tooncraft	Open Recent	
 tooncraft	Open Script…	
 tooncraft	Open Stack…	
+tooncraft	Open a Copy	
 tooncraft	Open a picture to draw from	
+tooncraft	Open the Curves panel first	
 tooncraft	Open the Demo Shot	
 tooncraft	Open the menu on a brush	
 tooncraft	Open the menu on a library item	
@@ -1285,6 +1334,7 @@ tooncraft	Paste Reversed
 tooncraft	Paste as New Drawings	
 tooncraft	Paste frames, moving later frames right	
 tooncraft	Pasted	
+tooncraft	Patch size (px)	
 tooncraft	Pattern along the stroke	
 tooncraft	Pause	
 tooncraft	Peg	
@@ -1308,6 +1358,8 @@ tooncraft	Perspective, one point
 tooncraft	Perspective, three points	
 tooncraft	Perspective, two points	
 tooncraft	Pick Colour Here	
+tooncraft	Pick Point on Canvas	
+tooncraft	Pick Point to Track	
 tooncraft	Pick another colour first	
 tooncraft	Pick colour	
 tooncraft	Picked #{hex}	
@@ -1344,6 +1396,10 @@ tooncraft	Playback speed; the sound plays only at 100 %
 tooncraft	Playback starts here	
 tooncraft	Played {name}: {n} steps as one undo step	
 tooncraft	Plugins	
+tooncraft	Point X	
+tooncraft	Point Y	
+tooncraft	Point picking cancelled	
+tooncraft	Point to track: {x}, {y}	
 tooncraft	Point {n} X	
 tooncraft	Point {n} in	
 tooncraft	Point {n} out	
@@ -1391,6 +1447,7 @@ tooncraft	Pucker (U W Q)
 tooncraft	Pull its points towards their neighbours	
 tooncraft	Purge Unused Drawings	
 tooncraft	Push	
+tooncraft	Put the camera where this view stands, looking the same way (a camera key and a turn key)	
 tooncraft	Put the current layer in a new folder inside its folder	
 tooncraft	Put the cursor on line {n}	
 tooncraft	Put this brush's own settings back (the colour stays)	
@@ -1465,6 +1522,7 @@ tooncraft	Reference layers
 tooncraft	Reference picture {name}: click, or arrows and Enter, to pick a colour	
 tooncraft	Reference {name} open: click it to pick a colour	
 tooncraft	Relative colorimetric	
+tooncraft	Release Check-Out	
 tooncraft	Reload	
 tooncraft	Reload Library	
 tooncraft	Remove	
@@ -1478,6 +1536,7 @@ tooncraft	Remove Marker
 tooncraft	Remove Marker Here	
 tooncraft	Remove Sound	
 tooncraft	Remove Transform Key	
+tooncraft	Remove Turn Key	
 tooncraft	Remove Unused Drawings	
 tooncraft	Remove clip {n}	
 tooncraft	Remove clip {n} volume key	
@@ -1515,7 +1574,9 @@ tooncraft	Reset Panel
 tooncraft	Reset Panels	
 tooncraft	Reset Rotation	
 tooncraft	Reset Shift	
+tooncraft	Reset Space View	
 tooncraft	Reset Tool Settings	
+tooncraft	Reset View	
 tooncraft	Reset Workspace	
 tooncraft	Reset {what}	
 tooncraft	Resize	
@@ -1579,14 +1640,19 @@ tooncraft	Save as Preset
 tooncraft	Save new version	
 tooncraft	Save the script (asks where the first time)	
 tooncraft	Save the shot before quitting?	
+tooncraft	Save the shot first	
+tooncraft	Save the shot first: a check-out needs its file	
 tooncraft	Save this layer's effects to a file (.toonfx)	
 tooncraft	Save to Library	
+tooncraft	Saved as a new file; the check-out of {file} was given back	
 tooncraft	Saved brush {name}	
 tooncraft	Saved to the library as {name}	
 tooncraft	Saved workspace {name}	
 tooncraft	Saved {file}	
 tooncraft	Saved {file} ({size} KB)	
 tooncraft	Saved {n} steps to {file}	
+tooncraft	Saved, but the check-out lock could not be updated: {error}	
+tooncraft	Scale	
 tooncraft	Scale 200 %	
 tooncraft	Scale 50 %	
 tooncraft	Scale X	
@@ -1608,6 +1674,7 @@ tooncraft	Scripts: {scripts}; plugins: {plugins}
 tooncraft	Search	
 tooncraft	Search brushes	
 tooncraft	Search commands	
+tooncraft	Search reach (px)	
 tooncraft	Second View	
 tooncraft	Second tip	
 tooncraft	Second tip copies	
@@ -1633,14 +1700,17 @@ tooncraft	Selected {n} pixels
 tooncraft	Selection	
 tooncraft	Send	
 tooncraft	Send reply to comment {n}	
+tooncraft	Set Camera Turn Key	
 tooncraft	Set In	
 tooncraft	Set Key	
 tooncraft	Set Loop In Here	
 tooncraft	Set Loop Out Here	
 tooncraft	Set Name	
 tooncraft	Set Out	
+tooncraft	Set Turn Key	
 tooncraft	Set a camera key at the current frame with its values there	
 tooncraft	Set a key at the current frame with the peg's values there	
+tooncraft	Set an effect key at the current frame with the effect's settings there	
 tooncraft	Set an opacity key at the current frame with the layer's opacity there	
 tooncraft	Set the gradient's colours and where they sit	
 tooncraft	Settings	
@@ -1694,6 +1764,7 @@ tooncraft	Shown on screen to draw over, left out of every export
 tooncraft	Shows the item's own drawings: drawing on one changes every linked use	
 tooncraft	Shrink	
 tooncraft	Shrink Selection	
+tooncraft	Shutter	
 tooncraft	Shutter (frames)	
 tooncraft	Side	
 tooncraft	Side look: {layer} at depth {depth}	
@@ -1744,6 +1815,7 @@ tooncraft	Soft smudge
 tooncraft	Softness	
 tooncraft	Solo {track}	
 tooncraft	Some of the recording was lost: the computer was too busy	
+tooncraft	Someone else has the shot checked out	
 tooncraft	Sound	
 tooncraft	Sound added at the current frame	
 tooncraft	Sound {file} added	
@@ -1752,6 +1824,8 @@ tooncraft	Sounds
 tooncraft	Sound…	
 tooncraft	Source: {source}	
 tooncraft	Sources	
+tooncraft	Space	
+tooncraft	Space look: turned {pan}°, tilted {tilt}°	
 tooncraft	Spacing	
 tooncraft	Spacing chart: no next drawing	
 tooncraft	Spacing chart: {n} drawings between frames {a} and {b}	
@@ -1766,6 +1840,7 @@ tooncraft	Spread under lines
 tooncraft	Spreads the line's mouths over the voiced frames of the sound, or holds each for the frames above when the shot has no sound	
 tooncraft	Square	
 tooncraft	Square, 24 fps	
+tooncraft	Stabilise (key the opposite move)	
 tooncraft	Stamp	
 tooncraft	Stamp a second tip with every dab, scattered and turned on its own, that masks the first: dry-brush and sponge textures	
 tooncraft	Stand	
@@ -1820,8 +1895,14 @@ tooncraft	TGA Sequence
 tooncraft	TGA Sequence…	
 tooncraft	TIFF Sequence	
 tooncraft	TIFF Sequence…	
+tooncraft	Take Over Check-Out	
+tooncraft	Take Over…	
 tooncraft	Take dropped	
 tooncraft	Take every	
+tooncraft	Take the check-out, for example after a crash; the other artist's lock is recorded	
+tooncraft	Take the shot from them? Work they have not saved stays on their computer.	
+tooncraft	Taken over: the shot was opened again from disk and is checked out to you	
+tooncraft	Tangent: the ease of this key, for every value of the peg (Escape cancels)	
 tooncraft	Teeth on lip (F V)	
 tooncraft	Text	
 tooncraft	Text dropped	
@@ -1834,14 +1915,17 @@ tooncraft	Texture size
 tooncraft	Texture strength	
 tooncraft	That brush file is too large	
 tooncraft	That brush is not in the library	
+tooncraft	The Curves panel has nothing to show	
 tooncraft	The arc of the hand looks good.	
 tooncraft	The basic palette cannot be changed; add the colour to a palette of the shot	
+tooncraft	The camera cannot stand here: come round to the front of the drawing plane	
 tooncraft	The camera stopped; start it again to capture	
 tooncraft	The canvas is too large for quick mask	
 tooncraft	The canvas stays in its place	
 tooncraft	The colours of this shot's drawings are in this space.	
 tooncraft	The contour tool edits lines on a vector layer (Layers: Vector lines)	
 tooncraft	The current colour, half way	
+tooncraft	The current layer has no effects	
 tooncraft	The current layer's drawing alone; draw here too	
 tooncraft	The current layer, from this frame	
 tooncraft	The current tool is not a brush of this kind	
@@ -1864,12 +1948,14 @@ tooncraft	The layer already has a mask
 tooncraft	The layer has no mask	
 tooncraft	The layer has no other drawing	
 tooncraft	The layer is locked	
+tooncraft	The layers as cards in 3D with the camera; drag to look around	
 tooncraft	The layers from the side, at their depth; drag one to move it nearer or farther	
 tooncraft	The layers marked Reference layer, and this one	
 tooncraft	The microphone gives an unsupported sample format ({format})	
 tooncraft	The microphone gives only silence: check it is on, and that ToonCraft may use it (on macOS: System Settings, Privacy & Security, Microphone)	
 tooncraft	The microphone stopped: {error}	
 tooncraft	The microphone {name} is not connected	
+tooncraft	The next click on the canvas sets the point to track (Escape cancels)	
 tooncraft	The node has no links	
 tooncraft	The other tools of this group	
 tooncraft	The paint stands up from the paper, thicker where it is laid over and over, and is lit from one side when the stroke ends	
@@ -1880,11 +1966,17 @@ tooncraft	The recording reached {minutes} minutes and was stopped
 tooncraft	The recording was not saved: {error}	
 tooncraft	The script reads them from ARGS	
 tooncraft	The selection is too detailed to keep; nothing changed	
+tooncraft	The shot changed on disk since you opened it: reload it before checking it out	
 tooncraft	The shot has as many palettes as it can hold	
 tooncraft	The shot has no sound	
+tooncraft	The shot is checked out to you	
+tooncraft	The shot is not checked out to you	
+tooncraft	The shot was checked in elsewhere: reload it to see the new version and edit it	
+tooncraft	The shot's lock file is damaged, so it is read-only	
 tooncraft	The size changes around the centre; Canvas Size… keeps another part in place. Each change is one undo step.	
 tooncraft	The tool has no brush	
 tooncraft	The tool palette is full or has it already	
+tooncraft	The wheel zooms (Shift: frames, Ctrl: values), the middle button or Alt pans	
 tooncraft	The whole picture in the second view	
 tooncraft	The working space, the display profile and soft proofing	
 tooncraft	There is no asset library folder on this system	
@@ -1895,6 +1987,7 @@ tooncraft	Thick paint
 tooncraft	Thicken lines	
 tooncraft	Thins the paint: watery paint goes on as a pale glaze	
 tooncraft	This drawing's vector lines are pixels now (Undo brings the lines back)	
+tooncraft	This effect has no numbers to key	
 tooncraft	This frame	
 tooncraft	This graph needs too much memory at this canvas size, so the layer stack is shown.	
 tooncraft	This layer	
@@ -1908,6 +2001,8 @@ tooncraft	This peg hangs from no other peg: IK has nothing to turn
 tooncraft	This tool has no brush settings	
 tooncraft	Three-way	
 tooncraft	Threshold	
+tooncraft	Through X	
+tooncraft	Through Y	
 tooncraft	Thumbnails	
 tooncraft	Tilt	
 tooncraft	Time	
@@ -1952,7 +2047,12 @@ tooncraft	Top
 tooncraft	Top and bottom	
 tooncraft	Touching only	
 tooncraft	Track	
+tooncraft	Track Point	
+tooncraft	Track a Point	
+tooncraft	Track to frame	
 tooncraft	Track {n}	
+tooncraft	Tracked {n} frames onto a new peg	
+tooncraft	Tracked {n} frames; the point was lost at frame {f}	
 tooncraft	Trails	
 tooncraft	Transform	
 tooncraft	Transform Selection	
@@ -1966,6 +2066,9 @@ tooncraft	Trim start
 tooncraft	Turbulence	
 tooncraft	Turn	
 tooncraft	Turn each copy at random	
+tooncraft	Turn the camera in 3D: the layers stand as cards at their depth, so a pan or tilt shows them from an angle	
+tooncraft	Turn the camera right (negative: left)	
+tooncraft	Turn the camera up (negative: down)	
 tooncraft	Twirl left	
 tooncraft	Twirl right	
 tooncraft	Two Colours	
@@ -2047,6 +2150,7 @@ tooncraft	Window
 tooncraft	Window puts it back	
 tooncraft	Wipe	
 tooncraft	With its opacity, to the palette shown (on Basic, a new shot palette)	
+tooncraft	Working on a copy: use Save As to keep it	
 tooncraft	Working space	
 tooncraft	Workspace	
 tooncraft	Wrote {file}	
@@ -2055,11 +2159,16 @@ tooncraft	XDTS Exposure Sheet with Drawings
 tooncraft	XDTS Exposure Sheet with Drawings…	
 tooncraft	Y	
 tooncraft	Yellow	
+tooncraft	Yes, Take Over	
+tooncraft	Your check-out is gone: the lock file was removed	
+tooncraft	Your check-out was taken over: {who}	
 tooncraft	Your monitor's ICC profile, kept in the preferences	
 tooncraft	Your name	
 tooncraft	Your own folder	
 tooncraft	Your scripts	
 tooncraft	Zoom	
+tooncraft	Zoom Curves In	
+tooncraft	Zoom Curves Out	
 tooncraft	Zoom In	
 tooncraft	Zoom Out	
 tooncraft	Zoom blur	
