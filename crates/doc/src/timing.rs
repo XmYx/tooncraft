@@ -235,6 +235,7 @@ mod tests {
             reference: false,
             sequence: None,
             guide: false,
+            model: None,
             cells,
         }
     }

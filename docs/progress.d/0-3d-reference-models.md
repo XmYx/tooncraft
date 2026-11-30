@@ -1,0 +1,1 @@
+- 2026-11-29: 3D reference layers: a glTF, OBJ or STL model or the built-in posable figure, placed and posed with keys, drawn shaded, as lines or as a silhouette through the camera in exports, the camera look and the Space look.

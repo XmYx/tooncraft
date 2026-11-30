@@ -594,12 +594,46 @@ fn camera_focus_keys_blur_exports_and_undo() {
 }
 
 #[test]
-fn turn_keys_survive_save_and_load_and_effects_film_through_a_turned_camera() {
+fn model_layers_are_added_placed_posed_and_undone() {
+    use tooncraft_doc::model3d::{Joint, ModelLook, ModelSource};
     let mut e = engine();
-    e.apply(Command::Stroke { layer: 0, frame: 0, brush: Brush { size: 30.0, ..ink() }, samples: circle(160.0, 120.0, 20.0) }).unwrap();
-    e.apply(Command::SetCameraTurn { frame: 0, pan: 10.0, tilt: -5.0, fov: 60.0, camera: 0 }).unwrap();
-    e.apply(Command::SetCameraTurn { frame: 6, pan: -10.0, tilt: 0.0, fov: 45.0, camera: 0 }).unwrap();
-    let dir = std::env::temp_dir().join(format!("tooncraft-turns-{}", std::process::id()));
+    let n = e.project.layers.len();
+    e.apply(Command::AddModelLayer { name: "Figure".into(), path: None, index: None }).unwrap();
+    assert_eq!(e.project.layers.len(), n + 1);
+    let li = n;
+    assert!(matches!(e.project.layers[li].model.as_ref().map(|m| &m.source), Some(ModelSource::Figure)));
+    let ink = |e: &Engine| {
+        tooncraft_doc::render_frame(&e.project, 0, RenderOptions { paper: false, ..Default::default() }).data.chunks(4).filter(|p| p[3] > 0).count()
+    };
+    let shown = ink(&e);
+    assert!(shown > 1000, "{shown}");
+    // placed smaller on frame 0, posed on frame 4
+    e.apply(Command::SetModelKey { layer: li, frame: 0, x: 100.0, y: 100.0, depth: 0.0, pan: 30.0, tilt: 0.0, roll: 0.0, size: 60.0 }).unwrap();
+    assert!(ink(&e) < shown);
+    e.apply(Command::SetModelJoint { layer: li, frame: 4, joint: Joint::LeftElbow, bend: 90.0, twist: 0.0, swing: 0.0 }).unwrap();
+    assert_eq!(e.project.layers[li].model.as_ref().unwrap().pose_at(4)[&Joint::LeftElbow], [90.0, 0.0, 0.0]);
+    e.apply(Command::SetModelLook { layer: li, look: Some(ModelLook::Silhouette), tint: Some([10, 20, 30]) }).unwrap();
+    assert_eq!(e.project.layers[li].model.as_ref().unwrap().look, ModelLook::Silhouette);
+    // commands read from a command file
+    let c: Command = serde_json::from_str(r#"{"cmd":"set_model_joint","layer":1,"frame":2,"joint":"right_knee","bend":45}"#).unwrap();
+    assert_eq!(c, Command::SetModelJoint { layer: 1, frame: 2, joint: Joint::RightKnee, bend: 45.0, twist: 0.0, swing: 0.0 });
+    // wrong layers and files are errors that change nothing
+    assert_eq!(
+        e.apply(Command::SetModelKey { layer: 0, frame: 0, x: 0.0, y: 0.0, depth: 0.0, pan: 0.0, tilt: 0.0, roll: 0.0, size: 1.0 }),
+        Err(EngineError::NotAModel(0))
+    );
+    assert!(matches!(e.apply(Command::AddModelLayer { name: "x".into(), path: Some("/nonexistent/x.glb".into()), index: None }), Err(EngineError::Import(_))));
+    assert_eq!(e.project.layers.len(), n + 1);
+    // add, place, pose, look: four undo steps
+    for _ in 0..4 {
+        e.undo().unwrap();
+    }
+    assert_eq!(e.project.layers.len(), n);
+}
+
+#[test]
+fn a_mesh_model_comes_from_a_file_and_the_shot_keeps_it() {
+    let dir = std::env::temp_dir().join(format!("tooncraft-model-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     struct Gone(std::path::PathBuf);
     impl Drop for Gone {
@@ -608,17 +642,39 @@ fn turn_keys_survive_save_and_load_and_effects_film_through_a_turned_camera() {
         }
     }
     let _gone = Gone(dir.clone());
-    let file = dir.join("turns.toon");
+    let path = dir.join("cube.obj");
+    std::fs::write(&path, "v -1 -1 -1\nv 1 -1 -1\nv 1 1 -1\nv -1 1 -1\nv -1 -1 1\nv 1 -1 1\nv 1 1 1\nv -1 1 1\nf 1 2 3 4\nf 5 8 7 6\nf 1 5 6 2\nf 2 6 7 3\nf 3 7 8 4\nf 5 1 4 8\n").unwrap();
+    let mut e = engine();
+    e.apply(Command::AddModelLayer { name: "Cube".into(), path: Some(path.display().to_string()), index: Some(0) }).unwrap();
+    let m = e.project.layers[0].model.clone().unwrap();
+    assert!(matches!(&m.source, tooncraft_doc::model3d::ModelSource::Mesh(mesh) if mesh.triangles.len() == 12));
+    assert_eq!(
+        e.apply(Command::SetModelJoint { layer: 0, frame: 0, joint: tooncraft_doc::model3d::Joint::Head, bend: 1.0, twist: 0.0, swing: 0.0 }),
+        Err(EngineError::NotAFigure)
+    );
+    // a copy that would pass the shot's triangle budget is refused, and a file past it loads
+    // without the extra meshes
+    let big = tooncraft_doc::model3d::Mesh3d {
+        positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+        triangles: vec![[0, 1, 2]; tooncraft_doc::model3d::MAX_MODEL_TRIANGLES],
+        colours: vec![[9, 9, 9]; tooncraft_doc::model3d::MAX_MODEL_TRIANGLES],
+    };
+    let mut heavy = e.project.clone();
+    let mut layers = heavy.layers.clone();
+    for _ in 0..2 {
+        let mut l = layers[0].clone();
+        l.model = Some(tooncraft_doc::model3d::ModelLayer::new(tooncraft_doc::model3d::ModelSource::Mesh(std::sync::Arc::new(big.clone())), 320, 240));
+        layers.push(l);
+    }
+    heavy.layers = layers;
+    let mut he = Engine::new(heavy.clone());
+    let top = he.project.layers.len() - 1;
+    assert_eq!(he.apply(Command::DuplicateLayer { layer: top }), Err(EngineError::ModelsTooLarge));
+    // saved and opened again, the model is the same
+    let file = dir.join("shot.toon");
     tooncraft_format::save(&file, &e.project).unwrap();
     let back = tooncraft_format::load(&file).unwrap();
-    assert_eq!(back.camera.turns, e.project.camera.turns);
-    assert_eq!(tooncraft_doc::render_camera(&back, 3, RenderOptions::default()), tooncraft_doc::render_camera(&e.project, 3, RenderOptions::default()));
-    // a layer effect runs on the projected picture: a blur softens the turned ring
-    let plain = tooncraft_doc::render_camera(&e.project, 0, RenderOptions::default());
-    e.project.layers[0].effects = vec![tooncraft_fx::Effect::new(tooncraft_fx::EffectKind::Blur { radius: 6.0 })];
-    let blurred = tooncraft_doc::render_camera(&e.project, 0, RenderOptions::default());
-    let soft = |img: &tooncraft_raster::RgbaImage| img.data.chunks(4).filter(|p| p[0] > 40 && p[0] < 200).count();
-    assert!(soft(&blurred) > soft(&plain) + 50, "{} {}", soft(&plain), soft(&blurred));
+    assert_eq!(back.layers[0].model.as_ref(), Some(&m));
 }
 
 #[test]
@@ -1439,6 +1495,34 @@ fn a_texture_overlay_shows_on_a_filled_layer_in_the_picture() {
     // one undo step takes it off again
     e.undo().unwrap();
     assert_eq!(tooncraft_doc::render_frame(&e.project, 0, tooncraft_doc::RenderOptions::default()), flat);
+}
+
+#[test]
+fn turn_keys_survive_save_and_load_and_effects_film_through_a_turned_camera() {
+    let mut e = engine();
+    e.apply(Command::Stroke { layer: 0, frame: 0, brush: Brush { size: 30.0, ..ink() }, samples: circle(160.0, 120.0, 20.0) }).unwrap();
+    e.apply(Command::SetCameraTurn { frame: 0, pan: 10.0, tilt: -5.0, fov: 60.0, camera: 0 }).unwrap();
+    e.apply(Command::SetCameraTurn { frame: 6, pan: -10.0, tilt: 0.0, fov: 45.0, camera: 0 }).unwrap();
+    let dir = std::env::temp_dir().join(format!("tooncraft-turns-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    struct Gone(std::path::PathBuf);
+    impl Drop for Gone {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let _gone = Gone(dir.clone());
+    let file = dir.join("turns.toon");
+    tooncraft_format::save(&file, &e.project).unwrap();
+    let back = tooncraft_format::load(&file).unwrap();
+    assert_eq!(back.camera.turns, e.project.camera.turns);
+    assert_eq!(tooncraft_doc::render_camera(&back, 3, RenderOptions::default()), tooncraft_doc::render_camera(&e.project, 3, RenderOptions::default()));
+    // a layer effect runs on the projected picture: a blur softens the turned ring
+    let plain = tooncraft_doc::render_camera(&e.project, 0, RenderOptions::default());
+    e.project.layers[0].effects = vec![tooncraft_fx::Effect::new(tooncraft_fx::EffectKind::Blur { radius: 6.0 })];
+    let blurred = tooncraft_doc::render_camera(&e.project, 0, RenderOptions::default());
+    let soft = |img: &tooncraft_raster::RgbaImage| img.data.chunks(4).filter(|p| p[0] > 40 && p[0] < 200).count();
+    assert!(soft(&blurred) > soft(&plain) + 50, "{} {}", soft(&plain), soft(&blurred));
 }
 
 /// A two-layer shot whose bottom layer ("Footage") is a guide.
