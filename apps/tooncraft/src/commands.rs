@@ -146,6 +146,26 @@ fn can_redo(a: &ToonApp) -> Result<(), Reason> {
     if a.engine.can_redo() { Ok(()) } else { Err(tl!("Nothing to redo").to_string()) }
 }
 
+fn can_check_out(a: &ToonApp) -> Result<(), Reason> {
+    if a.path.is_none() {
+        Err(tl!("Save the shot first").to_string())
+    } else if a.checkout.held.is_some() {
+        Err(tl!("The shot is checked out to you").to_string())
+    } else if a.checkout.theirs.is_some() {
+        Err(tl!("Someone else has the shot checked out").to_string())
+    } else {
+        Ok(())
+    }
+}
+
+fn holds_lock(a: &ToonApp) -> Result<(), Reason> {
+    if a.checkout.held.is_some() { Ok(()) } else { Err(tl!("The shot is not checked out to you").to_string()) }
+}
+
+fn locked_by_others(a: &ToonApp) -> Result<(), Reason> {
+    if a.checkout.theirs.is_some() || a.checkout.damaged { Ok(()) } else { Err(tl!("Nobody else has the shot checked out").to_string()) }
+}
+
 fn has_sound(a: &ToonApp) -> Result<(), Reason> {
     if a.engine.project.sounds.is_empty() { Err(tl!("The shot has no sound").to_string()) } else { Ok(()) }
 }
@@ -330,6 +350,13 @@ pub static ALL: &[Cmd] = &[
         }),
         |a| a.engine.project.onion.enabled,
     ),
+    cmd("camera.open", tlm!("Camera Capture…"), Some(Icon::Camera), G::File, NoKey, |a, _, _| a.camera.open = true),
+    when(cmd("camera.capture", tlm!("Capture Frame"), None, G::File, NoKey, |a, _, _| crate::camera_capture::capture(a)), |a| {
+        if a.camera.live.is_some() { Ok(()) } else { Err(tl!("Start a camera or a watched folder first").to_string()) }
+    }),
+    when(cmd("view.curves_fit", tlm!("Fit Curves View"), None, G::View, NoKey, |a, _, _| crate::curves::command_fit(a)), crate::curves::has_curves),
+    when(cmd("view.curves_zoom_in", tlm!("Zoom Curves In"), None, G::View, NoKey, |a, _, _| crate::curves::command_zoom(a, 0.8)), crate::curves::has_curves),
+    when(cmd("view.curves_zoom_out", tlm!("Zoom Curves Out"), None, G::View, NoKey, |a, _, _| crate::curves::command_zoom(a, 1.25)), crate::curves::has_curves),
     toggle(cmd("view.vector_lines", tlm!("Vector Lines"), None, G::View, NoKey, |a, _, _| a.aids.vector_lines = !a.aids.vector_lines), |a| a.aids.vector_lines),
     toggle(
         cmd("view.soft_proof", tlm!("Soft Proof"), None, G::View, NoKey, |a, _, _| {
@@ -392,6 +419,10 @@ pub static ALL: &[Cmd] = &[
         a.save_as();
     }),
     cmd("file.save_version", tlm!("Save New Version"), None, G::File, Fixed("Ctrl+Alt+S"), |a, _, _| a.save_new_version()),
+    when(cmd("file.check_out", tlm!("Check Out"), None, G::File, NoKey, |a, _, _| crate::checkout::check_out(a)), can_check_out),
+    when(cmd("file.check_in", tlm!("Check In"), None, G::File, NoKey, |a, _, _| crate::checkout::check_in(a)), holds_lock),
+    when(cmd("file.release_lock", tlm!("Release Check-Out"), None, G::File, NoKey, |a, _, _| crate::checkout::release(a)), holds_lock),
+    when(cmd("file.take_over", tlm!("Take Over Check-Out"), None, G::File, NoKey, |a, _, _| crate::checkout::ask_take_over(a)), locked_by_others),
     cmd("file.import_images", tlm!("Import Image Sequence…"), None, G::File, NoKey, |a, _, _| a.import_images()),
     cmd("file.import_video", tlm!("Import Video…"), None, G::File, NoKey, |a, _, _| crate::video_dialog::open(a)),
     cmd("file.import_sound", tlm!("Import Sound…"), Some(Icon::Sound), G::File, NoKey, |a, _, _| a.import_sound()),
@@ -585,12 +616,24 @@ pub static ALL: &[Cmd] = &[
     toggle(when(cmd("layer.clip", tlm!("Clip to Layer Below"), None, G::Layer, NoKey, mc::run_layer_flag), mc::not_bottom), mc::is_clipped),
     cmd("layer.rename", tlm!("Rename Layer…"), Some(Icon::Rename), G::Layer, NoKey, mc::run_layer),
     cmd("layer.add_above", tlm!("Add Layer Above"), Some(Icon::Add), G::Layer, NoKey, mc::run_layer),
+    cmd("camera.set_turn_key", tlm!("Set Camera Turn Key"), Some(Icon::Camera), G::View, NoKey, crate::views::run_space),
+    cmd("view.space_reset", tlm!("Reset Space View"), Some(Icon::SecondView), G::View, NoKey, crate::views::run_space),
+    cmd("view.space_film", tlm!("Film from Here"), Some(Icon::Camera), G::View, NoKey, crate::views::run_space),
     cmd("layer.duplicate", tlm!("Duplicate Layer"), Some(Icon::Duplicate), G::Layer, NoKey, mc::run_layer),
     when(cmd("layer.delete", tlm!("Delete Layer"), Some(Icon::Delete), G::Layer, NoKey, mc::run_layer), mc::not_last),
     when(cmd("layer.merge_down", tlm!("Merge Down"), Some(Icon::MergeDown), G::Layer, NoKey, mc::run_layer), mc::not_bottom),
+    cmd("peg.pick_track_point", tlm!("Pick Point to Track"), None, G::Layer, NoKey, |a, _, _| crate::pegs::pick_track_point(a)),
+    cmd("peg.track_point", tlm!("Track Point"), None, G::Layer, NoKey, |a, _, _| crate::pegs::track_point(a)),
     when(cmd("layer.add_peg", tlm!("Add Peg"), Some(Icon::Peg), G::Layer, NoKey, mc::run_layer), mc::can_add_peg),
     when(cmd("layer.move_up", tlm!("Move Layer Up"), None, G::Layer, NoKey, mc::run_layer), mc::not_top),
     when(cmd("layer.move_down", tlm!("Move Layer Down"), None, G::Layer, NoKey, mc::run_layer), mc::not_bottom),
+    cmd("shot.new", tlm!("New Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::new_shot(a)),
+    cmd("shot.duplicate", tlm!("Duplicate Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::duplicate_shot(a)),
+    when(cmd("shot.previous", tlm!("Previous Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::step(a, -1)), crate::shots_panel::has_previous),
+    when(cmd("shot.next", tlm!("Next Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::step(a, 1)), crate::shots_panel::has_next),
+    when(cmd("shot.move_up", tlm!("Move Shot Up"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::move_shot(a, -1)), crate::shots_panel::has_previous),
+    when(cmd("shot.move_down", tlm!("Move Shot Down"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::move_shot(a, 1)), crate::shots_panel::has_next),
+    when(cmd("shot.remove", tlm!("Remove Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::remove_shot(a)), crate::shots_panel::has_others),
     toggle(cmd("layer.reference", tlm!("Reference Layer"), None, G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::is_reference),
     toggle(cmd("layer.guide", tlm!("Guide Layer"), None, G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::is_guide),
     toggle(cmd("layer.adjustment", tlm!("Adjustment Layer"), Some(Icon::Effects), G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::is_adjustment),

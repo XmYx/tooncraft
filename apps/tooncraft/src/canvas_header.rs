@@ -27,6 +27,7 @@ fn toggle(app: &mut ToonApp, ui: &mut Ui, id: &str, label: &str, menu: fn(&mut T
 }
 
 pub fn strip(app: &mut ToonApp, ui: &mut Ui) {
+    crate::checkout::bar(app, ui);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         toggle(app, ui, "view.onion", tl!("Onion Skin"), crate::onion_popover::ui);
