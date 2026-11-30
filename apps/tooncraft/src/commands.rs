@@ -597,6 +597,8 @@ pub static ALL: &[Cmd] = &[
     cmd("layer.duplicate", tlm!("Duplicate Layer"), Some(Icon::Duplicate), G::Layer, NoKey, mc::run_layer),
     when(cmd("layer.delete", tlm!("Delete Layer"), Some(Icon::Delete), G::Layer, NoKey, mc::run_layer), mc::not_last),
     when(cmd("layer.merge_down", tlm!("Merge Down"), Some(Icon::MergeDown), G::Layer, NoKey, mc::run_layer), mc::not_bottom),
+    cmd("peg.pick_track_point", tlm!("Pick Point to Track"), None, G::Layer, NoKey, |a, _, _| crate::pegs::pick_track_point(a)),
+    cmd("peg.track_point", tlm!("Track Point"), None, G::Layer, NoKey, |a, _, _| crate::pegs::track_point(a)),
     when(cmd("layer.add_peg", tlm!("Add Peg"), Some(Icon::Peg), G::Layer, NoKey, mc::run_layer), mc::can_add_peg),
     when(cmd("layer.move_up", tlm!("Move Layer Up"), None, G::Layer, NoKey, mc::run_layer), mc::not_top),
     when(cmd("layer.move_down", tlm!("Move Layer Down"), None, G::Layer, NoKey, mc::run_layer), mc::not_bottom),
