@@ -60,6 +60,8 @@ mod contour_ui_tests;
 mod control;
 #[cfg(test)]
 mod control_tests;
+#[cfg(test)]
+mod controllers_ui_tests;
 mod curves;
 #[cfg(test)]
 mod curves_ui_tests;
@@ -123,6 +125,9 @@ mod mic_ui_tests;
 mod model_ui;
 #[cfg(test)]
 mod model_ui_tests;
+mod morph_tool;
+#[cfg(test)]
+mod morph_ui_tests;
 mod motion_record;
 #[cfg(test)]
 mod motion_record_ui_tests;
@@ -156,6 +161,12 @@ mod reference_viewer_ui_tests;
 mod review_ui;
 #[cfg(test)]
 mod review_ui_tests;
+mod rig_library;
+#[cfg(test)]
+mod rig_library_ui_tests;
+mod rig_tool;
+#[cfg(test)]
+mod rig_ui_tests;
 mod rulers_ui;
 #[cfg(test)]
 mod rulers_ui_tests;

@@ -19,6 +19,10 @@ pub struct PegUi {
     pub pose_name: String,
     /// The pose picked in the list.
     pub pose: Option<usize>,
+    /// The controller picked in the Controllers list.
+    pub controller: Option<usize>,
+    /// Where on its slider (0…1) Add Stop puts the picked pose.
+    pub stop_at: f32,
     /// Motion tracking: the point to follow (canvas pixels), whether the next canvas click picks
     /// it, the last frame to track to, and whether to key the opposite move.
     pub track_point: Option<(f32, f32)>,
@@ -36,6 +40,8 @@ impl Default for PegUi {
             renaming: None,
             pose_name: String::new(),
             pose: None,
+            controller: None,
+            stop_at: 1.0,
             track_point: None,
             track_pick: false,
             track_to: None,
@@ -136,6 +142,9 @@ fn pegs(app: &mut ToonApp, ui: &mut egui::Ui) {
         }
     });
     poses(app, ui);
+    controllers(app, ui);
+    crate::rig_library::swaps(app, ui);
+    crate::rig_library::library(app, ui);
     let Some(id) = app.peg_ui.selected else { return };
     let Some(peg) = app.engine.project.peg(id).cloned() else { return };
     ui.separator();
@@ -334,6 +343,97 @@ fn poses(app: &mut ToonApp, ui: &mut egui::Ui) {
             app.set_status(tlf!("Pose “{name}” on frame {frame}", name = name, frame = frame + 1));
         }
     }
+}
+
+/// Master controllers: each a slider that drives the rig between poses. Moving a slider keys the
+/// blend of its stops on this frame (one undo step); a stop is a pose from the list above put at a
+/// place on the slider.
+fn controllers(app: &mut ToonApp, ui: &mut egui::Ui) {
+    ui.separator();
+    ui.label(egui::RichText::new(tl!("Controllers")).strong());
+    let count = app.engine.project.controllers.len();
+    if app.peg_ui.controller.is_some_and(|i| i >= count) {
+        app.peg_ui.controller = count.checked_sub(1);
+    }
+    if ui.button(tl!("Add Controller")).on_hover_text(tl!("A slider that drives the rig between poses")).clicked() {
+        let name = tlf!("Controller {n}", n = count + 1);
+        if app.run(Command::AddController { name }) {
+            app.peg_ui.controller = Some(count);
+        }
+    }
+    if count == 0 {
+        ui.weak(tl!("No controllers yet: save poses, add a controller, then give it stops"));
+        return;
+    }
+    let frame = app.frame;
+    let rows: Vec<(usize, String, f32, usize)> =
+        app.engine.project.controllers.iter().enumerate().map(|(i, c)| (i, c.name.clone(), c.value_at(frame), c.stops.len())).collect();
+    for (i, name, value, stops) in rows {
+        ui.horizontal(|ui| {
+            let pick = ui.selectable_label(app.peg_ui.controller == Some(i), &name);
+            if pick.clicked() {
+                app.peg_ui.controller = Some(i);
+            }
+            let mut v = value;
+            let r = ui.add_enabled(stops > 0, egui::Slider::new(&mut v, 0.0..=1.0).fixed_decimals(2)).labelled_by(pick.id);
+            // a drag keys once, when it ends; keys and typed values key each change
+            let done = r.drag_stopped() || (r.changed() && !r.dragged());
+            if done && (v - value).abs() > 1e-4 {
+                app.peg_ui.controller = Some(i);
+                app.run(Command::SetControllerValue { index: i, frame, value: v });
+            }
+        });
+    }
+    let Some(index) = app.peg_ui.controller else { return };
+    let Some(c) = app.engine.project.controllers.get(index).cloned() else { return };
+    let names: Vec<String> = c.stops.iter().map(|s| tlf!("{at} · {name}", at = format!("{:.2}", s.at), name = s.pose.name)).collect();
+    if names.is_empty() {
+        ui.weak(tl!("No stops: pick a pose above, choose where on the slider, then Add Stop"));
+    }
+    for (k, label) in names.into_iter().enumerate() {
+        ui.horizontal(|ui| {
+            ui.label(label);
+            if ui.small_button(tlf!("Remove Stop {n}", n = k + 1)).clicked() {
+                app.run(Command::RemoveControllerStop { index, stop: k });
+            }
+        });
+    }
+    ui.horizontal(|ui| {
+        let l = ui.label(tl!("Stop at"));
+        ui.add(egui::DragValue::new(&mut app.peg_ui.stop_at).range(0.0..=1.0).speed(0.01).fixed_decimals(2)).labelled_by(l.id);
+        let picked = app.peg_ui.pose;
+        if ui
+            .add_enabled(picked.is_some(), egui::Button::new(tl!("Add Stop")))
+            .on_hover_text(tl!("Put the picked pose on the controller's slider at this value"))
+            .clicked()
+            && let Some(pose) = picked
+        {
+            let at = app.peg_ui.stop_at;
+            app.run(Command::SetControllerStop { index, at, pose });
+        }
+    });
+    ui.horizontal(|ui| {
+        let l = ui.label(tl!("Controller name"));
+        let mut name = c.name.clone();
+        let r = ui.add(egui::TextEdit::singleline(&mut name).desired_width(140.0)).labelled_by(l.id);
+        if r.lost_focus() && name.trim() != c.name && !name.trim().is_empty() {
+            app.run(Command::RenameController { index, name });
+        }
+        if ui.button(tl!("Delete Controller")).clicked() {
+            app.run(Command::RemoveController { index });
+        }
+    });
+    let frame = app.frame;
+    ui.horizontal(|ui| {
+        let keyed = c.keys.iter().any(|k| k.0 == frame);
+        if ui
+            .add_enabled(keyed, egui::Button::new(tl!("Remove Value Here")))
+            .on_hover_text(tl!("Take the controller's value off this frame, with the keys it made"))
+            .clicked()
+        {
+            app.run(Command::RemoveControllerKey { index, frame });
+        }
+    });
 }
 
 /// The current layer's peg and multiplane depth.

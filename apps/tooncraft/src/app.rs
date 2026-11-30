@@ -35,6 +35,10 @@ pub enum Tool {
     Clone,
     /// Reshape vector lines: move points, change widths.
     Contour,
+    /// Lay deformers (bones, curves, envelopes) on drawings and pose them.
+    Rig,
+    /// Preview and generate the lines morphed between two vector keys.
+    Morph,
     /// Push, twirl, pinch or bloat pixels.
     Liquify,
     Hand,
@@ -78,7 +82,7 @@ pub enum XformKind {
 }
 
 impl Tool {
-    pub const ALL: [Tool; 20] = [
+    pub const ALL: [Tool; 22] = [
         Tool::Pencil,
         Tool::Ink,
         Tool::Airbrush,
@@ -93,6 +97,8 @@ impl Tool {
         Tool::Gradient,
         Tool::Clone,
         Tool::Contour,
+        Tool::Rig,
+        Tool::Morph,
         Tool::Liquify,
         Tool::Hand,
         Tool::Transform,
@@ -130,6 +136,8 @@ impl Tool {
             Tool::Gradient => tl!("Gradient"),
             Tool::Clone => tl!("Clone stamp"),
             Tool::Contour => tl!("Contour"),
+            Tool::Rig => tl!("Rigging"),
+            Tool::Morph => tl!("Morph"),
             Tool::Liquify => tl!("Liquify"),
             Tool::Hand => tl!("Hand"),
             Tool::Transform => tl!("Transform layer"),
@@ -157,6 +165,8 @@ impl Tool {
             Tool::Gradient => "gradient",
             Tool::Clone => "clone",
             Tool::Contour => "contour",
+            Tool::Rig => "rig",
+            Tool::Morph => "morph",
             Tool::Liquify => "liquify",
             Tool::Hand => "hand",
             Tool::Transform => "transform",
@@ -357,6 +367,10 @@ pub struct ToonApp {
     /// The camera the Camera panel and the camera path edit (0: the main camera).
     pub camera_edit: usize,
     pub peg_ui: crate::pegs::PegUi,
+    /// The rig library folder and its templates (Pegs panel).
+    pub rigs: crate::rig_library::RigLibrary,
+    /// Bend failures already reported (see `Project::bend_failures`).
+    pub bend_failures_seen: u64,
     pub transform_ui: crate::peg_transform::TransformUi,
     /// Record motion: armed, and the take in progress.
     pub recorder: crate::motion_record::Recorder,
@@ -548,6 +562,8 @@ impl ToonApp {
             camera_drag: None,
             camera_edit: 0,
             peg_ui: Default::default(),
+            rigs: Default::default(),
+            bend_failures_seen: 0,
             transform_ui: Default::default(),
             recorder: Default::default(),
             curve_ui: Default::default(),
@@ -695,6 +711,12 @@ impl ToonApp {
                 app.run(Command::SavePose { peg: body, frame: 0, name: tl!("Lean").to_owned() });
                 app.peg_ui.selected = Some(body);
                 app.peg_ui.pose = Some(1);
+                // a controller leaning from one pose to the other, half way on this frame
+                app.run(Command::AddController { name: tl!("Lean").to_owned() });
+                app.run(Command::SetControllerStop { index: 0, at: 0.0, pose: 0 });
+                app.run(Command::SetControllerStop { index: 0, at: 1.0, pose: 1 });
+                app.run(Command::SetControllerValue { index: 0, frame: app.frame, value: 0.5 });
+                app.peg_ui.controller = Some(0);
             }
             app.workspace.raise(Pane::Pegs);
         }
@@ -726,6 +748,25 @@ impl ToonApp {
             }
             app.tool = Tool::Transform;
             app.transform_ui.ik = true;
+        }
+        if cli.rig {
+            app.tool = Tool::Rig;
+            let kind = tooncraft_doc::deform::DeformKind::Bone;
+            if let Some(points) = crate::rig_tool::fit_points(&app, kind) {
+                let (layer, frame) = (app.layer, app.frame);
+                let mut posed = points.clone();
+                // the far half swings down by 40° about the middle joint
+                if let (Some(&m), Some(e)) = (points.get(1), posed.get_mut(2)) {
+                    let (s, c) = 40f32.to_radians().sin_cos();
+                    let (dx, dy) = (e.0 - m.0, e.1 - m.1);
+                    *e = (m.0 + dx * c - dy * s, m.1 + dx * s + dy * c);
+                }
+                app.run(Command::AddDeformer { layer, kind, points, name: Some(tl!("Arm").to_owned()), reach: None });
+                app.run(Command::SetDeformerKey { layer, index: 0, frame, points: posed, ease: Default::default() });
+                app.aids.rig.layer = Some(layer);
+                app.aids.rig.chosen = Some(0);
+                app.aids.rig.point = Some(2);
+            }
         }
         if cli.cameras {
             let (w, h) = (app.engine.project.width() as f32, app.engine.project.height() as f32);
@@ -1139,6 +1180,31 @@ impl ToonApp {
         }
     }
 
+    /// A cut-out swap from the keyboard: key the layer's next (or previous) drawing on this
+    /// frame, held until the layer's next drawing (`swap_from_here`).
+    pub fn swap_from_here(&mut self, forward: bool) {
+        let (layer, frame) = (self.layer, self.frame);
+        let all = crate::context_menus::layer_drawings(self, layer);
+        if all.is_empty() {
+            self.set_status(tl!("The layer has no drawing to swap in"));
+            return;
+        }
+        let current = self.engine.project.layers.get(layer).and_then(|l| l.drawing_at(frame));
+        let j = match current.and_then(|c| all.iter().position(|d| *d == c)) {
+            Some(i) if forward => (i + 1) % all.len(),
+            Some(i) => (i + all.len() - 1) % all.len(),
+            None => 0,
+        };
+        let Some(&drawing) = all.get(j) else { return };
+        if Some(drawing) == current {
+            self.set_status(tl!("The layer has no other drawing"));
+            return;
+        }
+        if self.run(Command::SwapFromHere { layer, frame, drawing }) {
+            self.set_status(tlf!("Drawing {id} from frame {frame}", id = drawing.0, frame = frame + 1));
+        }
+    }
+
     /// Add the current frame to the flip set, or take it out.
     pub fn toggle_flip(&mut self) {
         let f = self.frame;
@@ -1531,6 +1597,12 @@ impl ToonApp {
         // WinTab's queued pen packets (Windows, WinTab mode); nothing elsewhere
         let focused = ctx.input(|i| i.focused);
         self.tablet.poll(focused);
+        // a deformer pose that cannot be bent shows its drawing straight: say so once per failure
+        let bends = self.engine.project.bend_failures();
+        if bends > self.bend_failures_seen {
+            self.bend_failures_seen = bends;
+            self.set_status(tl!("A deformer could not bend this drawing (its points are too far out): it is shown straight"));
+        }
         // long shots: drawings far from the playhead go to the page file
         if !self.engine.is_stroking()
             && let Err(e) = self.engine.page(self.frame)
