@@ -139,15 +139,30 @@ struct Take {
     warned_overrun: bool,
 }
 
+/// An input device in the picker: its stable id (what is matched when a take opens) and the
+/// name shown for it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MicDevice {
+    pub id: String,
+    pub label: String,
+}
+
+/// Picker entries from `(id, name)` pairs: a name that more than one device shares gets the
+/// device's id after it, so the entries stay distinguishable.
+fn mic_devices(found: Vec<(String, String)>) -> Vec<MicDevice> {
+    let shared = |name: &str| found.iter().filter(|(_, n)| n == name).count() > 1;
+    found.iter().map(|(id, name)| MicDevice { id: id.clone(), label: if shared(name) { format!("{name} ({id})") } else { name.clone() } }).collect()
+}
+
 #[derive(Default)]
 pub struct Mic {
     take: Option<Take>,
-    /// The input device by name; `None` is the system's default.
+    /// The input device by its cpal id (`DeviceId`'s text form); `None` is the system's default.
     pub device: Option<String>,
     /// Play the shot while recording.
     pub play_along: bool,
     /// The input devices found when the list was last refreshed.
-    pub devices: Vec<String>,
+    pub devices: Vec<MicDevice>,
     /// The device list was read since the panel was first shown.
     listed: bool,
     /// The meter's level (0..1), falling slowly.
@@ -164,6 +179,37 @@ enum Tick {
     Stop(String),
     /// Tell the user something; the take goes on.
     Warn(String),
+}
+
+/// An input stream of samples of type `T`, converted to `f32` in parts of `part` samples.
+#[cfg(not(test))]
+fn input_converted<T, E>(
+    dev: &cpal::Device,
+    config: cpal::StreamConfig,
+    cb: Arc<Mutex<Captured>>,
+    channels: usize,
+    part: usize,
+    err: E,
+) -> Result<cpal::Stream, cpal::Error>
+where
+    T: cpal::SizedSample,
+    f32: cpal::FromSample<T>,
+    E: FnMut(cpal::Error) + Send + 'static,
+{
+    use cpal::traits::DeviceTrait;
+    let mut tmp: Vec<f32> = Vec::with_capacity(part);
+    dev.build_input_stream(
+        config,
+        move |d: &[T], _: &_| {
+            for p in d.chunks(part) {
+                tmp.clear();
+                tmp.extend(p.iter().map(|s| s.to_sample::<f32>()));
+                lock(&cb).push(&tmp, channels);
+            }
+        },
+        err,
+        None,
+    )
 }
 
 impl Mic {
@@ -185,7 +231,19 @@ impl Mic {
         #[cfg(not(test))]
         {
             use cpal::traits::{DeviceTrait, HostTrait};
-            self.devices = cpal::default_host().input_devices().map(|ds| ds.filter_map(|d| d.name().ok()).take(64).collect()).unwrap_or_default();
+            let found = cpal::default_host()
+                .input_devices()
+                .map(|ds| {
+                    ds.filter_map(|d| {
+                        let id = d.id().ok()?.to_string();
+                        let name = d.description().map(|x| x.name().to_string()).unwrap_or_else(|_| id.clone());
+                        Some((id, name))
+                    })
+                    .take(64)
+                    .collect()
+                })
+                .unwrap_or_default();
+            self.devices = mic_devices(found);
         }
     }
 
@@ -194,20 +252,19 @@ impl Mic {
         use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
         let host = cpal::default_host();
         let dev = match &self.device {
-            Some(name) => host
-                .input_devices()
-                .map_err(|e| e.to_string())?
-                .find(|d| d.name().is_ok_and(|n| &n == name))
-                .ok_or_else(|| tlf!("The microphone {name} is not connected", name = name).to_string())?,
+            Some(id) => host.input_devices().map_err(|e| e.to_string())?.find(|d| d.id().is_ok_and(|i| i.to_string() == *id)).ok_or_else(|| {
+                let name = self.devices.iter().find(|d| d.id == *id).map_or(id.as_str(), |d| d.label.as_str());
+                tlf!("The microphone {name} is not connected", name = name).to_string()
+            })?,
             None => host.default_input_device().ok_or_else(|| tl!("No microphone found").to_string())?,
         };
         let cfg = dev.default_input_config().map_err(|e| e.to_string())?;
         let channels = cfg.channels().max(1) as usize;
-        let buf = Arc::new(Mutex::new(Captured::new(cfg.sample_rate().0)));
-        let config: cpal::StreamConfig = cfg.clone().into();
+        let buf = Arc::new(Mutex::new(Captured::new(cfg.sample_rate())));
+        let config: cpal::StreamConfig = cfg.into();
         let failed = buf.clone();
         // the device went away or failed: the UI ends the take with this message
-        let err = move |e: cpal::StreamError| {
+        let err = move |e: cpal::Error| {
             log::warn!("microphone: {e}");
             lock(&failed).failed = Some(e.to_string());
         };
@@ -216,11 +273,11 @@ impl Mic {
         let part = (1usize << 15) / channels * channels;
         let cb = buf.clone();
         let stream = match cfg.sample_format() {
-            cpal::SampleFormat::F32 => dev.build_input_stream(&config, move |d: &[f32], _: &_| lock(&cb).push(d, channels), err, None),
+            cpal::SampleFormat::F32 => dev.build_input_stream(config, move |d: &[f32], _: &_| lock(&cb).push(d, channels), err, None),
             cpal::SampleFormat::I16 => {
                 let mut tmp = Vec::with_capacity(part);
                 dev.build_input_stream(
-                    &config,
+                    config,
                     move |d: &[i16], _: &_| {
                         for p in d.chunks(part) {
                             tmp.clear();
@@ -235,7 +292,7 @@ impl Mic {
             cpal::SampleFormat::U16 => {
                 let mut tmp = Vec::with_capacity(part);
                 dev.build_input_stream(
-                    &config,
+                    config,
                     move |d: &[u16], _: &_| {
                         for p in d.chunks(part) {
                             tmp.clear();
@@ -247,6 +304,10 @@ impl Mic {
                     None,
                 )
             }
+            // cpal 0.18 prefers the widest format a device offers, so these can now be the default
+            cpal::SampleFormat::I24 => input_converted::<cpal::I24, _>(&dev, config, cb, channels, part, err),
+            cpal::SampleFormat::I32 => input_converted::<i32, _>(&dev, config, cb, channels, part, err),
+            cpal::SampleFormat::F64 => input_converted::<f64, _>(&dev, config, cb, channels, part, err),
             f => return Err(tlf!("The microphone gives an unsupported sample format ({format})", format = format!("{f:?}")).to_string()),
         }
         .map_err(|e| e.to_string())?;
@@ -471,14 +532,17 @@ pub fn controls(app: &mut ToonApp, ui: &mut egui::Ui) {
     if !app.mic.recording() {
         ui.horizontal(|ui| {
             let l = ui.label(tl!("Microphone"));
-            let current = app.mic.device.clone().unwrap_or_else(|| tl!("System default").to_string());
+            let current = match &app.mic.device {
+                Some(id) => app.mic.devices.iter().find(|d| d.id == *id).map_or_else(|| id.clone(), |d| d.label.clone()),
+                None => tl!("System default").to_string(),
+            };
             let r = egui::ComboBox::from_id_salt("mic-device").selected_text(current).show_ui(ui, |ui| {
                 if ui.selectable_label(app.mic.device.is_none(), tl!("System default")).clicked() {
                     app.mic.device = None;
                 }
                 for d in app.mic.devices.clone() {
-                    if ui.selectable_label(app.mic.device.as_deref() == Some(d.as_str()), &d).clicked() {
-                        app.mic.device = Some(d);
+                    if ui.selectable_label(app.mic.device.as_deref() == Some(d.id.as_str()), &d.label).clicked() {
+                        app.mic.device = Some(d.id);
                     }
                 }
             });
@@ -492,6 +556,19 @@ pub fn controls(app: &mut ToonApp, ui: &mut egui::Ui) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn device_labels_stay_distinct() {
+        let found = vec![
+            ("alsa:hw:CARD=PCH,DEV=0".to_string(), "HDA Intel PCH".to_string()),
+            ("alsa:front:CARD=PCH,DEV=0".to_string(), "HDA Intel PCH".to_string()),
+            ("alsa:hw:CARD=USB,DEV=0".to_string(), "USB Mic".to_string()),
+        ];
+        let d = mic_devices(found);
+        assert_eq!(d[0].label, "HDA Intel PCH (alsa:hw:CARD=PCH,DEV=0)");
+        assert_eq!(d[1].label, "HDA Intel PCH (alsa:front:CARD=PCH,DEV=0)");
+        assert_eq!(d[2], MicDevice { id: "alsa:hw:CARD=USB,DEV=0".to_string(), label: "USB Mic".to_string() });
+    }
 
     #[test]
     fn a_take_is_mixed_to_mono_cleaned_and_capped() {
