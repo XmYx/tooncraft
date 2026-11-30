@@ -7,6 +7,7 @@ tooncraft	 frames
 tooncraft	 px	
 tooncraft	 s	
 tooncraft	0: four, or more for a long shot	
+tooncraft	0: the whole drawing	
 tooncraft	1 Each Side	
 tooncraft	1 frame	
 tooncraft	10 %	
@@ -32,6 +33,7 @@ tooncraft	8 frames
 tooncraft	A button for it in the tool palette shown	
 tooncraft	A copy of the clip starting at the current frame	
 tooncraft	A copy of this shot right after it	
+tooncraft	A deformer could not bend this drawing (its points are too far out): it is shown straight	
 tooncraft	A folder everyone on the team can reach, such as a network share	
 tooncraft	A layer below for colour that follows this layer's drawings and timing	
 tooncraft	A new camera, starting as a copy of the one being edited	
@@ -156,6 +158,7 @@ tooncraft	Apply Mesh Warp
 tooncraft	Apply Pose	
 tooncraft	Apply Skew	
 tooncraft	Arguments	
+tooncraft	Arm	
 tooncraft	Around	
 tooncraft	Arrange	
 tooncraft	Arrow keys look around the scene, plus and minus come nearer or go back; Reset View in the panel goes back to the start.	
@@ -198,6 +201,7 @@ tooncraft	Blue
 tooncraft	Blur	
 tooncraft	BoardCraft Board or Animatic…	
 tooncraft	Body	
+tooncraft	Bone chain	
 tooncraft	Both tips	
 tooncraft	Both tips: paint only where both cover. The fainter tip: the lesser of the two. Cut out: the second tip makes holes	
 tooncraft	Bottom	
@@ -220,6 +224,7 @@ tooncraft	Brush saved
 tooncraft	Brush settings reverted	
 tooncraft	Brush {name} loaded	
 tooncraft	Brushes	
+tooncraft	Build	
 tooncraft	Build Compositing Graph From Layers	
 tooncraft	Build From Layers	
 tooncraft	Build the frame from the graph instead of stacking the layers	
@@ -317,6 +322,7 @@ tooncraft	Click the Point on the Canvas…
 tooncraft	Click the canvas to pick a colour (Alt+click with any brush)	
 tooncraft	Click the canvas to place text; Enter places it at the keyboard pen	
 tooncraft	Click the point to track on the canvas (Escape cancels)	
+tooncraft	Click to drop points (Shift+Enter at the keyboard pen), Enter to finish	
 tooncraft	Click to place points; Enter or double-click finishes	
 tooncraft	Click to zoom in, Alt+click to zoom out, drag left or right to zoom smoothly	
 tooncraft	Clip to Layer Below	
@@ -420,9 +426,11 @@ tooncraft	Dabs per step
 tooncraft	Dark colour	
 tooncraft	Darken	
 tooncraft	Default size	
+tooncraft	Deformer	
 tooncraft	Delete	
 tooncraft	Delete Brush	
 tooncraft	Delete Current Layer	
+tooncraft	Delete Deformer	
 tooncraft	Delete Frame	
 tooncraft	Delete Frame in All Layers	
 tooncraft	Delete Item	
@@ -464,6 +472,7 @@ tooncraft	Done: {n} commands in {ms} ms, one undo step
 tooncraft	Don’t Save	
 tooncraft	Down	
 tooncraft	Drag a point to move it, Shift+drag to change the width there; click a line to choose it	
+tooncraft	Drag a point; Shift+drag moves a joint freely	
 tooncraft	Drag around an area to fill it	
 tooncraft	Drag around the centre to turn the view; double-click puts it upright	
 tooncraft	Drag from start to end; inside the selection when there is one	
@@ -501,6 +510,7 @@ tooncraft	Drawings are moved, never resampled; paint outside the new canvas is c
 tooncraft	Drawings no frame shows	
 tooncraft	Drawn shape	
 tooncraft	Dream	
+tooncraft	Drop Points	
 tooncraft	Drop shadow	
 tooncraft	Drop the text (Escape)	
 tooncraft	Drop this take without saving it (Escape)	
@@ -563,6 +573,7 @@ tooncraft	Emitter width
 tooncraft	Empty	
 tooncraft	Empty Only	
 tooncraft	Enable {plugin}	
+tooncraft	Envelope	
 tooncraft	Erase	
 tooncraft	Erase Selection	
 tooncraft	Erase the peg holes	
@@ -627,6 +638,7 @@ tooncraft	Find a command by its name or key ({key})
 tooncraft	Find a command to add	
 tooncraft	Find brush	
 tooncraft	Fine liner	
+tooncraft	Finish Deformer ({n} points)	
 tooncraft	Finish the line where the pen lifts	
 tooncraft	Finish the stroke first	
 tooncraft	First / last frame	
@@ -639,6 +651,7 @@ tooncraft	Fit Curves View
 tooncraft	Fit View	
 tooncraft	Fit inside the canvas	
 tooncraft	Fit the view to the chosen keys, or to every key (F)	
+tooncraft	Fit to Drawing	
 tooncraft	Fit to Window	
 tooncraft	Flat	
 tooncraft	Flatten	
@@ -930,6 +943,7 @@ tooncraft	Lasso select
 tooncraft	Last Frame	
 tooncraft	Last frame	
 tooncraft	Later	
+tooncraft	Lay a deformer of this kind over the drawing	
 tooncraft	Layer	
 tooncraft	Layer Mask	
 tooncraft	Layer above	
@@ -1130,6 +1144,7 @@ tooncraft	Neighbours
 tooncraft	Nest Next Shot Here	
 tooncraft	Nest {name} Here	
 tooncraft	Nested Shot Starts Here	
+tooncraft	New	
 tooncraft	New Area	
 tooncraft	New Drawing	
 tooncraft	New Folder	
@@ -1160,6 +1175,7 @@ tooncraft	Next Frame
 tooncraft	Next Key Drawing	
 tooncraft	Next Line	
 tooncraft	Next Marker	
+tooncraft	Next Point	
 tooncraft	Next Shot	
 tooncraft	Next drawing	
 tooncraft	Next drawings	
@@ -1177,6 +1193,7 @@ tooncraft	No comments in this shot.
 tooncraft	No comments on this frame.	
 tooncraft	No compositing node called {id}	
 tooncraft	No cuts: the main camera films the whole shot	
+tooncraft	No deformers on this layer: lay one out in Build mode	
 tooncraft	No drawing files yet: save an item here to use it in other shots.	
 tooncraft	No drawing here to swap	
 tooncraft	No drawing on this frame	
@@ -1265,6 +1282,7 @@ tooncraft	Offset X
 tooncraft	Offset Y	
 tooncraft	Offset {n} is out of range: use −{max} to +{max}, not 0	
 tooncraft	Offsets	
+tooncraft	On	
 tooncraft	On fours	
 tooncraft	On ones	
 tooncraft	On the current layer at the current frame, as new drawings	
@@ -1447,14 +1465,17 @@ tooncraft	Played {name}: {n} steps as one undo step
 tooncraft	Plugins	
 tooncraft	Point X	
 tooncraft	Point Y	
+tooncraft	Point dropped: Shift+Enter drops another, Enter finishes	
 tooncraft	Point picking cancelled	
 tooncraft	Point to track: {x}, {y}	
+tooncraft	Point {n}	
 tooncraft	Point {n} X	
 tooncraft	Point {n} in	
 tooncraft	Point {n} out	
 tooncraft	Polygon	
 tooncraft	Polyline	
 tooncraft	Portrait, 30 fps	
+tooncraft	Pose	
 tooncraft	Pose name	
 tooncraft	Pose {n}	
 tooncraft	Pose “{name}” on frame {frame}	
@@ -1479,6 +1500,7 @@ tooncraft	Previous Frame
 tooncraft	Previous Key Drawing	
 tooncraft	Previous Line	
 tooncraft	Previous Marker	
+tooncraft	Previous Point	
 tooncraft	Previous Shot	
 tooncraft	Previous colour #{hex}	
 tooncraft	Previous drawing	
@@ -1647,6 +1669,7 @@ tooncraft	Revert
 tooncraft	Review	
 tooncraft	Review Pen	
 tooncraft	Ribbon	
+tooncraft	Rigging	
 tooncraft	Right	
 tooncraft	Right ankle	
 tooncraft	Right elbow	
@@ -2051,6 +2074,7 @@ tooncraft	The wheel zooms (Shift: frames, Ctrl: values), the middle button or Al
 tooncraft	The whole picture in the second view	
 tooncraft	The working space, the display profile and soft proofing	
 tooncraft	There is no asset library folder on this system	
+tooncraft	There is no drawing here to rig	
 tooncraft	There is no folder to keep the recording in	
 tooncraft	There is no layer above	
 tooncraft	There is no layer below	

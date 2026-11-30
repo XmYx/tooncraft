@@ -29,6 +29,7 @@ pub enum Icon {
     Gradient,
     CloneStamp,
     Contour,
+    Rig,
     Liquify,
     Hand,
     Transform,
@@ -124,7 +125,7 @@ pub enum Icon {
 
 #[allow(dead_code, reason = "the shared icon family: the UI-pass shell, canvas and menu code draws from all of it; the tests paint every glyph")]
 impl Icon {
-    pub const ALL: [Icon; 98] = [
+    pub const ALL: [Icon; 99] = [
         Icon::Pencil,
         Icon::Ink,
         Icon::Airbrush,
@@ -139,6 +140,7 @@ impl Icon {
         Icon::Gradient,
         Icon::CloneStamp,
         Icon::Contour,
+        Icon::Rig,
         Icon::Liquify,
         Icon::Hand,
         Icon::Transform,
@@ -243,6 +245,7 @@ impl Icon {
             Icon::Gradient => tl!("Gradient"),
             Icon::CloneStamp => tl!("Clone stamp"),
             Icon::Contour => tl!("Contour"),
+            Icon::Rig => tl!("Rigging"),
             Icon::Liquify => tl!("Liquify"),
             Icon::Hand => tl!("Hand"),
             Icon::Transform => tl!("Transform layer"),
@@ -349,6 +352,7 @@ impl From<Tool> for Icon {
             Tool::Gradient => Icon::Gradient,
             Tool::Clone => Icon::CloneStamp,
             Tool::Contour => Icon::Contour,
+            Tool::Rig => Icon::Rig,
             Tool::Liquify => Icon::Liquify,
             Tool::Hand => Icon::Hand,
             Tool::Transform => Icon::Transform,
@@ -573,6 +577,16 @@ impl Glyph {
                 }
                 for p in pts {
                     self.rect((p.0 - 0.14, p.1 - 0.14), (p.0 + 0.14, p.1 + 0.14));
+                }
+            }
+            Icon::Rig => {
+                // a bent bone chain: three joints and two bones
+                let pts = [(-0.85, 0.7), (-0.1, -0.2), (0.8, 0.35)];
+                for w in pts.windows(2) {
+                    self.line(w[0], w[1]);
+                }
+                for p in pts {
+                    self.circle(p, 0.17);
                 }
             }
             Icon::Liquify => {

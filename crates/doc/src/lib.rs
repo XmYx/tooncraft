@@ -13,6 +13,7 @@ pub mod camera;
 pub mod colour;
 pub mod colour_art;
 pub mod comp;
+pub mod deform;
 mod exposure;
 pub mod guides;
 pub mod ik;
@@ -140,6 +141,14 @@ pub enum DocError {
     KeyInTheWay(u32),
     #[error("a key cannot move before the first frame")]
     KeyBeforeStart,
+    #[error("there is no deformer {0} on this layer")]
+    NoSuchDeformer(usize),
+    #[error("a layer can have at most {} deformers", deform::MAX_DEFORMERS)]
+    TooManyDeformers,
+    #[error("{0} deformer: {1} points will not do (a bone chain takes 2 or more, a curve 4, 7, 10 …, an envelope 3 or more)")]
+    DeformerPoints(&'static str, usize),
+    #[error("a deformer can have at most {} keys", deform::MAX_KEYS)]
+    TooManyDeformerKeys,
     #[error("there is no shot {0}")]
     NoShot(u64),
     #[error("a project can have at most {} shots", shots::MAX_SHOTS)]
@@ -223,6 +232,10 @@ pub struct Layer {
     /// look at reference layers (whatever layer they paint or select on).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reference: bool,
+    /// Deformers bending the layer's drawings (bone, curve, envelope), applied in order before
+    /// its peg (see [`deform`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deformers: Vec<deform::Deformer>,
     /// A nested sequence: the layer shows another shot of the project instead of drawings
     /// (see [`shots::Sequence`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -565,6 +578,8 @@ pub struct Project {
     pub comp: comp::CompGraph,
     /// Named poses of pegs, to put back on any frame.
     pub poses: Vec<pose::Pose>,
+    /// Bent drawings already made (see [`Project::bent_drawing`]); not part of the shot.
+    pub(crate) bends: deform::BendCache,
     /// This shot's id in the project's shot list.
     pub shot_id: shots::ShotId,
     /// The project's shot list, with the other shots waiting in it (see [`shots`]); empty for a
@@ -653,6 +668,7 @@ impl Project {
             deep: false,
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
+            bends: Default::default(),
             shot_id: shots::ShotId::default(),
             shots: Vec::new(),
             review: review::Review::default(),
@@ -696,6 +712,7 @@ impl Project {
             deep: false,
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
+            bends: Default::default(),
             shot_id: shots::ShotId::default(),
             shots: Vec::new(),
             review: review::Review::default(),
@@ -783,6 +800,7 @@ impl Project {
             }
             layer.opacity_keys = keys;
             layer.mouth_chart.retain(|_, d| p.drawings.contains_key(d));
+            layer.deformers = deform::sanitize_stack(std::mem::take(&mut layer.deformers));
             if layer.mask.is_some_and(|m| !p.drawings.contains_key(&m.drawing)) {
                 layer.mask = None;
             }
@@ -923,6 +941,7 @@ impl Project {
                 mask: None,
                 adjustment: false,
                 reference: false,
+                deformers: Vec::new(),
                 sequence: None,
                 guide: false,
                 model: None,
@@ -1062,6 +1081,45 @@ impl Project {
     }
 
     /// The drawing shown on a layer at a frame.
+    /// Layer `layer`'s drawing at `frame` as it is shown: bent by the layer's deformers when
+    /// any of them moves at that frame (see [`Project::bent_drawing`]).
+    pub fn shown_drawing(&self, layer: usize, frame: u32) -> Option<std::borrow::Cow<'_, Surface>> {
+        let d = self.layers.get(layer)?.drawing_at(frame)?;
+        self.bent_drawing(layer, d, frame)
+    }
+
+    /// Drawing `d` bent by layer `layer`'s deformers as they are at `frame` (the drawing itself
+    /// when none moves). Bends are kept in a small cache keyed by the layer, the drawing's
+    /// revision and the deformers' pose, so a frame drawn again (or the same drawing used by
+    /// several effects) is warped once. A bend that cannot be made shows the drawing unbent and
+    /// is counted in [`Project::bend_failures`].
+    pub fn bent_drawing(&self, layer: usize, d: DrawingId, frame: u32) -> Option<std::borrow::Cow<'_, Surface>> {
+        let l = self.layers.get(layer)?;
+        let s = self.drawing(d)?;
+        let Some(sig) = deform::signature(&l.deformers, frame) else { return Some(std::borrow::Cow::Borrowed(s)) };
+        let key = deform::BendKey { layer: l.id.0, drawing: d.0, revision: deform::revision(s), pose: sig };
+        if let Some(hit) = self.bends.get(&key) {
+            return Some(std::borrow::Cow::Owned(hit));
+        }
+        let Some(map) = deform::stack_map(&l.deformers, frame) else { return Some(std::borrow::Cow::Borrowed(s)) };
+        match tooncraft_raster::deform::warp(s, &map) {
+            Ok(bent) => {
+                self.bends.put(key, bent.clone());
+                Some(std::borrow::Cow::Owned(bent))
+            }
+            Err(_) => {
+                self.bends.failed();
+                Some(std::borrow::Cow::Borrowed(s))
+            }
+        }
+    }
+
+    /// How many bends could not be made (a broken pose or too much work) since the project was
+    /// loaded; the app tells the user when it grows.
+    pub fn bend_failures(&self) -> u64 {
+        self.bends.failures()
+    }
+
     pub fn drawing_at(&self, layer: usize, frame: u32) -> Option<DrawingId> {
         self.layers.get(layer)?.drawing_at(frame)
     }

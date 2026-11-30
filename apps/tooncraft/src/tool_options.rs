@@ -47,6 +47,7 @@ fn body(app: &mut ToonApp, ui: &mut egui::Ui) {
             Tool::Gradient => crate::draw_aids::gradient_options(app, ui),
             Tool::Clone => crate::clone_tool::options(app, ui),
             Tool::Contour => crate::contour_tool::options(app, ui),
+            Tool::Rig => crate::rig_tool::options(app, ui),
             Tool::Liquify => crate::liquify_tool::options(app, ui),
             Tool::Text => crate::text_tool::options(app, ui),
             Tool::Picker => {

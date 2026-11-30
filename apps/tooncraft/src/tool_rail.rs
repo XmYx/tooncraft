@@ -137,7 +137,7 @@ pub const GROUPS: [Group; 10] = [
             Variant::Select(SelectMode::Wand),
         ],
     },
-    Group { id: "transform", variants: &[Variant::TransformSelection, Variant::Tool(Tool::Transform)] },
+    Group { id: "transform", variants: &[Variant::TransformSelection, Variant::Tool(Tool::Transform), Variant::Tool(Tool::Rig)] },
     Group {
         id: "draw",
         variants: &[

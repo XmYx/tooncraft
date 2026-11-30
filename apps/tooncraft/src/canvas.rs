@@ -357,6 +357,13 @@ fn handle_input(app: &mut ToonApp, ui: &egui::Ui, rect: Rect, resp: &egui::Respo
             let reach = 10.0 / app.view.zoom.max(0.01);
             crate::contour_tool::input(app, at, hover, resp, mods.shift, reach);
         }
+        Tool::Rig => {
+            let at = resp.interact_pointer_pos().map(|p| to_canvas(app, rect, p)).map(|c| (c.x, c.y));
+            let reach = 10.0 / app.view.zoom.max(0.01);
+            let press = ui.input(|i| i.pointer.press_origin()).map(|p| to_canvas(app, rect, p)).map(|c| (c.x, c.y));
+            crate::rig_tool::keys(app, ui.ctx());
+            crate::rig_tool::input(app, at, press, resp, mods.shift, reach);
+        }
         Tool::Liquify => {
             let at = resp.interact_pointer_pos().map(|p| to_canvas(app, rect, p)).map(|c| (c.x, c.y));
             let hover = resp.hover_pos().map(|p| to_canvas(app, rect, p)).map(|c| (c.x, c.y));
@@ -922,6 +929,10 @@ fn keyboard_pen(app: &mut ToonApp, ui: &egui::Ui, resp: &egui::Response) {
             }
             Tool::Hand | Tool::Zoom | Tool::RotateView => {}
             Tool::Text => crate::text_tool::start(app, (pen.x, pen.y)),
+            Tool::Rig => {
+                let shift = ui.input(|i| i.modifiers.shift);
+                crate::rig_tool::enter(app, (pen.x, pen.y), shift);
+            }
             _ if pen.down => {
                 end(app);
                 pen.down = false;
@@ -1030,6 +1041,9 @@ pub fn show_as(app: &mut ToonApp, ui: &mut egui::Ui, id: egui::Id, main: bool, o
     if app.tool == Tool::Contour {
         crate::contour_tool::overlay(&painter, app, &|x, y| c.screen(x, y), pal.accent);
     }
+    if app.tool == Tool::Rig {
+        crate::rig_tool::overlay(&painter, app, &|x, y| c.screen(x, y), pal.accent);
+    }
     if app.tool == Tool::Liquify {
         crate::liquify_tool::overlay(&painter, app, &|x, y| c.screen(x, y), pal.accent);
     }
@@ -1125,6 +1139,17 @@ pub fn show_as(app: &mut ToonApp, ui: &mut egui::Ui, id: egui::Id, main: bool, o
     }
 }
 
+/// The texture id of a layer's picture: the drawing's own id, or for a bent drawing an id of its
+/// own per layer and drawing (so the bent tiles never replace the plain drawing's textures,
+/// which another layer or a thumbnail may be showing).
+fn picture_id(p: &tooncraft_doc::Project, layer: usize, d: DrawingId, bent: bool) -> DrawingId {
+    if !bent {
+        return d;
+    }
+    let l = p.layers.get(layer).map(|l| l.id.0).unwrap_or(0);
+    DrawingId((u64::MAX / 2).wrapping_sub(l.wrapping_shl(32) ^ d.0))
+}
+
 /// The paper and the layers seen through `c`; with `only`, that layer's drawing (and its onion
 /// skin) alone; `aids` adds the light table and the onion skin (off for a thumbnail). Returns the
 /// paper's screen corners.
@@ -1154,9 +1179,10 @@ fn paint_layers(app: &mut ToonApp, ctx: &egui::Context, c: &Ctx, only: Option<us
         for pin in &p.light_table.pins {
             let Some(li) = p.layer_index(pin.layer) else { continue };
             if let Some(d) = p.drawing_at(li, pin.frame)
-                && let Some(s) = p.drawing(d)
+                && let Some(s) = p.bent_drawing(li, d, pin.frame)
             {
-                draw_surface(tex, ctx, c, d, s, p.light_table.opacity, Some(p.light_table.tint), &p.pin_transform(li, pin), false);
+                let d = picture_id(p, li, d, matches!(s, std::borrow::Cow::Owned(_)));
+                draw_surface(tex, ctx, c, d, &s, p.light_table.opacity, Some(p.light_table.tint), &p.pin_transform(li, pin), false);
             }
         }
     }
@@ -1181,7 +1207,9 @@ fn paint_layers(app: &mut ToonApp, ctx: &egui::Context, c: &Ctx, only: Option<us
             let mut n = p.onion_drawings(li, app.frame);
             n.sort_by_key(|(_, off)| std::cmp::Reverse(off.unsigned_abs()));
             for (d, off) in n {
-                let Some(s) = p.drawing(d) else { continue };
+                // bent as the layer is bent now, as `t` places it as it is now
+                let Some(s) = p.bent_drawing(li, d, app.frame) else { continue };
+                let d = picture_id(p, li, d, matches!(s, std::borrow::Cow::Owned(_)));
                 let tint = if !lo.tinted {
                     None
                 } else if off < 0 {
@@ -1189,7 +1217,7 @@ fn paint_layers(app: &mut ToonApp, ctx: &egui::Context, c: &Ctx, only: Option<us
                 } else {
                     Some(lo.after_tint)
                 };
-                draw_surface(tex, ctx, c, d, s, lo.offset_opacity(off), tint, &t, lo.outline);
+                draw_surface(tex, ctx, c, d, &s, lo.offset_opacity(off), tint, &t, lo.outline);
             }
         }
     }
@@ -1228,10 +1256,11 @@ fn paint_layers(app: &mut ToonApp, ctx: &egui::Context, c: &Ctx, only: Option<us
                 continue;
             }
             if let Some(d) = layer.drawing_at(app.frame)
-                && let Some(s) = p.drawing(d)
+                && let Some(s) = p.bent_drawing(li, d, app.frame)
             {
                 let t = transforms.get(li).copied().unwrap_or_else(|| p.layer_transform(li, app.frame));
-                draw_surface(tex, ctx, c, d, s, opacity, None, &t, false);
+                let d = picture_id(p, li, d, matches!(s, std::borrow::Cow::Owned(_)));
+                draw_surface(tex, ctx, c, d, &s, opacity, None, &t, false);
             }
         }
     }
