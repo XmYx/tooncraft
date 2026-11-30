@@ -28,11 +28,12 @@ pub mod pose;
 pub mod render;
 pub mod review;
 pub mod rulers;
+pub mod shots;
 pub mod sound;
 pub mod symmetry;
 pub mod timing;
 
-pub use camera::{Camera, CameraCut, CameraKey, CameraValue, Shake, ShotCamera};
+pub use camera::{Camera, CameraCut, CameraKey, CameraValue, Shake, ShotCamera, TurnKey, View3d};
 pub use exposure::{Cell, ExposureError, reverse_cells};
 pub use markers::{MAX_MARKER_TEXT, MAX_MARKERS, MAX_NAME, parse_timecode, timecode};
 pub use onion::{
@@ -40,7 +41,7 @@ pub use onion::{
     PickError, Pin, PinShift,
 };
 pub use peg::{Channel, Ease, Peg, PegId, PegKey};
-pub use render::{RenderOptions, render_camera, render_comp_node, render_frame, render_region};
+pub use render::{RenderOptions, render_camera, render_comp_node, render_frame, render_region, render_space};
 pub use sound::{AudioTrack, Soundtrack, VolumeKey};
 pub use timing::{Mark, TimingPreset};
 pub use tooncraft_raster::select::Affine;
@@ -147,6 +148,14 @@ pub enum DocError {
     DeformerPoints(&'static str, usize),
     #[error("a deformer can have at most {} keys", deform::MAX_KEYS)]
     TooManyDeformerKeys,
+    #[error("there is no shot {0}")]
+    NoShot(u64),
+    #[error("a project can have at most {} shots", shots::MAX_SHOTS)]
+    TooManyShots,
+    #[error("the shot being edited cannot be removed; switch to another shot first")]
+    CurrentShot,
+    #[error("too many {0} (at most 10000)")]
+    TooMany(&'static str),
     #[error("no keys were given to move")]
     NoKeysChosen,
 }
@@ -562,6 +571,11 @@ pub struct Project {
     pub poses: Vec<pose::Pose>,
     /// Bent drawings already made (see [`Project::bent_drawing`]); not part of the shot.
     pub(crate) bends: deform::BendCache,
+    /// This shot's id in the project's shot list.
+    pub shot_id: shots::ShotId,
+    /// The project's shot list, with the other shots waiting in it (see [`shots`]); empty for a
+    /// project of one shot.
+    pub shots: Vec<shots::Shot>,
     /// Comments on frames and notes drawn over them; never rendered (see [`review`]).
     pub review: review::Review,
     next_drawing: u64,
@@ -597,6 +611,8 @@ impl PartialEq for Project {
             && self.deep == o.deep
             && self.comp == o.comp
             && self.poses == o.poses
+            && self.shot_id == o.shot_id
+            && self.shots == o.shots
             && self.review == o.review
     }
 }
@@ -644,6 +660,8 @@ impl Project {
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
             bends: Default::default(),
+            shot_id: shots::ShotId::default(),
+            shots: Vec::new(),
             review: review::Review::default(),
             light_table: LightTable::default(),
             sounds: Vec::new(),
@@ -686,6 +704,8 @@ impl Project {
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
             bends: Default::default(),
+            shot_id: shots::ShotId::default(),
+            shots: Vec::new(),
             review: review::Review::default(),
             light_table: LightTable::default(),
             sounds: Vec::new(),

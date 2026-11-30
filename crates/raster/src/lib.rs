@@ -17,6 +17,7 @@ pub mod deform;
 pub mod fill;
 mod image;
 mod pixel;
+pub mod projective;
 pub mod reframe;
 pub mod select;
 mod warp;

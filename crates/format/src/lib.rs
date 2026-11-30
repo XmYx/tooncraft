@@ -8,6 +8,7 @@
 //! | `project.json` | format tag and version, canvas, timing, layers and their cells, onion skin, light table, the drawing list |
 //! | `drawings/<id>.tiles` | one drawing: `TCT1`, a little-endian `u32` tile count, then per tile a `u32` tile index and 64×64 premultiplied RGBA8 |
 //! | `preview.png` | the first frame, at most 256 px, for file browsers |
+//! | `shots/<id>.toon` | each other shot of the project (see `tooncraft_doc::shots`), a whole `.toon` of its own; `project.json` lists them in order with the edited one |
 //!
 //! Loading treats the file as hostile: entry count and expanded size are capped (craft-zip
 //! limits), every number is range-checked, cells pointing at missing drawings are repaired, and
@@ -22,6 +23,7 @@
 #![forbid(unsafe_code)]
 
 pub mod autosave;
+pub mod lock;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -85,6 +87,28 @@ struct Manifest {
     audio_tracks: Vec<tooncraft_doc::AudioTrack>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     tips: Vec<TipEntry>,
+    /// This shot's id in the shot list.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    shot_id: u64,
+    /// The shot list in order; empty for a project of one shot (and in files before shots).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    shots: Vec<ShotEntry>,
+}
+
+fn is_zero_u64(v: &u64) -> bool {
+    *v == 0
+}
+
+/// One shot of the shot list: the edited one (`current`), or one saved in `shots/<id>.toon`.
+#[derive(Serialize, Deserialize)]
+struct ShotEntry {
+    id: u64,
+    #[serde(default)]
+    current: bool,
+}
+
+fn shot_entry_name(id: u64) -> String {
+    format!("shots/{id}.toon")
 }
 
 #[derive(Serialize, Deserialize)]
@@ -314,6 +338,8 @@ pub fn to_bytes(p: &Project) -> Result<Vec<u8>> {
             .collect(),
         audio_tracks: p.audio_tracks.clone(),
         tips: p.tips.iter().map(|(id, t)| TipEntry { id: *id, name: t.name.clone(), width: t.width, height: t.height }).collect(),
+        shot_id: p.shot_id.0,
+        shots: p.shots.iter().map(|s| ShotEntry { id: s.id.0, current: s.project.is_none() }).collect(),
     };
     let mut manifest = manifest;
     let mut zip = craft_zip::Writer::new();
@@ -356,6 +382,13 @@ pub fn to_bytes(p: &Project) -> Result<Vec<u8>> {
             zip.add(&entry, &s.bytes, craft_zip::Compression::Level(1)).map_err(z)?;
         }
     }
+    // the other shots, each a whole file of its own (they hold no shot lists themselves)
+    for s in &p.shots {
+        if let Some(shot) = &s.project {
+            let bytes = to_bytes(shot)?;
+            zip.add(&shot_entry_name(s.id.0), &bytes, craft_zip::Compression::Stored).map_err(z)?;
+        }
+    }
     let preview = tooncraft_doc::render_frame(p, 0, RenderOptions::default()).downscaled(256);
     if let Ok(png) = encode_png(&preview) {
         zip.add("preview.png", &png, craft_zip::Compression::Stored).map_err(z)?;
@@ -385,23 +418,30 @@ pub fn from_bytes(bytes: &[u8]) -> Result<Project> {
 /// Decode `.toon` bytes, paging drawings out to `paging.0` whenever the drawings in memory pass
 /// `paging.1` bytes (long shots).
 pub fn from_bytes_with(bytes: &[u8], paging: Option<(&std::sync::Arc<tooncraft_doc::paging::PageFile>, u64)>) -> Result<Project> {
-    decode(bytes, paging, false)
+    decode(bytes, paging, false, None)
 }
 
 /// Whether `.toon` bytes load, decoding every drawing but keeping none (memory stays at one
 /// drawing however long the shot is). Saving uses it to decide whether the old file is worth
 /// keeping as the backup.
 pub fn validate(bytes: &[u8]) -> Result<()> {
-    decode(bytes, None, true).map(|_| ())
+    decode(bytes, None, true, None).map(|_| ())
 }
 
-fn decode(bytes: &[u8], paging: Option<(&std::sync::Arc<tooncraft_doc::paging::PageFile>, u64)>, discard: bool) -> Result<Project> {
+/// Read a project. `nested` is set for a shot inside another file, with the bytes it may still
+/// expand to: its own shot list (which a good file never has) is ignored, so a hostile file
+/// cannot nest shots without end, and all the shots of a file share one byte budget.
+fn decode(bytes: &[u8], paging: Option<(&std::sync::Arc<tooncraft_doc::paging::PageFile>, u64)>, discard: bool, nested: Option<u64>) -> Result<Project> {
     if craft_zip::stored_mimetype(bytes) != Some(MIMETYPE.as_bytes()) {
         return Err(FormatError::NotToon("no ToonCraft mimetype entry".into()));
     }
-    // every drawing can have its tiles and its 16-bit residuals, plus brush tips, sounds and
-    // profiles: the cap keeps a hostile archive from listing millions of entries
-    let limits = craft_zip::Limits { max_entries: tooncraft_doc::MAX_DRAWINGS as u64 * 2 + 512, max_total_bytes: MAX_PROJECT_BYTES };
+    // every drawing can have its tiles and its 16-bit residuals, plus brush tips, sounds,
+    // profiles and the other shots: the cap keeps a hostile archive from listing millions of
+    // entries; a shot inside a file shares the file's byte budget
+    let limits = craft_zip::Limits {
+        max_entries: tooncraft_doc::MAX_DRAWINGS as u64 * 2 + tooncraft_doc::shots::MAX_SHOTS as u64 + 512,
+        max_total_bytes: nested.unwrap_or(MAX_PROJECT_BYTES).min(MAX_PROJECT_BYTES),
+    };
     let mut zip = craft_zip::Archive::open(bytes, limits)
         .map_err(|e| if e.is_limit() { FormatError::TooLarge(e.to_string()) } else { FormatError::Damaged(e.to_string()) })?;
     let read = |zip: &mut craft_zip::Archive, name: &str, max: u64| -> Result<Vec<u8>> {
@@ -576,6 +616,33 @@ fn decode(bytes: &[u8], paging: Option<(&std::sync::Arc<tooncraft_doc::paging::P
         p.sounds.push(clip.sanitized());
     }
     p.audio_tracks = m.audio_tracks.into_iter().take(tooncraft_doc::sound::MAX_AUDIO_TRACKS).map(tooncraft_doc::AudioTrack::sanitized).collect();
+    p.shot_id = tooncraft_doc::shots::ShotId(m.shot_id);
+    if nested.is_none() && !m.shots.is_empty() {
+        if m.shots.len() > tooncraft_doc::shots::MAX_SHOTS {
+            return Err(FormatError::TooLarge(format!("{} shots", m.shots.len())));
+        }
+        let mut left = MAX_PROJECT_BYTES.saturating_sub(p.memory_bytes());
+        let mut list = Vec::with_capacity(m.shots.len());
+        for s in m.shots {
+            let id = tooncraft_doc::shots::ShotId(s.id);
+            if s.current {
+                list.push(tooncraft_doc::shots::Shot { id, project: None });
+                continue;
+            }
+            // the outer archive's byte cap bounds every shot inside it too
+            let blob = read(&mut zip, &shot_entry_name(s.id), MAX_PROJECT_BYTES)?;
+            let shot = decode(&blob, None, discard, Some(left)).map_err(|e| match e {
+                FormatError::TooLarge(x) => FormatError::TooLarge(format!("shot {}: {x}", s.id)),
+                e => FormatError::Damaged(format!("shot {}: {e}", s.id)),
+            })?;
+            left = left.saturating_sub(shot.memory_bytes().max(blob.len() as u64));
+            if left == 0 {
+                return Err(FormatError::TooLarge("the shots together are too large".into()));
+            }
+            list.push(tooncraft_doc::shots::Shot { id, project: Some(std::sync::Arc::new(shot)) });
+        }
+        p.set_shots(list);
+    }
     Ok(p)
 }
 

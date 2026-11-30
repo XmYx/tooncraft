@@ -1,0 +1,1 @@
+- 2026-11-29: Camera capture for stop motion and pencil tests. File ▸ Camera Capture shows a live view from a camera (Linux, V4L2) or a watched folder (every platform) with the previous frame over it; each capture is saved among the shot's captures and placed as the next frame, on ones or twos, one undo step (`place_capture`).

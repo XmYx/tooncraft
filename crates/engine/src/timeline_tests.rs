@@ -131,3 +131,32 @@ fn naming_and_exposing_work_from_command_files() {
     }
     assert_eq!(e.project.drawing_at(0, 5), e.project.drawing_at(0, 0));
 }
+
+#[test]
+fn shots_are_added_and_switched_as_undo_steps() {
+    use tooncraft_doc::shots::ShotId;
+    let mut e = Engine::new(Project::new("One", 64, 64, 24, 10).unwrap());
+    let cmd: Command = serde_json::from_str(r#"{"cmd":"add_shot","name":"Two","length":20}"#).unwrap();
+    e.apply(cmd).unwrap();
+    let two = e.project.shot_list()[1].id;
+    assert_eq!(e.project.name, "One", "adding a shot keeps the edited one");
+    e.apply(Command::SwitchShot { shot: two }).unwrap();
+    assert_eq!((e.project.name.as_str(), e.project.length()), ("Two", 20));
+    e.apply(Command::NewDrawing { layer: 0, frame: 3 }).unwrap();
+    let one = e.project.shot_list()[0].id;
+    assert!(e.apply(Command::RemoveShot { shot: two }).is_err(), "not the edited shot");
+    e.apply(Command::SwitchShot { shot: one }).unwrap();
+    assert_eq!(e.project.shot(two).map(|s| s.drawing_count()), Some(1), "the drawing stays with its shot");
+    e.apply(Command::RenameShot { shot: two, name: "Chase".into() }).unwrap();
+    e.apply(Command::MoveShot { shot: two, to: 0 }).unwrap();
+    assert_eq!(e.project.shot_list().iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Chase", "One"]);
+    assert!(e.apply(Command::SwitchShot { shot: ShotId(99) }).is_err());
+    let before = e.project.clone();
+    e.apply(Command::RemoveShot { shot: two }).unwrap();
+    assert_eq!(e.project.shot_count(), 1);
+    e.undo().unwrap();
+    assert_eq!(e.project, before, "one undo puts the shot back");
+    // undo all the way: back to one shot, the first one
+    while e.undo().is_ok() {}
+    assert_eq!((e.project.name.as_str(), e.project.shot_count()), ("One", 1));
+}

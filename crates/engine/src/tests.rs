@@ -520,6 +520,83 @@ fn camera_keys_undo_and_exports_use_them() {
 }
 
 #[test]
+fn camera_turns_film_layers_as_cards_and_undo() {
+    let mut e = engine();
+    e.apply(Command::Stroke { layer: 0, frame: 0, brush: Brush { size: 30.0, ..ink() }, samples: circle(160.0, 120.0, 20.0) }).unwrap();
+    let flat = tooncraft_doc::render_camera(&e.project, 0, RenderOptions::default());
+    // a straight turn key switches the camera on and films the same picture
+    e.apply(Command::SetCameraTurn { frame: 0, pan: 0.0, tilt: 0.0, fov: tooncraft_doc::camera::DEFAULT_FOV, camera: 0 }).unwrap();
+    assert!(e.project.camera.enabled && e.project.camera.active());
+    assert_eq!(tooncraft_doc::render_camera(&e.project, 0, RenderOptions::default()), flat);
+    // panning right moves the ring left
+    e.apply(Command::SetCameraTurn { frame: 0, pan: 12.0, tilt: 0.0, fov: tooncraft_doc::camera::DEFAULT_FOV, camera: 0 }).unwrap();
+    let turned = tooncraft_doc::render_camera(&e.project, 0, RenderOptions::default());
+    let ink_x = |img: &tooncraft_raster::RgbaImage| {
+        let (mut sum, mut n) = (0u64, 0u64);
+        for y in 0..img.height {
+            for x in 0..img.width {
+                if img.pixel(x, y)[0] < 100 {
+                    sum += x as u64;
+                    n += 1;
+                }
+            }
+        }
+        sum as f64 / n.max(1) as f64
+    };
+    assert!(ink_x(&turned) < ink_x(&flat) - 20.0, "{} {}", ink_x(&turned), ink_x(&flat));
+    // hostile values are kept in range; the command line form reads with defaults
+    e.apply(Command::SetCameraTurn { frame: 0, pan: f32::NAN, tilt: 500.0, fov: 0.0, camera: 0 }).unwrap();
+    let k = e.project.camera.turns[0];
+    assert_eq!((k.pan, k.tilt, k.fov), (0.0, tooncraft_doc::camera::MAX_TILT, tooncraft_doc::camera::MIN_FOV));
+    let c: Command = serde_json::from_str(r#"{"cmd":"set_camera_turn","frame":0,"pan":4}"#).unwrap();
+    assert_eq!(c, Command::SetCameraTurn { frame: 0, pan: 4.0, tilt: 0.0, fov: tooncraft_doc::camera::DEFAULT_FOV, camera: 0 });
+    assert!(e.apply(Command::SetCameraTurn { frame: 0, pan: 0.0, tilt: 0.0, fov: 50.0, camera: 9 }).is_err());
+    e.apply(Command::RemoveCameraTurn { frame: 0, camera: 0 }).unwrap();
+    assert!(e.project.camera.turns.is_empty());
+    // a full set of turn keys refuses another and records no undo step
+    let full = e.project.clone();
+    e.project.camera.turns =
+        (0..tooncraft_doc::camera::MAX_TURN_KEYS as u32).map(|f| tooncraft_doc::TurnKey { frame: f + 10, ..tooncraft_doc::TurnKey::straight(0) }).collect();
+    let undo = e.undo_len();
+    assert!(e.apply(Command::SetCameraTurn { frame: 1, pan: 1.0, tilt: 0.0, fov: 50.0, camera: 0 }).is_err());
+    assert_eq!(e.undo_len(), undo);
+    assert_eq!(e.project.camera.turns.len(), tooncraft_doc::camera::MAX_TURN_KEYS);
+    e.project = full;
+    for _ in 0..4 {
+        e.undo().unwrap();
+    }
+    assert!(e.project.camera.turns.is_empty() && !e.project.camera.enabled);
+}
+
+#[test]
+fn turn_keys_survive_save_and_load_and_effects_film_through_a_turned_camera() {
+    let mut e = engine();
+    e.apply(Command::Stroke { layer: 0, frame: 0, brush: Brush { size: 30.0, ..ink() }, samples: circle(160.0, 120.0, 20.0) }).unwrap();
+    e.apply(Command::SetCameraTurn { frame: 0, pan: 10.0, tilt: -5.0, fov: 60.0, camera: 0 }).unwrap();
+    e.apply(Command::SetCameraTurn { frame: 6, pan: -10.0, tilt: 0.0, fov: 45.0, camera: 0 }).unwrap();
+    let dir = std::env::temp_dir().join(format!("tooncraft-turns-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    struct Gone(std::path::PathBuf);
+    impl Drop for Gone {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let _gone = Gone(dir.clone());
+    let file = dir.join("turns.toon");
+    tooncraft_format::save(&file, &e.project).unwrap();
+    let back = tooncraft_format::load(&file).unwrap();
+    assert_eq!(back.camera.turns, e.project.camera.turns);
+    assert_eq!(tooncraft_doc::render_camera(&back, 3, RenderOptions::default()), tooncraft_doc::render_camera(&e.project, 3, RenderOptions::default()));
+    // a layer effect runs on the projected picture: a blur softens the turned ring
+    let plain = tooncraft_doc::render_camera(&e.project, 0, RenderOptions::default());
+    e.project.layers[0].effects = vec![tooncraft_fx::Effect::new(tooncraft_fx::EffectKind::Blur { radius: 6.0 })];
+    let blurred = tooncraft_doc::render_camera(&e.project, 0, RenderOptions::default());
+    let soft = |img: &tooncraft_raster::RgbaImage| img.data.chunks(4).filter(|p| p[0] > 40 && p[0] < 200).count();
+    assert!(soft(&blurred) > soft(&plain) + 50, "{} {}", soft(&plain), soft(&blurred));
+}
+
+#[test]
 fn shapes_and_fill_all_frames() {
     let mut e = engine();
     for f in [0u32, 2, 4] {

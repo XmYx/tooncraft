@@ -128,6 +128,10 @@ pub(crate) fn to_canvas_pen(view_rotation: f32, flip: bool, tilt_x: f32, tilt_y:
 }
 
 fn begin(app: &mut ToonApp, s: Sample) {
+    // the Pegs panel is waiting for the point to track: the press picks it, it paints nothing
+    if app.peg_ui.track_pick {
+        return;
+    }
     let mut brush = app.brush();
     // Flipping the pen to its eraser end erases with the eraser's settings.
     if app.tablet.eraser_end() {
@@ -283,6 +287,22 @@ fn handle_input(app: &mut ToonApp, ui: &egui::Ui, rect: Rect, resp: &egui::Respo
     }
     // a press on a ruler handle moves it, with any tool
     if crate::rulers_ui::drag(app, ui, rect) {
+        return;
+    }
+    // the Pegs panel asked for the point to track: this click sets it, whatever the tool;
+    // Escape gives up
+    if app.peg_ui.track_pick && ui.input(|i| i.key_pressed(Key::Escape)) {
+        app.peg_ui.track_pick = false;
+        app.set_status(tl!("Point picking cancelled"));
+    }
+    if app.peg_ui.track_pick
+        && resp.clicked()
+        && let Some(p) = resp.interact_pointer_pos()
+    {
+        let c = to_canvas(app, rect, p);
+        app.peg_ui.track_point = Some((c.x, c.y));
+        app.peg_ui.track_pick = false;
+        app.set_status(tlf!("Point to track: {x}, {y}", x = c.x.round(), y = c.y.round()));
         return;
     }
     // the review pen draws notes over the frame, whatever the tool
@@ -1070,18 +1090,14 @@ pub fn show_as(app: &mut ToonApp, ui: &mut egui::Ui, id: egui::Id, main: bool, o
             (Some(p), Some(d)) if d.camera == index => p,
             _ => own,
         };
-        if !app.show_camera || (cam.keys.is_empty() && cam.shakes.is_empty()) {
+        if !app.show_camera || (cam.keys.is_empty() && cam.shakes.is_empty() && cam.turns.is_empty()) {
             continue;
         }
         let (w, h) = (app.engine.project.width(), app.engine.project.height());
-        let map = cam.output_to_canvas(app.frame, w, h);
-        let pts: Vec<Pos2> = [(0.0, 0.0), (w as f32, 0.0), (w as f32, h as f32), (0.0, h as f32)]
-            .iter()
-            .map(|(x, y)| {
-                let (cx, cy) = map(*x, *y);
-                c.screen(cx, cy)
-            })
-            .collect();
+        // a turned camera's frame on the drawing plane is a quadrilateral; one turned away from
+        // the plane has none to draw
+        let Some(outline) = cam.frame_outline(app.frame, w, h) else { continue };
+        let pts: Vec<Pos2> = outline.iter().map(|(x, y)| c.screen(*x, *y)).collect();
         let col = if !cam.enabled || index != filming { pal.weak } else { pal.accent };
         painter.add(Shape::closed_line(pts.clone(), Stroke::new(if index == filming { 2.0 } else { 1.0 }, col)));
         if let Some(p0) = pts.first() {
