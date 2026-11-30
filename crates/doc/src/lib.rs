@@ -19,6 +19,7 @@ pub mod ik;
 pub mod keyed;
 pub mod library;
 pub mod markers;
+pub mod model3d;
 mod onion;
 pub mod paging;
 pub mod palette;
@@ -27,11 +28,12 @@ pub mod pose;
 pub mod render;
 pub mod review;
 pub mod rulers;
+pub mod shots;
 pub mod sound;
 pub mod symmetry;
 pub mod timing;
 
-pub use camera::{Camera, CameraCut, CameraKey, CameraValue, Shake, ShotCamera};
+pub use camera::{Camera, CameraCut, CameraKey, CameraValue, Defocus, FocusKey, Shake, ShotCamera, TurnKey, View3d};
 pub use exposure::{Cell, ExposureError, reverse_cells};
 pub use markers::{MAX_MARKER_TEXT, MAX_MARKERS, MAX_NAME, parse_timecode, timecode};
 pub use onion::{
@@ -39,7 +41,7 @@ pub use onion::{
     PickError, Pin, PinShift,
 };
 pub use peg::{Channel, Ease, Peg, PegId, PegKey};
-pub use render::{RenderOptions, render_camera, render_comp_node, render_frame, render_region};
+pub use render::{RenderOptions, render_camera, render_comp_node, render_frame, render_region, render_space};
 pub use sound::{AudioTrack, Soundtrack, VolumeKey};
 pub use timing::{Mark, TimingPreset};
 pub use tooncraft_raster::select::Affine;
@@ -138,6 +140,14 @@ pub enum DocError {
     KeyInTheWay(u32),
     #[error("a key cannot move before the first frame")]
     KeyBeforeStart,
+    #[error("there is no shot {0}")]
+    NoShot(u64),
+    #[error("a project can have at most {} shots", shots::MAX_SHOTS)]
+    TooManyShots,
+    #[error("the shot being edited cannot be removed; switch to another shot first")]
+    CurrentShot,
+    #[error("too many {0} (at most 10000)")]
+    TooMany(&'static str),
     #[error("no keys were given to move")]
     NoKeysChosen,
 }
@@ -213,10 +223,18 @@ pub struct Layer {
     /// look at reference layers (whatever layer they paint or select on).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reference: bool,
+    /// A nested sequence: the layer shows another shot of the project instead of drawings
+    /// (see [`shots::Sequence`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sequence: Option<shots::Sequence>,
     /// A guide layer: shown on screen to draw over (a rotoscoping video, a layout), but left out
     /// of every export and render ([`RenderOptions::guides`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub guide: bool,
+    /// A 3D reference layer: a model (an imported mesh or the posable figure) drawn in place
+    /// of drawings (see [`model3d`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<model3d::ModelLayer>,
     /// One cell per frame of the shot.
     pub cells: Vec<Cell>,
 }
@@ -541,10 +559,17 @@ pub struct Project {
     pub rulers: rulers::Rulers,
     /// Working space and soft-proof setup (see [`colour`]).
     pub colour: colour::ColourSettings,
+    /// The drawings keep 16 bits per channel.
+    deep: bool,
     /// The compositing graph (when switched on, it builds the frame instead of the layer stack).
     pub comp: comp::CompGraph,
     /// Named poses of pegs, to put back on any frame.
     pub poses: Vec<pose::Pose>,
+    /// This shot's id in the project's shot list.
+    pub shot_id: shots::ShotId,
+    /// The project's shot list, with the other shots waiting in it (see [`shots`]); empty for a
+    /// project of one shot.
+    pub shots: Vec<shots::Shot>,
     /// Comments on frames and notes drawn over them; never rendered (see [`review`]).
     pub review: review::Review,
     next_drawing: u64,
@@ -577,8 +602,11 @@ impl PartialEq for Project {
             && self.library == o.library
             && self.rulers == o.rulers
             && self.colour == o.colour
+            && self.deep == o.deep
             && self.comp == o.comp
             && self.poses == o.poses
+            && self.shot_id == o.shot_id
+            && self.shots == o.shots
             && self.review == o.review
     }
 }
@@ -622,8 +650,11 @@ impl Project {
             library: Vec::new(),
             rulers: rulers::Rulers::default(),
             colour: colour::ColourSettings::default(),
+            deep: false,
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
+            shot_id: shots::ShotId::default(),
+            shots: Vec::new(),
             review: review::Review::default(),
             light_table: LightTable::default(),
             sounds: Vec::new(),
@@ -662,8 +693,11 @@ impl Project {
             library: Vec::new(),
             rulers: rulers::Rulers::default(),
             colour: colour::ColourSettings::default(),
+            deep: false,
             comp: comp::CompGraph::default(),
             poses: Vec::new(),
+            shot_id: shots::ShotId::default(),
+            shots: Vec::new(),
             review: review::Review::default(),
             light_table: LightTable::default(),
             sounds: Vec::new(),
@@ -721,6 +755,7 @@ impl Project {
         for layer in &mut p.layers {
             layer.onion = layer.onion.map(OnionSkin::sanitized);
         }
+        let mut model_triangles = 0usize;
         for layer in &mut p.layers {
             layer.cells.resize(p.length as usize, Cell::Blank);
             exposure::repair(&mut layer.cells, |id| p.drawings.contains_key(&id));
@@ -728,6 +763,15 @@ impl Project {
                 layer.opacity = 1.0;
             }
             layer.depth = if layer.depth.is_finite() { layer.depth.clamp(camera::MIN_DEPTH, camera::MAX_DEPTH) } else { 0.0 };
+            layer.model = layer.model.take().map(|m| m.sanitized(p.width, p.height));
+            // the models in a shot share one triangle budget: a mesh past it is dropped
+            if let Some(model3d::ModelSource::Mesh(m)) = layer.model.as_ref().map(|m| &m.source) {
+                if model_triangles + m.triangles.len() > model3d::MAX_SHOT_MODEL_TRIANGLES {
+                    layer.model = None;
+                } else {
+                    model_triangles += m.triangles.len();
+                }
+            }
             layer.opacity = layer.opacity.clamp(0.0, 1.0);
             layer.name = layer.name.chars().take(200).collect();
             layer.effects = tooncraft_fx::sanitize_stack(std::mem::take(&mut layer.effects));
@@ -879,7 +923,9 @@ impl Project {
                 mask: None,
                 adjustment: false,
                 reference: false,
+                sequence: None,
                 guide: false,
+                model: None,
                 cells: vec![Cell::Blank; self.length as usize],
             },
         );
@@ -915,8 +961,29 @@ impl Project {
 
     /// A drawing to edit (a paged one becomes resident).
     pub fn drawing_mut(&mut self, id: DrawingId) -> Option<&mut Surface> {
-        let (w, h) = (self.width, self.height);
-        self.drawings.get_mut(&id)?.make_resident(w, h)
+        let (w, h, deep) = (self.width, self.height, self.deep);
+        let s = self.drawings.get_mut(&id)?.make_resident(w, h)?;
+        // every edit goes through here, so painting follows the shot's bit depth
+        s.set_deep(deep);
+        Some(s)
+    }
+
+    /// Whether the drawings keep 16 bits per channel (see `tooncraft_raster::deep`).
+    pub fn is_deep(&self) -> bool {
+        self.deep
+    }
+
+    /// Paint with 16 bits per channel from now on, or back to 8 (which drops every drawing's
+    /// residuals; the 8-bit colours stay as they are).
+    pub fn set_deep(&mut self, deep: bool) {
+        self.deep = deep;
+        // drawings in memory now; paged ones when they are next edited (a long shot is not read
+        // back all at once)
+        for slot in self.drawings.values_mut() {
+            if let paging::Slot::Resident(s) = slot {
+                s.set_deep(deep);
+            }
+        }
     }
 
     /// Every drawing (paged ones are read back and cached; prefer [`Project::drawing_ids`] with

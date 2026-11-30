@@ -15,6 +15,10 @@ pub enum Replace {
     Browse,
     /// Open this shot.
     Open(PathBuf),
+    /// Open a copy of this shot as a new, unsaved shot (a template from the asset library).
+    Template(PathBuf),
+    /// Take the check-out of this shot over and open it again from disk.
+    TakeOver(PathBuf),
 }
 
 /// Do `what` now if the shot has no unsaved changes; otherwise ask first.
@@ -32,6 +36,8 @@ fn perform(app: &mut ToonApp, what: Replace) {
         Replace::NewShot => app.new_shot = Some(app.new_shot_defaults()),
         Replace::Browse => app.open_dialog(),
         Replace::Open(p) => app.open(&p),
+        Replace::Template(p) => app.open_template(&p),
+        Replace::TakeOver(p) => crate::checkout::take_over_now(app, &p),
     }
 }
 

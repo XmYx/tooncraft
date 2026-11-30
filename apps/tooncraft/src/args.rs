@@ -10,14 +10,16 @@ Options:
   --screenshot <PNG>         render the window once to PNG and quit
   --panel <NAME>             bring a panel to the front (timeline, layers, brush, colour, onion, camera,
                              pegs, library, effects, sound, lipsync, timing, history, drawings,
-                             curves, palette, view2, navigator, tool-properties, script, review,
+                             curves, palette, view2, navigator, tool-properties, script, review, assets,
                              compositing)
   --open <NAME>              open a window: preferences, export, shortcuts, find, new-shot, canvas-size,
-                             start, scene, colour-picker, colour, reference, icons, radial, import-video, pen,
-                             print-frames, script-tools
-  --second-view <LOOK>       show the second view in a look: shot, drawing, camera, side
+                             start, scene, colour-picker, colour, camera, scans, reference, icons, radial,
+                             import-video,
+                             pen, print-frames, script-tools
+  --second-view <LOOK>       show the second view in a look: shot, drawing, camera, side, space
   --layout <NAME>            start in a layout: drawing, timing, ink-paint, sheet, scripting, compositing
   --vertical                 show the exposure sheet down the page
+  --control <PORT|auto>      let other programs control this window over 127.0.0.1 (docs/control-protocol.md)
   --tool <NAME>              start with a tool (pencil, ink, fill, gradient, select, shape …)
   --bench-playback <SECONDS> play the shot for SECONDS, print frame timing and quit
   --bench-latency <SECONDS>  draw a stroke for SECONDS, one sample a frame, print the time from each
@@ -35,6 +37,8 @@ Options:
   --shift-trace              as --light-table, with the pin shifted and turned (shift and trace)
   --rulers                   start with a straight ruler and two-point perspective rulers on
   --vector-lines             show View ▸ Vector Lines (the centre lines of vector drawings)
+  --figure                   add a posed figure layer (a 3D reference)
+  --camera-3d                spread the layers in depth, turn the camera in 3D, focus near
   --soft-proof               soft proofing on the canvas with the gamut warning (View ▸ Soft Proof)
   --dual-tip                 give the chalk a dual tip and open the brush editor's Dual tip section
   --impasto                  give the ink thick paint, draw three strokes with it and open its section
@@ -82,6 +86,10 @@ pub struct Cli {
     pub tool: Option<String>,
     pub rulers: bool,
     pub vector_lines: bool,
+    /// Spread the layers in depth and key a turned camera (screenshots of the 3D camera).
+    pub camera_3d: bool,
+    /// Add a posed figure layer at start (screenshots of 3D references).
+    pub figure: bool,
     pub soft_proof: bool,
     pub dual_tip: bool,
     pub impasto: bool,
@@ -93,10 +101,12 @@ pub struct Cli {
     pub context_menu: Option<String>,
     /// The loop (in and out) range, 0-based, for screenshots of the ruler.
     pub loop_range: Option<(u32, u32)>,
+    /// `--control <PORT|auto>`: let other programs control this window (0: the usual port).
+    pub control: Option<u16>,
 }
 
 /// The windows `--open` knows.
-pub const OPEN_NAMES: [&str; 17] = [
+pub const OPEN_NAMES: [&str; 19] = [
     "preferences",
     "export",
     "shortcuts",
@@ -106,6 +116,8 @@ pub const OPEN_NAMES: [&str; 17] = [
     "start",
     "scene",
     "colour-picker",
+    "camera",
+    "scans",
     "colour",
     "reference",
     "icons",
@@ -160,6 +172,8 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Launch, String> {
             "--shift-trace" => (cli.light_table, cli.shift_trace) = (true, true),
             "--rulers" => cli.rulers = true,
             "--vector-lines" => cli.vector_lines = true,
+            "--camera-3d" => cli.camera_3d = true,
+            "--figure" => cli.figure = true,
             "--soft-proof" => cli.soft_proof = true,
             "--dual-tip" => cli.dual_tip = true,
             "--impasto" => cli.impasto = true,
@@ -188,7 +202,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Launch, String> {
             "--second-view" => {
                 let v = it.next().ok_or("--second-view needs a look")?;
                 if crate::views::Look::from_id(&v).is_none() {
-                    return Err(format!("--second-view: unknown look {v} (shot, drawing, camera or side)"));
+                    return Err(format!("--second-view: unknown look {v} (shot, drawing, camera, side or space)"));
                 }
                 cli.second_view = Some(v);
             }
@@ -207,6 +221,10 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Launch, String> {
                 cli.layout = Some(v);
             }
             "--vertical" => cli.vertical = true,
+            "--control" => {
+                let v = it.next().ok_or("--control needs a port or auto")?;
+                cli.control = Some(if v == "auto" { 0 } else { v.parse().map_err(|_| format!("--control: {v} is not a port or auto"))? });
+            }
             "--comp" => cli.comp = Some(it.next().ok_or("--comp needs node ids")?.split(',').map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).collect()),
             "--fx" => cli.fx.extend(it.next().ok_or("--fx needs effect ids")?.split(',').map(|v| v.trim().to_string()).filter(|v| !v.is_empty())),
             "--context-menu" => {

@@ -12,6 +12,8 @@
 //! tooncraft-cli export <file.toon> (--webp <file> | --webp-frame <file> [--frame N]) [--lossy [--quality 0-100]] [--range A..B] [--transparent]
 //! tooncraft-cli export <file.toon> (--sheet-pdf <file.pdf> | --frames-pdf <file.pdf> [--per-page 1|2|4|6|9|12] [--range A..B]) [--paper a4|letter]
 //! tooncraft-cli export <file.toon> (--tga <dir> | --tiff <dir> | --exr-layers <dir> | --scene <dir> | --psd-frames <file> [--psb]) [--range A..B] [--transparent]
+//! tooncraft-cli control <method> [PARAMS-JSON | -] [--port N] [--token T]   ask a running ToonCraft window
+//! tooncraft-cli control script <script.rhai> [--arg NAME=VALUE]… [--port N]   run a script in it
 //! tooncraft-cli check <file.toon>                          interrupted saves, backup, load check
 //! tooncraft-cli bench [--json]                             stroke latency, fill, compositing, save
 //! tooncraft-cli brush (make <kind> <file> | info <file> | preview <file> <png> [--size WxH] | import-abr <file.abr> <dir>)
@@ -22,6 +24,7 @@
 
 mod bench;
 mod brush;
+mod control;
 
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
@@ -45,7 +48,10 @@ const USAGE: &str = "usage:
   tooncraft-cli export <file.toon> (--webp <file> | --webp-frame <file> [--frame N]) [--lossy [--quality 0-100]] [--range A..B] [--transparent]
   tooncraft-cli export <file.toon> (--sheet-pdf <file.pdf> | --frames-pdf <file.pdf> [--per-page 1|2|4|6|9|12] [--range A..B]) [--paper a4|letter]
   tooncraft-cli export <file.toon> (--tga <dir> | --tiff <dir> | --exr-layers <dir> | --scene <dir> | --psd-frames <file> [--psb]) [--range A..B] [--transparent]
+  tooncraft-cli control <method> [PARAMS-JSON | -] [--port N] [--token T]   (a running window that allows it; methods: control.capabilities)
+  tooncraft-cli control script <script.rhai> [--arg NAME=VALUE]… [--port N]
   tooncraft-cli check <file.toon>
+  tooncraft-cli (checkout | checkin | release | lock-status) <file.toon> [--artist NAME]   (artist: TOONCRAFT_ARTIST or the account's name)
   tooncraft-cli scrub <file.toon>          step through every frame; time and memory (TOONCRAFT_PAGE_BUDGET_MB)
   tooncraft-cli bench [--json]
   tooncraft-cli bench --effects [--size WxH] [--frames N] [--threads N] [--json]
@@ -70,6 +76,7 @@ impl Args {
                         | "fps"
                         | "frames"
                         | "name"
+                        | "artist"
                         | "png"
                         | "gif"
                         | "ora"
@@ -108,6 +115,8 @@ impl Args {
                         | "from"
                         | "every"
                         | "max"
+                        | "port"
+                        | "token"
                 );
                 let v = if takes { it.next() } else { None };
                 flags.push((name.to_string(), v));
@@ -175,8 +184,33 @@ fn run_script(e: &mut Engine, script: &Path, source: &str, args: &[(String, Stri
     }
 }
 
+/// The artist the command line acts as: `TOONCRAFT_ARTIST`, else the account's name.
+fn artist() -> String {
+    ["TOONCRAFT_ARTIST", "USER", "USERNAME"].iter().find_map(|v| std::env::var(v).ok().filter(|s| !s.trim().is_empty())).unwrap_or_default()
+}
+
+/// Refuse to write a shot someone else has checked out (see `docs/checkout.md`).
+fn writable(path: &Path) -> Result<(), String> {
+    use tooncraft_format::lock;
+    match lock::read(path) {
+        Ok(Some(l)) if !(l.artist == artist().trim() && l.machine == lock::machine_name()) => {
+            Err(format!("{}: checked out by {} on {} since {}", path.display(), l.artist, l.machine, l.since.format("%Y-%m-%d %H:%M UTC")))
+        }
+        Ok(_) => Ok(()),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
+}
+
 fn save(path: &Path, e: &Engine) -> Result<(), String> {
+    writable(path)?;
     let r = tooncraft_format::save(path, &e.project).map_err(|e| e.to_string())?;
+    // the holder's lock records the file as saved, so a later check-in from the app still works
+    if let Ok(Some(l)) = tooncraft_format::lock::read(path)
+        && l.artist == artist().trim()
+        && l.machine == tooncraft_format::lock::machine_name()
+    {
+        tooncraft_format::lock::note_save(path, &l.token).map_err(|e| e.to_string())?;
+    }
     println!("saved {} ({} bytes)", path.display(), r.bytes);
     Ok(())
 }
@@ -363,6 +397,7 @@ fn run() -> Result<(), String> {
             }
             save(&path, &e)
         }
+        "control" => control::run(&rest),
         "run-script" => {
             let path = rest.file(0)?;
             let script = rest.file(1)?;
@@ -554,6 +589,40 @@ fn run() -> Result<(), String> {
             };
             e.apply(c).map_err(|e| e.to_string())?;
             save(&path, &e)
+        }
+        "lock-status" => {
+            let path = rest.file(0)?;
+            match tooncraft_format::lock::read(&path).map_err(|e| e.to_string())? {
+                Some(l) => println!("checked out by {} on {} since {}", l.artist, l.machine, l.since.format("%Y-%m-%d %H:%M UTC")),
+                None => println!("not checked out"),
+            }
+            Ok(())
+        }
+        "checkout" => {
+            let path = rest.file(0)?;
+            let who = rest.flag("artist").map(str::to_string).unwrap_or_else(artist);
+            let l = tooncraft_format::lock::check_out(&path, &who, &tooncraft_format::lock::machine_name()).map_err(|e| e.to_string())?;
+            println!("checked out {} for {} on {}", path.display(), l.artist, l.machine);
+            Ok(())
+        }
+        "checkin" | "release" => {
+            let path = rest.file(0)?;
+            let who = rest.flag("artist").map(str::to_string).unwrap_or_else(artist);
+            let l = tooncraft_format::lock::read(&path).map_err(|e| e.to_string())?.ok_or("the shot is not checked out")?;
+            if l.artist != who.trim() || l.machine != tooncraft_format::lock::machine_name() {
+                return Err(format!("checked out by {} on {}, not by {} here", l.artist, l.machine, who.trim()));
+            }
+            if cmd == "checkin" {
+                // the shot on disk is the version checked in: it must load, and a numbered copy is kept
+                load(&path)?;
+                let copy = tooncraft_format::next_version_path(&path);
+                let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+                craft_atomic::atomic_write(&copy, &bytes).map_err(|e| format!("{}: {e}", copy.display()))?;
+                println!("kept {}", copy.display());
+            }
+            tooncraft_format::lock::release(&path, &l.token).map_err(|e| e.to_string())?;
+            println!("{} {}", if cmd == "checkin" { "checked in" } else { "released" }, path.display());
+            Ok(())
         }
         "check" => {
             let path = rest.file(0)?;

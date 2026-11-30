@@ -295,6 +295,200 @@ pub fn skeleton_from_pegs(p: &Project, root: PegId, from: u32, to: u32) -> Optio
     Some(Skeleton { joints, frames })
 }
 
+/// Largest rig file read (bytes).
+pub const MAX_FILE: u64 = 256 << 20;
+/// Most frames sampled from a file's animation.
+pub const MAX_SAMPLED_FRAMES: usize = 10_000;
+
+/// A channel's value at `time` (seconds): held before the first key and after the last, linear
+/// (normalised for rotations) or stepped between keys; a cubic spline uses its keys' values.
+fn sample(c: &craft_mesh::Channel, width: usize, time: f32) -> Option<Vec<f64>> {
+    let per_key = if c.interpolation == craft_mesh::Interpolation::CubicSpline { 3 * width } else { width };
+    let at = |k: usize| -> Option<Vec<f64>> {
+        let start = k * per_key + if per_key == 3 * width { width } else { 0 };
+        Some(c.values.get(start..start + width)?.iter().map(|v| *v as f64).collect())
+    };
+    let n = c.times.len();
+    let first = *c.times.first()?;
+    if time <= first || n == 1 {
+        return at(0);
+    }
+    let i = c.times.partition_point(|t| *t <= time);
+    if i >= n {
+        return at(n - 1);
+    }
+    let (a, b) = (at(i - 1)?, at(i)?);
+    if c.interpolation == craft_mesh::Interpolation::Step {
+        return Some(a);
+    }
+    let (ta, tb) = (*c.times.get(i - 1)?, *c.times.get(i)?);
+    let t = if tb > ta { ((time - ta) / (tb - ta)) as f64 } else { 0.0 };
+    let mut v: Vec<f64> = a.iter().zip(&b).map(|(x, y)| x + (y - x) * t).collect();
+    if width == 4 {
+        // the shorter way round, then back to unit length
+        let dot: f64 = a.iter().zip(&b).map(|(x, y)| x * y).sum();
+        if dot < 0.0 {
+            v = a.iter().zip(&b).map(|(x, y)| x + (-y - x) * t).collect();
+        }
+        let len = v.iter().map(|x| x * x).sum::<f64>().sqrt();
+        if len > 1e-12 {
+            v.iter_mut().for_each(|x| *x /= len);
+        }
+    }
+    Some(v)
+}
+
+/// A scene's skeleton: the joints of its first skin, or every node when it has none; each
+/// joint's parent is its nearest ancestor that is a joint; world placements sampled at `fps`
+/// over the scene's first animation (or the rest pose alone), at most `max_frames` frames.
+pub fn skeleton_from_scene(scene: &craft_mesh::Scene, fps: f64, max_frames: usize) -> Option<Skeleton> {
+    let n = scene.nodes.len();
+    let mut parent: Vec<Option<usize>> = vec![None; n];
+    for (i, node) in scene.nodes.iter().enumerate() {
+        for c in &node.children {
+            if let Some(p) = parent.get_mut(*c)
+                && p.is_none()
+                && *c != i
+            {
+                *p = Some(i);
+            }
+        }
+    }
+    let joints: Vec<usize> = match scene.skins.first() {
+        Some(s) if !s.joints.is_empty() => s.joints.iter().copied().filter(|j| *j < n).take(MAX_JOINTS).collect(),
+        _ => (0..n.min(MAX_JOINTS)).collect(),
+    };
+    if joints.is_empty() {
+        return None;
+    }
+    let anim = scene.animations.first();
+    let length = anim.map(|a| a.channels.iter().filter_map(|c| c.times.last().copied()).fold(0.0f32, f32::max)).unwrap_or(0.0);
+    let fps = if fps.is_finite() && fps > 0.0 { fps } else { 24.0 };
+    let count = ((length as f64 * fps).floor() as usize + 1).clamp(1, max_frames.clamp(1, MAX_SAMPLED_FRAMES));
+    let local = |node: usize, time: f32| -> Mat4 {
+        let Some(nd) = scene.nodes.get(node) else { return IDENTITY };
+        let Some(mut trs) = nd.trs else { return nd.transform };
+        if let Some(a) = anim {
+            for c in a.channels.iter().filter(|c| c.node == node) {
+                match c.path {
+                    craft_mesh::ChannelPath::Translation => {
+                        if let Some(v) = sample(c, 3, time) {
+                            trs.translation = [v[0], v[1], v[2]];
+                        }
+                    }
+                    craft_mesh::ChannelPath::Rotation => {
+                        if let Some(v) = sample(c, 4, time) {
+                            trs.rotation = [v[0], v[1], v[2], v[3]];
+                        }
+                    }
+                    craft_mesh::ChannelPath::Scale => {
+                        if let Some(v) = sample(c, 3, time) {
+                            trs.scale = [v[0], v[1], v[2]];
+                        }
+                    }
+                }
+            }
+        }
+        trs.matrix()
+    };
+    let world = |node: usize, time: f32| -> Mat4 {
+        let mut m = local(node, time);
+        let mut at = parent.get(node).copied().flatten();
+        let mut steps = 0;
+        while let Some(p) = at {
+            steps += 1;
+            if steps > 64 {
+                break;
+            }
+            m = craft_mesh::mat_mul(&local(p, time), &m);
+            at = parent.get(p).copied().flatten();
+        }
+        m
+    };
+    let joint_parent = |node: usize| -> Option<usize> {
+        let mut at = parent.get(node).copied().flatten();
+        let mut steps = 0;
+        while let Some(p) = at {
+            if let Some(k) = joints.iter().position(|j| *j == p) {
+                return Some(k);
+            }
+            steps += 1;
+            if steps > 64 {
+                return None;
+            }
+            at = parent.get(p).copied().flatten();
+        }
+        None
+    };
+    let list: Vec<Joint> =
+        joints.iter().map(|j| Joint { name: scene.nodes.get(*j).map(|nd| nd.name.clone()).unwrap_or_default(), parent: joint_parent(*j) }).collect();
+    let frames = (0..count).map(|f| joints.iter().map(|j| world(*j, (f as f64 / fps) as f32)).collect()).collect();
+    Skeleton { joints: list, frames }.sanitized(max_frames)
+}
+
+/// Read a glTF (`.gltf` with embedded buffers, `.glb`) or FBX file's skeleton (see
+/// [`skeleton_from_scene`]); the size is capped before reading and nothing outside the file is
+/// opened.
+pub fn read_skeleton(path: &std::path::Path, fps: f64, max_frames: usize) -> Result<Skeleton> {
+    let shown = path.display().to_string();
+    let len = std::fs::metadata(path).map_err(|e| EngineError::Import(format!("{shown}: {e}")))?.len();
+    if len > MAX_FILE {
+        return Err(EngineError::Import(format!("{shown} is larger than {} MB", MAX_FILE >> 20)));
+    }
+    let bytes = std::fs::read(path).map_err(|e| EngineError::Import(format!("{shown}: {e}")))?;
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let limits = craft_mesh::Limits::default();
+    let scene = match ext.as_str() {
+        "fbx" => craft_mesh::fbx::read(&bytes, &limits, &mut craft_mesh::no_external),
+        _ => craft_mesh::gltf::read(&bytes, &limits, &mut craft_mesh::no_external),
+    }
+    .map_err(|e| EngineError::Import(format!("{shown}: {e}")))?;
+    skeleton_from_scene(&scene, fps, max_frames).ok_or_else(|| EngineError::Import(format!("{shown} holds no joints")))
+}
+
+/// A skeleton's rest pose (its first frame) as a GLB of nodes in a hierarchy, one per joint,
+/// each placed relative to its parent. Animation is not written: the shared GLB writer does not
+/// write animations yet.
+pub fn skeleton_glb(sk: &Skeleton) -> Result<Vec<u8>> {
+    let rest = sk.frames.first().ok_or_else(|| EngineError::Import("the rig has no pose".into()))?;
+    let inverse = |m: &Mat4| -> Option<Mat4> {
+        // rigid placements: the inverse is the transposed turn and the turned-back move
+        let r = |c: usize, rr: usize| m[c * 4 + rr];
+        let mut out = IDENTITY;
+        for c in 0..3 {
+            for rr in 0..3 {
+                out[c * 4 + rr] = r(rr, c);
+            }
+        }
+        let t = [m[12], m[13], m[14]];
+        for rr in 0..3 {
+            out[12 + rr] = -(0..3).map(|c| out[c * 4 + rr] * t[c]).sum::<f64>();
+        }
+        out.iter().all(|v| v.is_finite()).then_some(out)
+    };
+    let mut nodes: Vec<craft_mesh::Node> = Vec::with_capacity(sk.joints.len());
+    for (i, j) in sk.joints.iter().enumerate() {
+        let world = rest.get(i).copied().unwrap_or(IDENTITY);
+        let transform = match j.parent.and_then(|p| rest.get(p)).and_then(inverse) {
+            Some(inv) => craft_mesh::mat_mul(&inv, &world),
+            None => world,
+        };
+        nodes.push(craft_mesh::Node {
+            name: j.name.clone(),
+            transform,
+            trs: None,
+            camera: None,
+            light: None,
+            mesh: None,
+            skin: None,
+            children: sk.joints.iter().enumerate().filter(|(_, c)| c.parent == Some(i)).map(|(k, _)| k).collect(),
+        });
+    }
+    let roots = sk.joints.iter().enumerate().filter(|(_, j)| j.parent.is_none()).map(|(k, _)| k).collect();
+    let scene = craft_mesh::Scene { nodes, roots, ..Default::default() };
+    craft_mesh::gltf::write_glb(&scene, &craft_mesh::Limits::default()).map_err(|e| EngineError::Import(e.to_string()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -416,5 +610,121 @@ mod tests {
         assert!(pegs_from_skeleton(&mut p, &arm().sanitized(10).unwrap(), Plane::Front, Placement::exact(), 0).is_err());
         assert_eq!(p.pegs, before);
         assert!((unwrap(350.0, -5.0) - -10.0).abs() < 1e-9);
+    }
+
+    /// A scene like a 3D app's: a hip root with a thigh and a shin below it (the shin under the
+    /// thigh), the thigh swinging forward a quarter turn about z over one second.
+    fn leg_scene() -> craft_mesh::Scene {
+        use craft_mesh::{Animation, Channel, ChannelPath, Interpolation, Node, Trs};
+        let node = |name: &str, t: [f64; 3], children: Vec<usize>| Node {
+            name: name.into(),
+            transform: Trs { translation: t, rotation: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3] }.matrix(),
+            trs: Some(Trs { translation: t, rotation: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3] }),
+            camera: None,
+            light: None,
+            mesh: None,
+            skin: None,
+            children,
+        };
+        let h = std::f32::consts::FRAC_1_SQRT_2;
+        let swing = Channel {
+            node: 1,
+            path: ChannelPath::Rotation,
+            interpolation: Interpolation::Linear,
+            times: vec![0.0, 1.0],
+            values: vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, h, h],
+        };
+        craft_mesh::Scene {
+            nodes: vec![node("Hip", [0.0, 2.0, 0.0], vec![1]), node("Thigh", [0.0, 0.0, 0.0], vec![2]), node("Shin", [0.0, -1.0, 0.0], vec![])],
+            roots: vec![0],
+            animations: vec![Animation { name: "Kick".into(), channels: vec![swing] }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_3d_scene_becomes_a_skeleton_sampled_at_the_frame_rate() {
+        let sk = skeleton_from_scene(&leg_scene(), 4.0, 100).unwrap();
+        assert_eq!(sk.joints.iter().map(|j| (j.name.as_str(), j.parent)).collect::<Vec<_>>(), [("Hip", None), ("Thigh", Some(0)), ("Shin", Some(1))]);
+        assert_eq!(sk.frames.len(), 5, "one second at 4 frames a second, both ends");
+        // the shin hangs one unit below the hip at rest, and swings out to the side by the end
+        let shin = |f: usize| (sk.frames[f][2][12], sk.frames[f][2][13]);
+        assert!((shin(0).0 - 0.0).abs() < 1e-6 && (shin(0).1 - 1.0).abs() < 1e-6, "{:?}", shin(0));
+        assert!((shin(4).0 - 1.0).abs() < 1e-5 && (shin(4).1 - 2.0).abs() < 1e-5, "{:?}", shin(4));
+        // half way: an eighth of a turn (normalised quaternion blend)
+        let s2 = shin(2);
+        assert!((s2.0 - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-3 && (s2.1 - (2.0 - std::f64::consts::FRAC_1_SQRT_2)).abs() < 1e-3, "{s2:?}");
+        // capped to the shot
+        assert_eq!(skeleton_from_scene(&leg_scene(), 4.0, 2).unwrap().frames.len(), 2);
+        assert!(skeleton_from_scene(&craft_mesh::Scene::default(), 24.0, 10).is_none());
+    }
+
+    #[test]
+    fn a_rig_goes_out_as_glb_and_comes_back_as_pegs_in_the_same_place() {
+        let dir = std::env::temp_dir().join(format!("tooncraft-rigx-{}", std::process::id()));
+        struct Gone(std::path::PathBuf);
+        impl Drop for Gone {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let _gone = Gone(dir.clone());
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut p = Project::new("R", 400, 300, 24, 10).unwrap();
+        let ids = pegs_from_skeleton(&mut p, &arm().sanitized(10).unwrap(), Plane::Front, Placement::exact(), 0).unwrap();
+        let glb = skeleton_glb(&skeleton_from_pegs(&p, ids[0], 1, 1).unwrap()).unwrap();
+        let file = dir.join("arm.glb");
+        std::fs::write(&file, &glb).unwrap();
+        let back = read_skeleton(&file, 24.0, 10).unwrap();
+        assert_eq!(back.joints.iter().map(|j| j.name.as_str()).collect::<Vec<_>>(), ["Shoulder", "Elbow", "Hand"]);
+        let mut q = Project::new("Q", 400, 300, 24, 10).unwrap();
+        let again = pegs_from_skeleton(&mut q, &back, Plane::Front, Placement::exact(), 0).unwrap();
+        for i in 0..3 {
+            let (a, b) = (peg::pivot_on_canvas(&p.pegs, ids[i], 1).unwrap(), peg::pivot_on_canvas(&q.pegs, again[i], 0).unwrap());
+            assert!(close(a, b), "joint {i}: {a:?} vs {b:?}");
+        }
+        // a file that is not a rig is refused
+        let junk = dir.join("junk.glb");
+        std::fs::write(&junk, b"glTF but not really").unwrap();
+        assert!(read_skeleton(&junk, 24.0, 10).is_err());
+        assert!(read_skeleton(&dir.join("missing.fbx"), 24.0, 10).is_err());
+    }
+}
+
+#[cfg(test)]
+mod command_tests {
+    use crate::{Command, Engine};
+    use tooncraft_doc::Project;
+
+    #[test]
+    fn importing_a_rig_is_one_undo_step_and_a_bad_file_changes_nothing() {
+        let dir = std::env::temp_dir().join(format!("tooncraft-rigx-cmd-{}", std::process::id()));
+        struct Gone(std::path::PathBuf);
+        impl Drop for Gone {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let _gone = Gone(dir.clone());
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut a = Engine::new(Project::new("A", 400, 300, 24, 10).unwrap());
+        a.apply(Command::AddPeg { name: "Root".into(), parent: None }).unwrap();
+        a.apply(Command::AddPeg { name: "Arm".into(), parent: Some(a.project.pegs[0].id) }).unwrap();
+        let file = dir.join("rig.glb").to_string_lossy().into_owned();
+        let depth = a.undo_len();
+        a.apply(Command::ExportRig { peg: a.project.pegs[0].id, path: file.clone(), frame: 0 }).unwrap();
+        assert_eq!(a.undo_len(), depth, "writing a file is not an undo step");
+        let mut b = Engine::new(Project::new("B", 400, 300, 24, 10).unwrap());
+        b.apply(Command::ImportRig { path: file, plane: Default::default(), frame: 2 }).unwrap();
+        assert_eq!((b.project.pegs.len(), b.undo_label()), (2, Some("Import rig")));
+        assert_eq!(b.project.pegs[1].parent, Some(b.project.pegs[0].id));
+        b.undo().unwrap();
+        assert!(b.project.pegs.is_empty());
+        let junk = dir.join("junk.fbx");
+        std::fs::write(&junk, b"not an fbx").unwrap();
+        let depth = b.undo_len();
+        assert!(b.apply(Command::ImportRig { path: junk.to_string_lossy().into_owned(), plane: Default::default(), frame: 0 }).is_err());
+        assert!(b.apply(Command::ImportRig { path: "x.glb".into(), plane: Default::default(), frame: 99 }).is_err(), "past the end");
+        assert_eq!((b.undo_len(), b.project.pegs.len()), (depth, 0));
     }
 }

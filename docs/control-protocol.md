@@ -36,6 +36,12 @@ hand a script can do.
 | `shape` | `layer`, `frame`, `brush`, `shape` (line / rectangle / ellipse), `from`, `to`, `constrain` |
 | `fill_all_frames` | as `fill`, without `frame` |
 | `set_camera_key`, `remove_camera_key`, `set_camera` | `frame`, `x`, `y`, `zoom`, `angle` (degrees); `enabled` |
+| `set_camera_turn`, `remove_camera_turn` | `frame`; `pan` (degrees, right), `tilt` (degrees, up, at most 89), `fov` (lens in degrees across the width, 5 to 150; 53.13, the default, is the flat camera's); optional `camera`. A turned camera films each layer as a card at its depth; turn keys ease between frames like camera keys. At most 10000 turn keys |
+| `set_camera_focus`, `remove_camera_focus` | `frame`; `depth` (the layer depth in focus), `blur` (pixels of blur for the far distance, 0 to 64; 0 is sharp); optional `camera`. Layers soften with their distance from the focus; focus keys ease between frames |
+| `add_model_layer` | `name`, optional `path` (a glTF / GLB, OBJ or STL file; without one, the posable figure), optional `index`. A 3D reference layer, centred, 0.6 of the canvas height. At most 100 000 triangles a model and 250 000 in a shot |
+| `set_model_key`, `remove_model_key` | `layer`, `frame`; `x`, `y` (canvas pixels), `depth`, `pan`, `tilt`, `roll` (degrees), `size` (canvas pixels across). Keys ease between frames; the last key stays |
+| `set_model_joint`, `remove_model_pose` | `layer`, `frame`; `joint` (`hips`, `waist`, `chest`, `neck`, `head`, `left_shoulder`, `left_elbow`, `left_wrist`, the same on the right, `left_hip`, `left_knee`, `left_ankle`, the same on the right), `bend`, `twist`, `swing` (degrees). The figure only |
+| `set_model_look` | `layer`, optional `look` (`shaded`, `lines`, `silhouette`), optional `tint` ([r, g, b]) |
 | `add_camera`, `rename_camera`, `remove_camera`, `set_camera_cut`, `remove_camera_cut` | `add_camera`: `name`, optional `from` (a camera to copy); `rename_camera`: `camera`, `name`; `remove_camera`: `camera` (not 0; its cuts go, later cameras move down one); `set_camera_cut`: `frame`, `camera` (from that frame on, film through it); `remove_camera_cut`: `frame`. `set_camera_key`, `remove_camera_key`, `set_camera`, `add_camera_shake` and `remove_camera_shake` take an optional `camera` (0, the main camera, by default). At most 32 cameras besides the main one and 2000 cuts |
 | `move_camera_keys`, `remove_camera_keys`, `move_opacity_keys`, `remove_opacity_keys` | `move_camera_keys`: `camera` (default 0), `frames`, `by_frames`, optional `value` (`x`, `y`, `zoom`, `angle`) and `by_value`; `move_opacity_keys`: `layer`, `frames`, `by_frames`, `by_value`; the `remove_` forms take `frames` (and `camera` or `layer`). A move is refused whole when a key would leave the shot or land on a key that is not moving |
 | `import_boards` | `path` (a `.boardcraft` file), `frame` (start, default 0), `camera` (default true) |
@@ -50,6 +56,7 @@ hand a script can do.
 | `set_layer_clip` | `layer`, `clip` (show only where the layer below has paint) |
 | `add_peg`, `delete_peg`, `rename_peg`, `set_peg_parent`, `set_peg_pivot` | `name`, optional `parent`; `peg` (+ `name`, `parent`, `x`/`y`) |
 | `set_peg_key`, `remove_peg_key` | `peg`, `frame`, `x`, `y`, `angle` (degrees), `scale_x`, `scale_y`, `skew` (degrees), `ease` (`{"kind":"linear"}`, `in`, `out`, `in_out`, `hold`, or `{"kind":"curve","x1","y1","x2","y2"}`) |
+| `import_rig`, `export_rig` | `import_rig`: `path` (a `.glb`, `.gltf` with embedded buffers, or `.fbx`), optional `plane` (`front`, `side`, `top`), `frame` (keys from there at the shot's frame rate): one peg per joint, fitted to the canvas, one undo step; `export_rig`: `peg`, `path`, optional `frame`: the rig under the peg as a GLB skeleton of nodes (no animation yet), not an undo step |
 | `save_pose`, `apply_pose`, `rename_pose`, `remove_pose` | `save_pose`: `peg`, `frame`, `name` (the peg and every peg below it, as they are on that frame); `apply_pose`: `index`, `frame` (keys the pose's pegs the shot still has; refused when it has none); `rename_pose`: `index`, `name`; `remove_pose`: `index`. At most 512 poses |
 | `set_peg_keys` | `peg`, `keys` (a list of keys with the fields of `set_peg_key`, `frame` first): set them all as one undo step (a recorded take); refused whole when a key is past the end of the shot or the peg would hold more than 10 000 keys |
 | `set_layer_vector`, `vector_stroke`, `edit_vector` | `layer`, `vector`; `layer`, `frame`, `color`, `points` (`{x, y, width}`), `tolerance` (px, default 0.6), optional `style` (`cap`: `round` / `flat` / `square`, `join`: `round` / `sharp` / `cut`; round and round when absent); `layer`, `frame`, `edit` (`{"edit":"move_point","stroke","point","x","y"}`, `set_width` with `stroke`, optional `point`, `width`; `smooth` with `stroke`, `strength`, `passes`; `erase_to_crossings` with `stroke`, `x`, `y`; `delete_stroke`; `set_color`; `set_style` with `stroke`, `style`). Each is one undo step |
@@ -63,10 +70,14 @@ hand a script can do.
 | `add_tip`, `add_tip_from_image` | `id`, `name`, `width`, `height`, `alpha`; or `id`, `path` |
 | `add_effect` | `layer`, `effect` (`enabled`, `kind` with a `type` such as `blur`, `drop_shadow`, `levels`, `mask`, `colour_key`, and its parameters, `keys`, `blend`, `mix`), optional `index` |
 | `set_effect`, `edit_effect`, `set_effect_key`, `remove_effect_key` | `layer`, `index`; `effect`; `frame` and `value` (`edit_effect` keys the frame when the effect has keys); `value` optional for `set_effect_key` |
+| `move_effect_keys`, `remove_effect_keys` | `layer`, `index` (the effect), `frames`; `move_effect_keys` also `by_frames`, optional `param` (a real-number parameter by name, such as `radius`) and `by_value`; refused whole like the other key moves |
 | `enable_effect`, `remove_effect`, `move_effect` | `layer`, `index` (+ `enabled`; `from` / `to` for `move_effect`) |
 | `set_opacity_key`, `remove_opacity_key` | `layer`, `frame` (+ `opacity` 0…1) |
 | `set_layer_matte` | `layer`, `matte` (`inside` / `outside`; absent: a normal layer) |
+| `add_shot`, `duplicate_shot`, `switch_shot`, `rename_shot`, `move_shot`, `remove_shot` | the project's shot list: `add_shot` takes `name`, `length` (default 48), optional `at`; the others take `shot` (its id), with `name` (`duplicate_shot`, `rename_shot`) or `to` (`move_shot`); the shot being edited cannot be removed; one undo step each |
+| `nest_shot`, `set_layer_sequence` | `nest_shot`: `shot`, `start` (frame, 0-based), `looped`: a new top layer showing that shot; `set_layer_sequence`: `layer`, `sequence` (`shot`, `start`, `looped`, or null for a normal layer). A shot inside itself is refused |
 | `set_layer_guide` | `layer`, `guide` (shown on screen to draw over, left out of every export and render; a video imported as a reference is one) |
+| `track_point` | `layer`, `from`, `to` (frames, 0-based), `x`, `y` (the point on frame `from`), optional `options` (`patch` half-size 2–64, `search` 1–256 px, `confidence` 0–1, `stabilise`), `peg` (an existing peg to key; default a new one called `name`, default "Track"): keys the peg with the point's move on each frame until the point is lost; one undo step |
 | `set_layer_reference` | `layer`, `reference` (the fill and the wand look at it with `reference: reference_layers`) |
 | `set_layer_adjustment` | `layer`, `adjustment` (its effects act on everything below it) |
 | `add_layer_mask` | `layer`, `invert` (optional): an empty painted mask; painting goes into it |
@@ -83,7 +94,10 @@ hand a script can do.
 | `clone_stamp` | `layer`, `frame`, `offset` (source minus destination, pixels), `points` (the path, at most 20 000), optional `source_layer` (another layer's drawing at the same frame), `tip` (`size` 1…1000 px, `hardness` and `opacity` 0…1) |
 | `liquify` | `layer`, `frame`, `points` (the path, at most 20 000), `mode` (`push` default, `twirl_left`, `twirl_right`, `pinch`, `bloat`), `brush` (`radius` 2…500 px, `strength` 0…1) |
 | `gradient` | `layer`, `frame`, `kind` (`linear` / `radial`), `from`, `to`, `start`, `end` (RGBA), optional `area` and `area_rings` (polygons); optional `stops` (`at` 0…1 and `rgba`, at most 16; with two or more they replace `start` and `end`) |
+| `place_capture` | `layer`, `frame`, `path` (a picture file), `hold` (1…64, default 1), optional `new_layer` (a name: a new layer on top takes the picture instead): the picture fitted to the canvas as a new drawing at `frame`, held, the shot lengthened when it runs past the end; one undo step, and nothing changes on an error |
+| `clean_scans` | `layer`, `options` (`pegs`: `top` default, `bottom`, `left`, `right`, `none`; `register`, `erase_holes`, `remove_paper` (default true); `paper_tolerance` 0…0.5 (default 0.08); `despeckle` 0…2000 px (default 6)): peg-hole registration and paper clean-up of every drawing of the layer, one undo step; fails, changing nothing, when a sheet's holes are not found |
 | `set_working_space` | `profile` (`{"id": "display-p3"}` for a built-in profile: `srgb`, `display-p3`, `adobe-rgb-compat`, `rec2020`, `prophoto-compat`, `linear-srgb`; or `{"file": "path.icc"}`), `convert` (default false: assign, the colour numbers stay; true: every drawing, vector line, swatch and the paper are converted so they look the same); one undo step |
+| `set_bit_depth` | `deep` (true: drawings keep 16 bits per channel; false: back to 8, the finer steps are dropped); one undo step |
 | `set_proof_setup` | `proof` (a profile as above; presses such as `coated-fogra39`, grey `sgray`), `intent` (`relative` default, `perceptual`, `saturation`, `absolute`), `black_point` (default true), `paper_white`, `gamut_warning`; a view setting, not an undo step |
 | `set_palettes` | `palettes`: each a `name` and `swatches` (`name`, `rgb`, optional `alpha` (255 when absent) and `gradient` stops as for `gradient`) |
 | `set_length`, `set_fps`, `set_paper`, `set_paper_texture` (`texture`: `kind`, `image`, `scale`, `angle`, `contrast`, `strength`), `set_onion`, `toggle_pin`, `set_light_table`, `purge_unused` | as named |
@@ -108,3 +122,47 @@ Example:
 costs recorded in [performance.md](performance.md). `tooncraft-cli import`, `import-layers`, `import-gif`, `import-video`, `import-sheet` and `set-sound` bring work in.
 
 An MCP server on craft-control is planned (see [roadmap.md](roadmap.md)).
+
+## Control channel: driving a running window
+
+Other programs on the same computer (scripts, pipeline tools, agents) can drive an open ToonCraft
+window over craft-control's loopback channel. It is **off** until the user turns on Preferences ▸
+General ▸ Let other programs control ToonCraft, or the window is launched with
+`tooncraft --control <PORT|auto>` (`auto`: port 27310, or the next free one of 16).
+
+- It listens on 127.0.0.1 only, never on the network.
+- Each launch makes a random token. It goes into `<settings>/control/<port>.token`, a file only
+  this user can read, and every connection's first request must carry it. `TOONCRAFT_CONTROL_TOKEN`
+  fixes the token, and `TOONCRAFT_CONTROL_DIR` moves the files. `<settings>` is the folder the
+  shortcuts and preferences are in (`TOONCRAFT_CONFIG_DIR` overrides it).
+- The window answers requests between frames, at most 32 a frame. A request sees and changes
+  exactly what the animator sees: changes are engine commands with the usual undo. A request sent
+  while a stroke is half drawn waits until the stroke ends.
+
+One JSON object per line goes each way. A request is `{"token", "id", "method", "params"}`; the
+token is only needed on a connection's first line. The reply is `{"id", "ok": true, "result"}` or
+`{"id", "ok": false, "error"}`.
+
+| Method | Params | Does |
+|---|---|---|
+| `shot.info` | | Name, file, size, rate, length, layers, current frame and layer, unsaved, the last undo step |
+| `shot.revision` | | `document_id` (the shot's name) and `revision`, the engine's change count: it moves on every change, undo and redo |
+| `control.subscribe` | | Answers like `shot.revision`, then sends a `shot.changed` line on this connection each time the revision moves |
+| `engine.apply` | one command, as in a command file | Applies it: one undo step |
+| `engine.batch` | `commands` (a list), `label` | Applies them all as one undo step, or none of them |
+| `script.run` | `source`, `args` (`{name: value}`), `label` | Runs a script ([scripting.md](scripting.md)) as one undo step. Its output and any error are in the result; a failed script changes nothing |
+| `edit.undo`, `edit.redo` | | One step |
+| `view.go_to` | `frame`, `layer` (from 0) | Moves the current frame and layer |
+| `file.save` | | Saves to the shot's file; refused when it has none yet |
+| `control.capabilities`, `control.running`, `control.cancel`, `control.pending` | | craft-control's own methods |
+
+From a shell, `tooncraft-cli control` finds the port and the token on its own. It reads the token
+from the window's token file, or from `TOONCRAFT_CONTROL_TOKEN`. `--token` works too, but other
+users on the machine can see a command line in the process list, so prefer the file or the
+variable.
+
+```
+tooncraft-cli control shot.info
+tooncraft-cli control engine.apply '{"cmd":"add_layer","name":"Rough"}'
+tooncraft-cli control script examples/scripts/note_drawings.rhai
+```

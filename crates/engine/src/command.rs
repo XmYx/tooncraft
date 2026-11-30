@@ -8,6 +8,10 @@ use tooncraft_raster::fill::FillOptions;
 use crate::undo::{Entry, Part};
 use crate::{Engine, EngineError, Result};
 
+fn default_fov() -> f32 {
+    tooncraft_doc::camera::DEFAULT_FOV
+}
+
 /// What the fill bucket looks at to find the area.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -244,6 +248,14 @@ pub enum Command {
         #[serde(default = "recolour_tolerance")]
         tolerance: u8,
     },
+    /// Clean up the scanned drawings of `layer` (one undo step): find the peg holes along an
+    /// edge and line every sheet up with the first, erase the holes, make the paper transparent
+    /// and remove specks (see `crate::scan`).
+    CleanScans {
+        layer: usize,
+        #[serde(default)]
+        options: crate::scan::ScanCleanup,
+    },
     /// Symmetry drawing for the following strokes (a setting, not an undo step).
     SetSymmetry {
         symmetry: tooncraft_doc::symmetry::Symmetry,
@@ -259,6 +271,11 @@ pub enum Command {
         profile: tooncraft_doc::colour::ProfileChoice,
         #[serde(default)]
         convert: bool,
+    },
+    /// Drawings with 16 bits per channel (`deep`), or 8 (one undo step). Going to 8 keeps every
+    /// colour's 8-bit value and drops the finer steps.
+    SetBitDepth {
+        deep: bool,
     },
     /// The soft-proof setup: the profile simulated, the rendering intent, black point
     /// compensation, paper white and the gamut warning (a view setting, not an undo step).
@@ -389,6 +406,19 @@ pub enum Command {
         to: u32,
         times: u32,
     },
+    /// A captured picture (the file at `path`, from a camera or a watched folder) as a new
+    /// drawing on `layer` at `frame`, held `hold` frames; the shot grows when it runs past the
+    /// end. With `new_layer`, a layer of that name is added on top and used instead (for a
+    /// locked current layer). One undo step; on an error nothing changes.
+    PlaceCapture {
+        layer: usize,
+        frame: u32,
+        path: String,
+        #[serde(default = "one_frame")]
+        hold: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        new_layer: Option<String>,
+    },
     /// Images (PNG, JPEG, WebP, TIFF …) as drawings, one per `hold` frames from `frame`: on a new
     /// layer, one layer per file name, or an existing layer, placed as `options` says (by default
     /// centred and scaled down to fit the canvas).
@@ -418,6 +448,44 @@ pub enum Command {
         y: f32,
         zoom: f32,
         angle: f32,
+        #[serde(default)]
+        camera: usize,
+    },
+    /// Set (or replace) the camera's 3D turn at `frame`: `pan` turns it right (degrees), `tilt` up,
+    /// `fov` its lens in degrees across the width (53.13, the default, is the flat camera's). The
+    /// camera is switched on; a turned camera films each layer as a card at its depth.
+    SetCameraTurn {
+        frame: u32,
+        #[serde(default)]
+        pan: f32,
+        #[serde(default)]
+        tilt: f32,
+        #[serde(default = "default_fov")]
+        fov: f32,
+        #[serde(default)]
+        camera: usize,
+    },
+    /// Set (or replace) the camera's depth of field at `frame`: layers at `depth` are sharp and
+    /// the rest blur with their distance from it, up to `blur` pixels for the far distance (0:
+    /// sharp). The camera is switched on.
+    SetCameraFocus {
+        frame: u32,
+        #[serde(default)]
+        depth: f32,
+        #[serde(default)]
+        blur: f32,
+        #[serde(default)]
+        camera: usize,
+    },
+    /// Remove the camera's focus key at `frame`.
+    RemoveCameraFocus {
+        frame: u32,
+        #[serde(default)]
+        camera: usize,
+    },
+    /// Remove the camera's turn key at `frame`.
+    RemoveCameraTurn {
+        frame: u32,
         #[serde(default)]
         camera: usize,
     },
@@ -460,6 +528,23 @@ pub enum Command {
         name: String,
         #[serde(default)]
         parent: Option<PegId>,
+    },
+    /// Follow the point (`x`, `y`) of `layer`'s pictures from frame `from` to `to` and key `peg`
+    /// (a new peg called `name` when left out) with its move, so drawings hung from the peg
+    /// follow the footage; `options.stabilise` keys the opposite move. Stops where the point is
+    /// lost. One undo step.
+    TrackPoint {
+        layer: usize,
+        from: u32,
+        to: u32,
+        x: f32,
+        y: f32,
+        #[serde(default)]
+        options: crate::track::TrackOptions,
+        #[serde(default)]
+        peg: Option<PegId>,
+        #[serde(default = "track_name")]
+        name: String,
     },
     /// Add a peg and hang `layer` from it, as one undo step.
     AddPegForLayer {
@@ -514,6 +599,24 @@ pub enum Command {
     },
     RemovePegKey {
         peg: PegId,
+        frame: u32,
+    },
+    /// Bring a skeleton made in a 3D app (glTF, GLB or FBX) in as pegs: one per joint, hanging
+    /// as the joints hang, seen from `plane`, fitted to the canvas and keyed from `frame` on at
+    /// the shot's frame rate. One undo step.
+    ImportRig {
+        path: String,
+        #[serde(default)]
+        plane: crate::rig_exchange::Plane,
+        #[serde(default)]
+        frame: u32,
+    },
+    /// Write the rig under `peg` as a GLB skeleton for 3D apps: one node per peg, as the pegs
+    /// stand at `frame`. Not an undo step.
+    ExportRig {
+        peg: PegId,
+        path: String,
+        #[serde(default)]
         frame: u32,
     },
     /// Keep the pose of `peg` and every peg below it at `frame` under `name` (the pose library).
@@ -865,6 +968,65 @@ pub enum Command {
     DeleteLayer {
         layer: usize,
     },
+    /// A new 3D reference layer at `index` (default: on top) named `name`: the model file at
+    /// `path` (glTF / GLB, OBJ or STL), or the built-in posable figure without one. It starts
+    /// centred on the canvas, 0.6 of its height tall.
+    AddModelLayer {
+        name: String,
+        #[serde(default)]
+        path: Option<String>,
+        #[serde(default)]
+        index: Option<usize>,
+    },
+    /// Place a 3D reference layer's model at `frame` (adds or replaces the key there): its centre
+    /// at canvas `x`, `y` at `depth`, turned by `pan`, `tilt` and `roll` (degrees), `size` canvas
+    /// pixels across.
+    SetModelKey {
+        layer: usize,
+        frame: u32,
+        x: f32,
+        y: f32,
+        #[serde(default)]
+        depth: f32,
+        #[serde(default)]
+        pan: f32,
+        #[serde(default)]
+        tilt: f32,
+        #[serde(default)]
+        roll: f32,
+        size: f32,
+    },
+    /// Remove a model's placement key at `frame` (its last key stays).
+    RemoveModelKey {
+        layer: usize,
+        frame: u32,
+    },
+    /// Turn one of the posable figure's joints at `frame` (degrees): `bend`, `twist` along the
+    /// limb, `swing` to the side. Keys the pose there.
+    SetModelJoint {
+        layer: usize,
+        frame: u32,
+        joint: tooncraft_doc::model3d::Joint,
+        #[serde(default)]
+        bend: f32,
+        #[serde(default)]
+        twist: f32,
+        #[serde(default)]
+        swing: f32,
+    },
+    /// Remove the figure's pose key at `frame`.
+    RemoveModelPose {
+        layer: usize,
+        frame: u32,
+    },
+    /// How a model is drawn (`shaded`, `lines`, `silhouette`) and its tint (straight RGB).
+    SetModelLook {
+        layer: usize,
+        #[serde(default)]
+        look: Option<tooncraft_doc::model3d::ModelLook>,
+        #[serde(default)]
+        tint: Option<[u8; 3]>,
+    },
     RenameLayer {
         layer: usize,
         name: String,
@@ -1169,6 +1331,24 @@ pub enum Command {
         index: usize,
         frame: u32,
     },
+    /// Move several keys of an effect together in time, adding `by_value` to the real-number
+    /// parameter `param` (by name, see [`crate::effect_params`]) when one is given. Refused whole.
+    MoveEffectKeys {
+        layer: usize,
+        index: usize,
+        frames: Vec<u32>,
+        #[serde(default)]
+        by_frames: i64,
+        #[serde(default)]
+        param: Option<String>,
+        #[serde(default)]
+        by_value: f32,
+    },
+    RemoveEffectKeys {
+        layer: usize,
+        index: usize,
+        frames: Vec<u32>,
+    },
     /// Switch an effect on or off.
     EnableEffect {
         layer: usize,
@@ -1240,6 +1420,53 @@ pub enum Command {
     SetLayerReference {
         layer: usize,
         reference: bool,
+    },
+    /// Add a new shot (one empty layer, this shot's canvas and frame rate) to the project's shot
+    /// list, at position `at` (the end when left out). The edited shot does not change.
+    AddShot {
+        name: String,
+        #[serde(default = "shot_length")]
+        length: u32,
+        #[serde(default)]
+        at: Option<usize>,
+    },
+    /// Add a copy of a shot right after it.
+    DuplicateShot {
+        shot: tooncraft_doc::shots::ShotId,
+        name: String,
+    },
+    /// Edit another shot of the project.
+    SwitchShot {
+        shot: tooncraft_doc::shots::ShotId,
+    },
+    /// Remove a shot that is not being edited.
+    RemoveShot {
+        shot: tooncraft_doc::shots::ShotId,
+    },
+    RenameShot {
+        shot: tooncraft_doc::shots::ShotId,
+        name: String,
+    },
+    /// Move a shot to position `to` in the shot list.
+    MoveShot {
+        shot: tooncraft_doc::shots::ShotId,
+        to: usize,
+    },
+    /// A new layer at the top showing another shot of the project (a nested sequence) from
+    /// frame `start`; refused when the shot would end up inside itself.
+    NestShot {
+        shot: tooncraft_doc::shots::ShotId,
+        #[serde(default)]
+        start: u32,
+        #[serde(default)]
+        looped: bool,
+    },
+    /// Change where a nested-sequence layer starts and whether it loops (`sequence: null`
+    /// makes it a normal layer again).
+    SetLayerSequence {
+        layer: usize,
+        #[serde(default)]
+        sequence: Option<tooncraft_doc::shots::Sequence>,
     },
     /// Make the layer a guide (shown on screen to draw over, left out of every export), or not.
     SetLayerGuide {
@@ -1330,6 +1557,36 @@ fn edit_layers(e: &mut Engine, label: &str, edit: impl FnOnce(&mut Engine) -> Re
     }
 }
 
+/// Change layer `layer`'s model as one undo step (an error leaves it as it was).
+fn edit_model(e: &mut Engine, layer: usize, label: &str, edit: impl FnOnce(&mut tooncraft_doc::model3d::ModelLayer) -> Result<()>) -> Result<()> {
+    if e.project.layers.get(layer).is_some_and(|l| l.model.is_none()) {
+        return Err(EngineError::NotAModel(layer));
+    }
+    edit_layers(e, label, |e| {
+        let m = e.project.layer_mut(layer)?.model.as_mut().ok_or(EngineError::NotAModel(layer))?;
+        edit(m)
+    })
+}
+
+fn shot_length() -> u32 {
+    48
+}
+
+/// A change to the shot list, as one undo step holding the whole project before it (drawing
+/// tiles are shared, so this is cheap).
+fn shots(e: &mut Engine, label: &str, f: impl FnOnce(&mut tooncraft_doc::Project) -> std::result::Result<(), DocError>) -> Result<()> {
+    if e.is_stroking() {
+        return Err(EngineError::Busy);
+    }
+    let before = Box::new(e.project.clone());
+    if let Err(x) = f(&mut e.project) {
+        e.project = *before;
+        return Err(x.into());
+    }
+    e.push(Entry { label: label.into(), parts: vec![Part::Whole(before)] });
+    Ok(())
+}
+
 fn reframe(e: &mut Engine, label: &str, width: u32, height: u32, dx: i64, dy: i64) -> Result<()> {
     if e.is_stroking() {
         return Err(EngineError::Busy);
@@ -1375,6 +1632,11 @@ fn cameras(e: &mut Engine, label: &str, edit: impl FnOnce(&mut tooncraft_doc::Pr
             Err(err.into())
         }
     }
+}
+
+/// The name of the peg a track makes when none is given.
+fn track_name() -> String {
+    "Track".into()
 }
 
 /// Run `edit` on the project's pegs as one undo step; on error the pegs are restored.
@@ -1486,6 +1748,7 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
         Command::SaveLibraryFile { item, path } => crate::drawing_library::save_file(e, item, &path),
         Command::OpenLibraryFile { path, placement } => crate::drawing_library::open_file(e, &path, placement),
         Command::RecolourLayer { layer, from, to, tolerance } => crate::drawing::recolour(e, layer, from, to, tolerance),
+        Command::CleanScans { layer, options } => crate::scan::clean_scans(e, layer, options),
         Command::SetSymmetry { symmetry } => {
             e.project.symmetry = symmetry.sanitized();
             e.touch();
@@ -1497,6 +1760,7 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             Ok(())
         }
         Command::SetWorkingSpace { profile, convert } => crate::colour::set_working_space(e, profile, convert),
+        Command::SetBitDepth { deep } => crate::colour::set_bit_depth(e, deep),
         Command::SetProofSetup { proof, intent, black_point, paper_white, gamut_warning } => {
             crate::colour::set_proof(e, proof, intent, black_point, paper_white, gamut_warning)
         }
@@ -1506,6 +1770,9 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
         }
         Command::NewDrawing { layer, frame } => {
             e.check_unlocked(layer)?;
+            if let Some(l) = e.project.layers.get(layer).filter(|l| l.sequence.is_some()) {
+                return Err(EngineError::NestedLayer(l.name.clone()));
+            }
             frame_ok(e, frame)?;
             let before = Part::Layers(e.project.layers.clone());
             let id = e.project.add_drawing(None)?;
@@ -1667,6 +1934,7 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             e.project.layer_mut(layer)?.cycle(from, to, times).map_err(DocError::from)?;
             Ok(())
         }),
+        Command::PlaceCapture { layer, frame, path, hold, new_layer } => crate::capture::place_capture(e, layer, frame, &path, hold, new_layer.as_deref()),
         Command::ImportImages { paths, frame, hold, name, options } => crate::import::images(e, &paths, frame, hold.clamp(1, 64), &name, &options),
         Command::TransformSelection { layer, frame, polygon, rings, dx, dy, scale_x, scale_y, angle, skew_x, skew_y, resample, feather } => {
             crate::select::transform(e, layer, frame, (&polygon, &rings, feather), (dx, dy, scale_x, scale_y, angle), (skew_x, skew_y), resample)
@@ -1689,6 +1957,34 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
                 c.enabled = true;
                 Ok(true)
             })
+        }
+        Command::SetCameraTurn { frame, pan, tilt, fov, camera } => {
+            frame_ok(e, frame)?;
+            cameras(e, "Camera turn", |p| {
+                let c = p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?;
+                if !c.set_turn(tooncraft_doc::TurnKey { frame, pan, tilt, fov }.sanitized()) {
+                    return Err(DocError::TooMany("camera turn keys"));
+                }
+                c.enabled = true;
+                Ok(true)
+            })
+        }
+        Command::SetCameraFocus { frame, depth, blur, camera } => {
+            frame_ok(e, frame)?;
+            cameras(e, "Camera focus", |p| {
+                let c = p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?;
+                if !c.set_focus(tooncraft_doc::FocusKey { frame, depth, blur }.sanitized()) {
+                    return Err(DocError::TooMany("camera focus keys"));
+                }
+                c.enabled = true;
+                Ok(true)
+            })
+        }
+        Command::RemoveCameraFocus { frame, camera } => {
+            cameras(e, "Remove camera focus", |p| Ok(p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?.remove_focus(frame)))
+        }
+        Command::RemoveCameraTurn { frame, camera } => {
+            cameras(e, "Remove camera turn", |p| Ok(p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?.remove_turn(frame)))
         }
         Command::RemoveCameraKey { frame, camera } => {
             cameras(e, "Remove camera key", |p| Ok(p.camera_by_index_mut(camera).ok_or(DocError::NoSuchCamera(camera))?.remove(frame)))
@@ -1745,6 +2041,7 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             Ok(p.camera_cuts.len() != before)
         }),
         Command::AddPeg { name, parent } => pegs(e, "Add peg", |p| p.add_peg(&name, parent).map(|_| ())),
+        Command::TrackPoint { layer, from, to, x, y, options, peg, name } => crate::track::run(e, layer, from, to, x, y, options, peg, &name).map(|_| ()),
         Command::AddPegForLayer { layer, name } => {
             e.project.layer(layer)?;
             let parts = vec![Part::Layers(e.project.layers.clone()), Part::Pegs(e.project.pegs.clone())];
@@ -1775,6 +2072,30 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
                 p.peg_mut(peg).ok_or(DocError::NoPeg(peg.0))?.set_key(PegKey { frame, x, y, angle, scale_x, scale_y, skew, ease });
                 Ok(())
             })
+        }
+        Command::ImportRig { path, plane, frame } => {
+            frame_ok(e, frame)?;
+            let left = (e.project.length() - frame) as usize;
+            let sk = crate::rig_exchange::read_skeleton(std::path::Path::new(&path), e.project.fps() as f64, left)?;
+            let place = crate::rig_exchange::Placement::fit(&sk, plane, (e.project.width(), e.project.height()));
+            let before = e.project.pegs.clone();
+            match crate::rig_exchange::pegs_from_skeleton(&mut e.project, &sk, plane, place, frame) {
+                Ok(_) => {
+                    e.push(Entry { label: "Import rig".into(), parts: vec![Part::Pegs(before)] });
+                    Ok(())
+                }
+                Err(err) => {
+                    e.project.pegs = before;
+                    Err(err)
+                }
+            }
+        }
+        Command::ExportRig { peg, path, frame } => {
+            frame_ok(e, frame)?;
+            let sk = crate::rig_exchange::skeleton_from_pegs(&e.project, peg, frame, frame).ok_or(DocError::NoPeg(peg.0))?;
+            let bytes = crate::rig_exchange::skeleton_glb(&sk)?;
+            craft_atomic::atomic_write(std::path::Path::new(&path), &bytes).map_err(|err| EngineError::Import(format!("{path}: {err}")))?;
+            Ok(())
         }
         Command::SavePose { peg, frame, name } => {
             frame_ok(e, frame)?;
@@ -2039,6 +2360,65 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
         Command::AddLayer { name, index } => edit_layers(e, "Add layer", |e| {
             let at = index.unwrap_or(e.project.layers.len());
             e.project.add_layer(&name, at)?;
+            Ok(())
+        }),
+        Command::AddModelLayer { name, path, index } => {
+            use tooncraft_doc::model3d::{MAX_SHOT_MODEL_TRIANGLES, ModelLayer, ModelSource};
+            let source = match path {
+                Some(path) => {
+                    let mesh = tooncraft_interop::model::read_model_file(std::path::Path::new(&path)).map_err(|err| EngineError::Import(err.to_string()))?;
+                    ModelSource::Mesh(std::sync::Arc::new(mesh))
+                }
+                None => ModelSource::Figure,
+            };
+            let adds = match &source {
+                ModelSource::Mesh(m) => m.triangles.len(),
+                ModelSource::Figure => 0,
+            };
+            if crate::layerops::model_triangles(&e.project) + adds > MAX_SHOT_MODEL_TRIANGLES {
+                return Err(EngineError::ModelsTooLarge);
+            }
+            let (w, h) = (e.project.width(), e.project.height());
+            edit_layers(e, "Add 3D reference", |e| {
+                let at = index.unwrap_or(e.project.layers.len());
+                let li = e.project.add_layer(&name, at)?;
+                e.project.layer_mut(li)?.model = Some(ModelLayer::new(source, w, h));
+                Ok(())
+            })
+        }
+        Command::SetModelKey { layer, frame, x, y, depth, pan, tilt, roll, size } => {
+            frame_ok(e, frame)?;
+            let (w, h) = (e.project.width(), e.project.height());
+            edit_model(e, layer, "Place model", |m| {
+                m.set_key(tooncraft_doc::model3d::ModelKey { frame, x, y, depth, pan, tilt, roll, size }.sanitized(w, h));
+                Ok(())
+            })
+        }
+        Command::RemoveModelKey { layer, frame } => edit_model(e, layer, "Remove model key", |m| {
+            m.remove_key(frame);
+            Ok(())
+        }),
+        Command::SetModelJoint { layer, frame, joint, bend, twist, swing } => {
+            frame_ok(e, frame)?;
+            edit_model(e, layer, "Pose figure", |m| {
+                if !matches!(m.source, tooncraft_doc::model3d::ModelSource::Figure) {
+                    return Err(EngineError::NotAFigure);
+                }
+                m.set_joint(frame, joint, [bend, twist, swing]);
+                Ok(())
+            })
+        }
+        Command::RemoveModelPose { layer, frame } => edit_model(e, layer, "Remove pose key", |m| {
+            m.remove_pose(frame);
+            Ok(())
+        }),
+        Command::SetModelLook { layer, look, tint } => edit_model(e, layer, "Model look", |m| {
+            if let Some(l) = look {
+                m.look = l;
+            }
+            if let Some(t) = tint {
+                m.tint = t;
+            }
             Ok(())
         }),
         Command::DeleteLayer { layer } => edit_layers(e, "Delete layer", |e| {
@@ -2351,6 +2731,22 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             fx.set_key(frame, v)
         }),
         Command::RemoveEffectKey { layer, index, frame } => crate::effects::edit(e, layer, index, "Remove effect key", |fx| fx.remove_key(frame)),
+        Command::MoveEffectKeys { layer, index, frames, by_frames, param, by_value } => {
+            let last = e.project.length().saturating_sub(1);
+            let label = if by_frames == 0 { "Change key values" } else { "Move keys" };
+            let mut outcome = Ok(());
+            let r = crate::effects::edit(e, layer, index, label, |fx| {
+                outcome = crate::effect_params::move_keys(fx, &frames, by_frames, param.as_deref(), by_value, last);
+                outcome.is_ok()
+            });
+            outcome.and(r)
+        }
+        Command::RemoveEffectKeys { layer, index, frames } => crate::effects::edit(e, layer, index, "Remove effect keys", |fx| {
+            let set: std::collections::BTreeSet<u32> = frames.iter().copied().take(tooncraft_fx::MAX_KEYS).collect();
+            let before = fx.keys.len();
+            fx.keys.retain(|k| !set.contains(&k.frame));
+            fx.keys.len() != before
+        }),
         Command::EnableEffect { layer, index, enabled } => crate::effects::edit(e, layer, index, "Effect on / off", |fx| {
             fx.enabled = enabled;
             true
@@ -2398,6 +2794,43 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             e.project.layer_mut(layer)?.matte = matte;
             Ok(())
         }),
+        Command::AddShot { name, length, at } => shots(e, "Add shot", |p| p.add_shot(&name, length, at).map(|_| ())),
+        Command::DuplicateShot { shot, name } => shots(e, "Duplicate shot", |p| p.duplicate_shot(shot, &name).map(|_| ())),
+        Command::SwitchShot { shot } => {
+            if shot == e.project.shot_id {
+                return Ok(());
+            }
+            shots(e, "Switch shot", |p| p.switch_shot(shot))
+        }
+        Command::RemoveShot { shot } => shots(e, "Remove shot", |p| p.remove_shot(shot).map(|_| ())),
+        Command::RenameShot { shot, name } => shots(e, "Rename shot", |p| p.rename_shot(shot, &name)),
+        Command::MoveShot { shot, to } => shots(e, "Move shot", |p| p.move_shot(shot, to)),
+        Command::NestShot { shot, start, looped } => {
+            let name = e.project.shot(shot).map(|s| s.name.clone()).ok_or(DocError::NoShot(shot.0))?;
+            if e.project.nesting_loops(shot) {
+                return Err(EngineError::NestLoop);
+            }
+            let start = start.min(e.project.length().saturating_sub(1));
+            edit_layers(e, "Nest shot", |e| {
+                let li = e.project.add_layer(&name, e.project.layers.len())?;
+                e.project.layer_mut(li)?.sequence = Some(tooncraft_doc::shots::Sequence { shot, start, looped });
+                Ok(())
+            })
+        }
+        Command::SetLayerSequence { layer, sequence } => {
+            let last = e.project.length().saturating_sub(1);
+            let sequence = sequence.map(|s| tooncraft_doc::shots::Sequence { start: s.start.min(last), ..s });
+            if let Some(s) = sequence {
+                e.project.shot(s.shot).ok_or(DocError::NoShot(s.shot.0))?;
+                if e.project.nesting_loops(s.shot) {
+                    return Err(EngineError::NestLoop);
+                }
+            }
+            edit_layers(e, "Nested shot", |e| {
+                e.project.layer_mut(layer)?.sequence = sequence;
+                Ok(())
+            })
+        }
         Command::SetLayerGuide { layer, guide } => edit_layers(e, "Guide layer", |e| {
             e.project.layer_mut(layer)?.guide = guide;
             Ok(())

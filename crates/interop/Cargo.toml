@@ -21,10 +21,13 @@ craft-zip = { workspace = true }
 craft-ora = { workspace = true }
 craft-gif = { workspace = true, features = ["frames"] }
 craft-atomic = { workspace = true }
+craft-control = { workspace = true }
+chrono = { workspace = true }
 craft-image-codecs = { workspace = true }
 craft-video = { workspace = true }
 craft-media = { workspace = true }
 craft-pdf = { workspace = true }
+craft-mesh = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

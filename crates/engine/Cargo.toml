@@ -21,6 +21,8 @@ tooncraft-format = { workspace = true }
 craft-gif = { workspace = true }
 craft-ora = { workspace = true }
 craft-atomic = { workspace = true }
+# Rig exchange with 3D apps: glTF / GLB and FBX skeletons and their animation.
+craft-mesh = { workspace = true }
 craft-image-codecs = { workspace = true }
 craft-video = { workspace = true }
 craft-webp = { workspace = true }

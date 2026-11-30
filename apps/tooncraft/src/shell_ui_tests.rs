@@ -170,3 +170,27 @@ fn recovering_closes_the_start_window() {
     assert!(h.query_by_label("Recent shots").is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn work_on_a_second_shot_is_recovered_under_the_projects_name() {
+    let dir = std::env::temp_dir().join(format!("tooncraft-shell-recover-shots-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::create_dir_all(&dir);
+    let a = app(start_cli());
+    // the lost work: a second shot, being edited, longer than before
+    let mut lost = a.engine.project.clone();
+    let two = lost.add_shot("Second", 12, None).expect("shot");
+    lost.switch_shot(two).expect("switch");
+    lost.set_length(9).expect("length");
+    assert_ne!(lost.name, a.engine.project.name, "the edited shot has its own name");
+    let key = tooncraft_format::autosave::key_for(None, lost.project_name());
+    tooncraft_format::autosave::write(&dir, &key, &lost).expect("recovery copy");
+    let a = a.with_autosave_dir(dir.clone());
+    assert!(a.recovery.is_some(), "found under the project's name, not the shot's");
+    let mut h = harness_with(a);
+    h.get_by_label("Recover").click();
+    h.run();
+    let p = &h.state().engine.project;
+    assert_eq!((p.name.as_str(), p.length(), p.shot_count()), ("Second", 9, 2), "both shots come back, the second one edited");
+    let _ = std::fs::remove_dir_all(&dir);
+}

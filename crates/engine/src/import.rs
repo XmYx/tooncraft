@@ -7,6 +7,9 @@ use tooncraft_raster::{RgbaImage, Surface, premultiply};
 use crate::undo::{Entry, Part};
 use crate::{Engine, EngineError, Result};
 
+/// The most memory one 16-bit picture may take while it is read.
+pub const MAX_DEEP_IMPORT_BYTES: u64 = 2 << 30;
+
 /// Most images one import takes.
 pub const MAX_IMPORT: usize = 2000;
 /// Most layers one import by file names makes.
@@ -56,7 +59,8 @@ struct ImportFailure {
 
 /// Decode one image file. Its colours are converted into the shot's working space: from the
 /// file's embedded ICC profile, or from sRGB when it has none (what untagged files mean).
-fn decode(path: &str, max_side: u32, premultiplied: bool, working: &ProfileChoice) -> std::result::Result<RgbaImage, String> {
+/// In a 16-bit shot a 16-bit file keeps its 16 bits.
+pub(crate) fn decode(path: &str, max_side: u32, premultiplied: bool, working: &ProfileChoice, deep: bool) -> std::result::Result<RgbaImage, String> {
     let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
     if meta.len() > 512 << 20 {
         return Err("the file is larger than 512 MB".into());
@@ -68,11 +72,29 @@ fn decode(path: &str, max_side: u32, premultiplied: bool, working: &ProfileChoic
     }
     let img = craft_image_codecs::decode(&bytes).map_err(|e| e.to_string())?;
     let (w, h) = (img.width(), img.height());
-    let mut rgba = img.to_rgba8();
     // a profile that does not parse is ignored: the colours are taken as sRGB
     // grey and press (CMYK) profiles describe a file the decoder already turned into RGB, so
     // only an RGB profile is converted from
     let source = img.icc.clone().and_then(|b| ProfileChoice::loaded(b).ok()).filter(|p| p.check_working().is_ok()).unwrap_or_default();
+    if deep && img.sample_type() != craft_image_codecs::SampleType::U8 {
+        // the 16-bit copy (8 bytes a pixel) and the picture made from it (8 more), checked first
+        if w as u64 * h as u64 * 16 > MAX_DEEP_IMPORT_BYTES {
+            return Err(format!("a {w}×{h} picture is too large to read at 16 bits"));
+        }
+        let mut rgba = img.to_rgba16();
+        if rgba.len() != w as usize * h as usize * 4 {
+            return Err("the image could not be read at 16 bits".into());
+        }
+        if !premultiplied && !source.same_as(working) {
+            let c = Converter::new(&source, working, RenderIntent::Relative, true).map_err(|e| e.to_string())?;
+            c.straight_rgba16(&mut rgba);
+        }
+        for p in rgba.as_chunks_mut::<4>().0 {
+            *p = if premultiplied { [p[0].min(p[3]), p[1].min(p[3]), p[2].min(p[3]), p[3]] } else { tooncraft_raster::deep::premultiply16(*p) };
+        }
+        return Ok(RgbaImage::from_rgba16(w, h, &rgba));
+    }
+    let mut rgba = img.to_rgba8();
     if !premultiplied && !source.same_as(working) {
         let c = Converter::new(&source, working, RenderIntent::Relative, true).map_err(|e| e.to_string())?;
         c.straight_rgba(&mut rgba);
@@ -95,6 +117,22 @@ pub(crate) fn place(img: &RgbaImage, w: u32, h: u32, placement: Placement) -> Rg
     };
     let mut out = RgbaImage::transparent(w, h);
     let (sw, sh) = (iw * scale, ih * scale);
+    if scale == 1.0 && img.is_deep() {
+        // a 16-bit picture at its own size keeps its 16 bits
+        out.make_deep();
+        let (ox, oy) = ((w as f64 - iw) / 2.0, (h as f64 - ih) / 2.0);
+        for y in 0..h {
+            for x in 0..w {
+                let (sx, sy) = (x as f64 + 0.5 - ox, y as f64 + 0.5 - oy);
+                if sx < 0.0 || sy < 0.0 || sx >= iw || sy >= ih {
+                    continue;
+                }
+                let v = img.pixel16(sx as u32, sy as u32);
+                tooncraft_raster::deep::put(&mut out.data, out.fine.as_deref_mut(), y as usize * w as usize + x as usize, v);
+            }
+        }
+        return out;
+    }
     let (ox, oy) = ((w as f64 - sw) / 2.0, (h as f64 - sh) / 2.0);
     if scale < 1.0 {
         // shrinking: average blocks first so detail is not lost to aliasing
@@ -149,11 +187,12 @@ pub(crate) fn images(e: &mut Engine, paths: &[String], frame: u32, hold: u32, na
     }
     // Decode everything first: a bad file changes nothing.
     let working = e.project.colour.working.clone();
+    let deep = e.project.is_deep();
     let mut decoded: Vec<(String, Vec<Surface>)> = Vec::with_capacity(groups.len());
     for (key, files) in &groups {
         let mut surfaces = Vec::with_capacity(files.len());
         for p in files {
-            let img = decode(p, w.max(h), o.premultiplied, &working)
+            let img = decode(p, w.max(h), o.premultiplied, &working, deep)
                 .map_err(|reason| EngineError::Import(ImportFailure { file: (*p).clone(), reason }.to_string()))?;
             let mut s = Surface::new(w, h)?;
             s.load_image(&place(&img, w, h, o.placement))?;

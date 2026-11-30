@@ -906,6 +906,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-control"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=0649a07aa11834fa5bd7052c8b97a861db532a22#0649a07aa11834fa5bd7052c8b97a861db532a22"
+dependencies = [
+ "getrandom 0.3.4",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "craft-dds"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=0649a07aa11834fa5bd7052c8b97a861db532a22#0649a07aa11834fa5bd7052c8b97a861db532a22"
@@ -1036,6 +1046,16 @@ version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=0649a07aa11834fa5bd7052c8b97a861db532a22#0649a07aa11834fa5bd7052c8b97a861db532a22"
 dependencies = [
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "craft-mesh"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=0649a07aa11834fa5bd7052c8b97a861db532a22#0649a07aa11834fa5bd7052c8b97a861db532a22"
+dependencies = [
+ "craft-zip",
+ "miniz_oxide 0.9.1",
+ "serde_json",
 ]
 
 [[package]]
@@ -2586,6 +2606,18 @@ name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
+
+[[package]]
+name = "linuxvideo"
+version = "0.3.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bb977526a3b06685515cf98e696d65f7ca8cbe34bd5cc0728dfae7a41c33ef99"
+dependencies = [
+ "bitflags 1.3.2",
+ "libc",
+ "log",
+ "uoctl",
+]
 
 [[package]]
 name = "litemap"
@@ -4497,14 +4529,17 @@ dependencies = [
  "cpal",
  "craft-atomic",
  "craft-audio",
+ "craft-control",
  "craft-fonts-build",
  "craft-i18n",
+ "craft-image-codecs",
  "craft-keymap",
  "craft-psd",
  "craft-ui",
  "eframe",
  "egui",
  "egui_kittest",
+ "linuxvideo",
  "log",
  "photocraft-tablet",
  "rfd",
@@ -4538,6 +4573,8 @@ dependencies = [
 name = "tooncraft-cli"
 version = "0.2.0"
 dependencies = [
+ "craft-atomic",
+ "craft-control",
  "craft-psd",
  "epaint_default_fonts",
  "serde_json",
@@ -4581,6 +4618,7 @@ dependencies = [
  "craft-gif",
  "craft-image-codecs",
  "craft-media",
+ "craft-mesh",
  "craft-ora",
  "craft-tga",
  "craft-video",
@@ -4647,10 +4685,13 @@ dependencies = [
 name = "tooncraft-interop"
 version = "0.2.0"
 dependencies = [
+ "chrono",
  "craft-atomic",
+ "craft-control",
  "craft-gif",
  "craft-image-codecs",
  "craft-media",
+ "craft-mesh",
  "craft-ora",
  "craft-palette",
  "craft-pdf",
@@ -4858,6 +4899,15 @@ name = "unicode-width"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
+
+[[package]]
+name = "uoctl"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "82a1984060a018034bd16642b1c25a2178cf211c3930abb0099f01e995b38eeb"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "usvg"
