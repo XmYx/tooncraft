@@ -599,6 +599,8 @@ pub static ALL: &[Cmd] = &[
     toggle(when(cmd("layer.clip", tlm!("Clip to Layer Below"), None, G::Layer, NoKey, mc::run_layer_flag), mc::not_bottom), mc::is_clipped),
     cmd("layer.rename", tlm!("Rename Layer…"), Some(Icon::Rename), G::Layer, NoKey, mc::run_layer),
     cmd("layer.add_above", tlm!("Add Layer Above"), Some(Icon::Add), G::Layer, NoKey, mc::run_layer),
+    cmd("layer.add_figure", tlm!("Add Posable Figure"), Some(Icon::Add), G::Layer, NoKey, crate::model_ui::run),
+    cmd("layer.add_model", tlm!("Add 3D Model…"), Some(Icon::Add), G::Layer, NoKey, crate::model_ui::run),
     cmd("camera.set_turn_key", tlm!("Set Camera Turn Key"), Some(Icon::Camera), G::View, NoKey, crate::views::run_space),
     cmd("view.space_reset", tlm!("Reset Space View"), Some(Icon::SecondView), G::View, NoKey, crate::views::run_space),
     cmd("view.space_film", tlm!("Film from Here"), Some(Icon::Camera), G::View, NoKey, crate::views::run_space),
@@ -614,6 +616,21 @@ pub static ALL: &[Cmd] = &[
     cmd("shot.duplicate", tlm!("Duplicate Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::duplicate_shot(a)),
     when(cmd("shot.previous", tlm!("Previous Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::step(a, -1)), crate::shots_panel::has_previous),
     when(cmd("shot.next", tlm!("Next Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::step(a, 1)), crate::shots_panel::has_next),
+    when(
+        cmd("shot.nest_next", tlm!("Nest Next Shot Here"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::nest_next(a)),
+        crate::shots_panel::has_others,
+    ),
+    when(
+        cmd("shot.sequence_start_here", tlm!("Nested Shot Starts Here"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::sequence_start_here(a)),
+        crate::shots_panel::is_nested_layer,
+    ),
+    toggle(
+        when(
+            cmd("shot.sequence_loop", tlm!("Loop Nested Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::sequence_loop(a)),
+            crate::shots_panel::is_nested_layer,
+        ),
+        crate::shots_panel::is_looped,
+    ),
     when(cmd("shot.move_up", tlm!("Move Shot Up"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::move_shot(a, -1)), crate::shots_panel::has_previous),
     when(cmd("shot.move_down", tlm!("Move Shot Down"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::move_shot(a, 1)), crate::shots_panel::has_next),
     when(cmd("shot.remove", tlm!("Remove Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::remove_shot(a)), crate::shots_panel::has_others),

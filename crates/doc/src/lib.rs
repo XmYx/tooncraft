@@ -20,6 +20,7 @@ pub mod ik;
 pub mod keyed;
 pub mod library;
 pub mod markers;
+pub mod model3d;
 mod onion;
 pub mod paging;
 pub mod palette;
@@ -33,7 +34,7 @@ pub mod sound;
 pub mod symmetry;
 pub mod timing;
 
-pub use camera::{Camera, CameraCut, CameraKey, CameraValue, Shake, ShotCamera, TurnKey, View3d};
+pub use camera::{Camera, CameraCut, CameraKey, CameraValue, Defocus, FocusKey, Shake, ShotCamera, TurnKey, View3d};
 pub use exposure::{Cell, ExposureError, reverse_cells};
 pub use markers::{MAX_MARKER_TEXT, MAX_MARKERS, MAX_NAME, parse_timecode, timecode};
 pub use onion::{
@@ -235,10 +236,18 @@ pub struct Layer {
     /// its peg (see [`deform`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deformers: Vec<deform::Deformer>,
+    /// A nested sequence: the layer shows another shot of the project instead of drawings
+    /// (see [`shots::Sequence`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sequence: Option<shots::Sequence>,
     /// A guide layer: shown on screen to draw over (a rotoscoping video, a layout), but left out
     /// of every export and render ([`RenderOptions::guides`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub guide: bool,
+    /// A 3D reference layer: a model (an imported mesh or the posable figure) drawn in place
+    /// of drawings (see [`model3d`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<model3d::ModelLayer>,
     /// One cell per frame of the shot.
     pub cells: Vec<Cell>,
 }
@@ -763,6 +772,7 @@ impl Project {
         for layer in &mut p.layers {
             layer.onion = layer.onion.map(OnionSkin::sanitized);
         }
+        let mut model_triangles = 0usize;
         for layer in &mut p.layers {
             layer.cells.resize(p.length as usize, Cell::Blank);
             exposure::repair(&mut layer.cells, |id| p.drawings.contains_key(&id));
@@ -770,6 +780,15 @@ impl Project {
                 layer.opacity = 1.0;
             }
             layer.depth = if layer.depth.is_finite() { layer.depth.clamp(camera::MIN_DEPTH, camera::MAX_DEPTH) } else { 0.0 };
+            layer.model = layer.model.take().map(|m| m.sanitized(p.width, p.height));
+            // the models in a shot share one triangle budget: a mesh past it is dropped
+            if let Some(model3d::ModelSource::Mesh(m)) = layer.model.as_ref().map(|m| &m.source) {
+                if model_triangles + m.triangles.len() > model3d::MAX_SHOT_MODEL_TRIANGLES {
+                    layer.model = None;
+                } else {
+                    model_triangles += m.triangles.len();
+                }
+            }
             layer.opacity = layer.opacity.clamp(0.0, 1.0);
             layer.name = layer.name.chars().take(200).collect();
             layer.effects = tooncraft_fx::sanitize_stack(std::mem::take(&mut layer.effects));
@@ -923,7 +942,9 @@ impl Project {
                 adjustment: false,
                 reference: false,
                 deformers: Vec::new(),
+                sequence: None,
                 guide: false,
+                model: None,
                 cells: vec![Cell::Blank; self.length as usize],
             },
         );

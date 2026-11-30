@@ -1229,7 +1229,10 @@ fn paint_layers(app: &mut ToonApp, ctx: &egui::Context, c: &Ctx, only: Option<us
                 || tooncraft_fx::is_active(&l.effects)
                 || l.matte.is_some()
                 || l.mask.is_some_and(|m| m.enabled)
-                || l.adjustment)
+                || l.adjustment
+                // a 3D reference layer or a nested shot is drawn on the CPU (neither has tiles)
+                || l.model.is_some()
+                || l.sequence.is_some())
                 && p.effective(l).0
         });
     if blended && only.is_none() {

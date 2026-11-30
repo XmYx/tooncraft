@@ -380,6 +380,7 @@ pub fn layers(app: &mut ToonApp, ui: &mut egui::Ui) {
     crate::layers_list::rows(app, ui);
     ui.separator();
     layer_properties(app, ui);
+    crate::model_ui::section(app, ui);
     ui.separator();
     let unused = app.engine.project.unused_drawings().len();
     ui.label(tlf!("{drawings} drawings ({unused} not exposed)", drawings = app.engine.project.drawing_count(), unused = unused));
@@ -761,6 +762,7 @@ pub fn camera(app: &mut ToonApp, ui: &mut egui::Ui) {
     });
     crate::pegs::shakes(app, ui);
     turn(app, ui, index);
+    focus(app, ui, index);
     ui.separator();
     let keys: Vec<u32> = crate::camera_path::edited(app).keys.iter().map(|k| k.frame).collect();
     egui::ScrollArea::vertical().id_salt("camera-keys").show(ui, |ui| {
@@ -828,6 +830,51 @@ fn turn(app: &mut ToonApp, ui: &mut egui::Ui, index: usize) {
         }
         if ui.add_enabled(here, egui::Button::new(tl!("Remove Turn Key"))).clicked() {
             app.run(Command::RemoveCameraTurn { frame, camera: index });
+        }
+    });
+}
+
+/// The camera's depth of field at the current frame: the depth in focus and how much the rest
+/// blurs, typed, keyed apart from the other camera keys.
+fn focus(app: &mut ToonApp, ui: &mut egui::Ui, index: usize) {
+    use tooncraft_doc::camera::{MAX_DEPTH, MAX_FOCUS_BLUR, MIN_DEPTH};
+    let frame = app.frame;
+    let cam = crate::camera_path::edited(app);
+    let here = cam.focus.iter().any(|k| k.frame == frame);
+    let mut k = cam.focus_at(frame).unwrap_or(tooncraft_doc::FocusKey { frame, depth: 0.0, blur: 0.0 });
+    ui.add_space(4.0);
+    let tip = tl!("Layers at the focus depth stay sharp; the farther a layer is from it, the softer the camera films it");
+    ui.label(egui::RichText::new(tl!("Depth of field")).strong()).on_hover_text(tip);
+    let mut changed = false;
+    egui::Grid::new("camera-focus-grid").num_columns(2).spacing(vec2(8.0, 5.0)).show(ui, |ui| {
+        for (name, tip, v, speed, range, suffix) in [
+            (tl!("Focus depth"), tl!("The layer depth that is sharp (0 is the drawing plane)"), &mut k.depth, 0.02, MIN_DEPTH..=MAX_DEPTH, ""),
+            (tl!("Blur"), tl!("How soft the far distance gets; 0 keeps everything sharp"), &mut k.blur, 0.1, 0.0..=MAX_FOCUS_BLUR, " px"),
+        ] {
+            let l = ui.label(name);
+            let id = ui.make_persistent_id(("camera-focus", name));
+            let mut held = held_value(ui, id, *v);
+            let r = ui.add(egui::DragValue::new(&mut held).speed(speed).range(range).suffix(suffix).max_decimals(2)).labelled_by(l.id).on_hover_text(tip);
+            if let Some(nv) = held_commit(ui, id, &r, held, *v) {
+                *v = nv;
+                changed = true;
+            }
+            ui.end_row();
+        }
+    });
+    if changed {
+        app.run(Command::SetCameraFocus { frame, depth: k.depth, blur: k.blur, camera: index });
+    }
+    ui.horizontal_wrapped(|ui| {
+        let layer = app.engine.project.layers.get(app.layer).map(|l| (l.name.clone(), l.depth));
+        if let Some((name, depth)) = layer
+            && ui.button(tl!("Focus on Current Layer")).on_hover_text(tlf!("Make “{layer}” the sharp depth", layer = name)).clicked()
+        {
+            let blur = if k.blur > 0.0 { k.blur } else { 8.0 };
+            app.run(Command::SetCameraFocus { frame, depth, blur, camera: index });
+        }
+        if ui.add_enabled(here, egui::Button::new(tl!("Remove Focus Key"))).clicked() {
+            app.run(Command::RemoveCameraFocus { frame, camera: index });
         }
     });
 }

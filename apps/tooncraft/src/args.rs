@@ -38,7 +38,8 @@ Options:
   --shift-trace              as --light-table, with the pin shifted and turned (shift and trace)
   --rulers                   start with a straight ruler and two-point perspective rulers on
   --vector-lines             show View ▸ Vector Lines (the centre lines of vector drawings)
-  --camera-3d                spread the layers in depth and turn the camera in 3D
+  --figure                   add a posed figure layer (a 3D reference)
+  --camera-3d                spread the layers in depth, turn the camera in 3D, focus near
   --soft-proof               soft proofing on the canvas with the gamut warning (View ▸ Soft Proof)
   --dual-tip                 give the chalk a dual tip and open the brush editor's Dual tip section
   --impasto                  give the ink thick paint, draw three strokes with it and open its section
@@ -89,6 +90,8 @@ pub struct Cli {
     pub vector_lines: bool,
     /// Spread the layers in depth and key a turned camera (screenshots of the 3D camera).
     pub camera_3d: bool,
+    /// Add a posed figure layer at start (screenshots of 3D references).
+    pub figure: bool,
     pub soft_proof: bool,
     pub dual_tip: bool,
     pub impasto: bool,
@@ -173,6 +176,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Launch, String> {
             "--rulers" => cli.rulers = true,
             "--vector-lines" => cli.vector_lines = true,
             "--camera-3d" => cli.camera_3d = true,
+            "--figure" => cli.figure = true,
             "--soft-proof" => cli.soft_proof = true,
             "--dual-tip" => cli.dual_tip = true,
             "--impasto" => cli.impasto = true,

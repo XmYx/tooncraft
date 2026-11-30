@@ -122,6 +122,10 @@ pub const MAX_FOV: f32 = 150.0;
 pub const MAX_TILT: f32 = 89.0;
 /// Most turn keys on one camera.
 pub const MAX_TURN_KEYS: usize = 10_000;
+/// Most focus keys on one camera.
+pub const MAX_FOCUS_KEYS: usize = 10_000;
+/// Most blur (pixels) a focus key may ask for.
+pub const MAX_FOCUS_BLUR: f32 = 64.0;
 /// Nearest distance in front of the camera that is still filmed (depth units).
 pub const NEAR: f64 = 0.01;
 
@@ -165,6 +169,49 @@ impl TurnKey {
     }
 }
 
+/// Depth of field at a frame: layers at `depth` are sharp, and the farther a layer is from it
+/// (towards or away from the camera) the softer it gets. `blur` is how soft, in output pixels of
+/// blur radius, something infinitely far behind the focus would be; 0 keeps everything sharp.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FocusKey {
+    pub frame: u32,
+    #[serde(default)]
+    pub depth: f32,
+    #[serde(default)]
+    pub blur: f32,
+}
+
+impl FocusKey {
+    pub fn sanitized(self) -> Self {
+        let f = |v: f32, lo: f32, hi: f32| if v.is_finite() { v.clamp(lo, hi) } else { 0.0 };
+        Self { frame: self.frame, depth: f(self.depth, MIN_DEPTH, MAX_DEPTH), blur: f(self.blur, 0.0, MAX_FOCUS_BLUR) }
+    }
+}
+
+/// What the camera's depth of field does at one frame, ready to ask per layer: the camera's
+/// place and the focus.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Defocus {
+    pub view: View3d,
+    pub focus: FocusKey,
+}
+
+impl Defocus {
+    /// Blur radius (output pixels) of a layer at `depth`: `blur · |d − f| / d`, with `d` the
+    /// layer card's distance from the camera and `f` the focus distance (how a lens's circle of
+    /// confusion grows); 0 at the focus, never more than [`MAX_FOCUS_BLUR`].
+    pub fn radius(&self, depth: f32) -> f32 {
+        let (cx, cy) = (self.view.pivot.0 as f32, self.view.pivot.1 as f32);
+        let dist = |d: f32| self.view.to_camera(self.view.card_point(cx, cy, d))[2];
+        let (d, f) = (dist(depth), dist(self.focus.depth));
+        if d.is_nan() || f.is_nan() || d < NEAR {
+            return 0.0;
+        }
+        let r = self.focus.blur as f64 * (d - f).abs() / d;
+        if r.is_finite() { (r as f32).clamp(0.0, MAX_FOCUS_BLUR) } else { 0.0 }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Camera {
@@ -178,6 +225,10 @@ pub struct Camera {
     /// between keys like [`Camera::keys`].
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub turns: Vec<TurnKey>,
+    /// Depth of field keys (focus depth and blur), sorted by frame, at most one per frame; eased
+    /// between keys. Without them everything is sharp.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub focus: Vec<FocusKey>,
 }
 
 /// The camera as a point and a direction in the layered scene. World space: `x`, `y` in canvas
@@ -405,12 +456,16 @@ impl Camera {
         self.turns.sort_by_key(|k| k.frame);
         self.turns.dedup_by_key(|k| k.frame);
         self.turns.truncate(MAX_TURN_KEYS);
+        self.focus = self.focus.into_iter().map(FocusKey::sanitized).collect();
+        self.focus.sort_by_key(|k| k.frame);
+        self.focus.dedup_by_key(|k| k.frame);
+        self.focus.truncate(MAX_FOCUS_KEYS);
         self
     }
 
     /// Whether exports and the camera view frame the canvas through this camera.
     pub fn active(&self) -> bool {
-        self.enabled && (!self.keys.is_empty() || !self.shakes.is_empty() || !self.turns.is_empty())
+        self.enabled && (!self.keys.is_empty() || !self.shakes.is_empty() || !self.turns.is_empty() || !self.focus.is_empty())
     }
 
     /// The camera at `frame` with its shakes added (what is filmed).
@@ -441,6 +496,53 @@ impl Camera {
         let l = |x: f32, y: f32| x + (y - x) * t;
         let fov = (a.fov.max(1e-3).ln() + (b.fov.max(1e-3).ln() - a.fov.max(1e-3).ln()) * t).exp();
         TurnKey { frame, pan: l(a.pan, b.pan), tilt: l(a.tilt, b.tilt), fov }
+    }
+
+    /// The depth of field at `frame`: `None` without focus keys, the key's value outside the
+    /// keyed range, eased between keys.
+    pub fn focus_at(&self, frame: u32) -> Option<FocusKey> {
+        let first = self.focus.first()?;
+        if frame <= first.frame {
+            return Some(FocusKey { frame, ..*first });
+        }
+        let i = self.focus.partition_point(|k| k.frame <= frame);
+        let (Some(a), Some(b)) = (self.focus.get(i.wrapping_sub(1)), self.focus.get(i)) else {
+            return self.focus.last().map(|k| FocusKey { frame, ..*k });
+        };
+        let t = ease((frame - a.frame) as f32 / (b.frame - a.frame).max(1) as f32);
+        let l = |x: f32, y: f32| x + (y - x) * t;
+        Some(FocusKey { frame, depth: l(a.depth, b.depth), blur: l(a.blur, b.blur) })
+    }
+
+    /// What depth of field does at `frame` for a `w`×`h` shot; `None` when nothing blurs.
+    pub fn defocus(&self, frame: u32, w: u32, h: u32) -> Option<Defocus> {
+        let focus = self.focus_at(frame).filter(|k| k.blur > 0.0)?;
+        Some(Defocus { view: self.view3d(frame, w, h), focus })
+    }
+
+    /// Add or replace the focus key at its frame; `false` (and no change) when a new key would
+    /// pass [`MAX_FOCUS_KEYS`].
+    pub fn set_focus(&mut self, key: FocusKey) -> bool {
+        match self.focus.binary_search_by_key(&key.frame, |k| k.frame) {
+            Ok(i) => self.focus[i] = key,
+            Err(i) => {
+                if self.focus.len() >= MAX_FOCUS_KEYS {
+                    return false;
+                }
+                self.focus.insert(i, key);
+            }
+        }
+        true
+    }
+
+    pub fn remove_focus(&mut self, frame: u32) -> bool {
+        match self.focus.binary_search_by_key(&frame, |k| k.frame) {
+            Ok(i) => {
+                self.focus.remove(i);
+                true
+            }
+            Err(_) => false,
+        }
     }
 
     /// Add or replace the turn key at its frame; `false` (and no change) when a new key would
@@ -762,9 +864,14 @@ mod tests {
         assert!(c.remove(10) && !c.remove(10));
         let map = Camera::default().output_to_canvas(0, 100, 50);
         assert_eq!(map(50.0, 25.0), (50.0, 25.0));
-        let s =
-            Camera { enabled: true, keys: vec![CameraKey { frame: 1, x: f32::NAN, y: 0.0, zoom: 0.0, angle: 0.0 }; 3], shakes: Vec::new(), turns: Vec::new() }
-                .sanitized(100, 50);
+        let s = Camera {
+            enabled: true,
+            keys: vec![CameraKey { frame: 1, x: f32::NAN, y: 0.0, zoom: 0.0, angle: 0.0 }; 3],
+            shakes: Vec::new(),
+            turns: Vec::new(),
+            focus: Vec::new(),
+        }
+        .sanitized(100, 50);
         assert_eq!(s.keys.len(), 1);
         assert_eq!((s.keys[0].x, s.keys[0].zoom), (50.0, 0.05));
     }
@@ -953,6 +1060,31 @@ mod tests {
         assert!(!json.contains("turns"));
         let back: Camera = serde_json::from_str(r#"{"enabled":true,"turns":[{"frame":2,"pan":5}]}"#).unwrap();
         assert_eq!(back.turns, [TurnKey { frame: 2, pan: 5.0, tilt: 0.0, fov: DEFAULT_FOV }]);
+    }
+
+    #[test]
+    fn layers_blur_by_their_distance_from_the_focus() {
+        let mut c = Camera { enabled: true, ..Camera::default() };
+        assert!(c.defocus(0, 100, 50).is_none(), "sharp without focus keys");
+        c.set_focus(FocusKey { frame: 0, depth: 1.0, blur: 10.0 });
+        assert!(c.active());
+        let d = c.defocus(0, 100, 50).unwrap();
+        assert_eq!(d.radius(1.0), 0.0, "the focus is sharp");
+        // the camera is 2 units from the focus: a card 1 unit away blurs 10·|1 − 2| / 1
+        assert!((d.radius(0.0) - 10.0).abs() < 1e-3, "{}", d.radius(0.0));
+        assert!((d.radius(3.0) - 5.0).abs() < 1e-3, "{}", d.radius(3.0));
+        assert!(d.radius(MAX_DEPTH) < 10.0 && d.radius(MAX_DEPTH) > 9.0, "far away approaches the blur");
+        assert!(d.radius(-0.9) <= MAX_FOCUS_BLUR, "very near is capped");
+        // eased between keys, sanitised
+        c.set_focus(FocusKey { frame: 10, depth: 3.0, blur: 0.0 });
+        let mid = c.focus_at(5).unwrap();
+        assert!((mid.depth - 2.0).abs() < 1e-3 && (mid.blur - 5.0).abs() < 1e-3);
+        assert!(c.defocus(20, 100, 50).is_none(), "blur 0 is sharp");
+        assert!(c.remove_focus(10) && !c.remove_focus(10));
+        let s = Camera { focus: vec![FocusKey { frame: 2, depth: f32::NAN, blur: 1e9 }; 3], ..Camera::default() }.sanitized(100, 50);
+        assert_eq!(s.focus, [FocusKey { frame: 2, depth: 0.0, blur: MAX_FOCUS_BLUR }]);
+        let json = serde_json::to_string(&Camera::default()).unwrap();
+        assert!(!json.contains("focus"));
     }
 
     #[test]

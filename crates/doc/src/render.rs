@@ -31,9 +31,15 @@ pub struct RenderOptions {
     pub space: Option<Affine>,
     /// Composite with 16 bits per channel (exports of a 16-bit shot; see `tooncraft_raster::deep`).
     pub deep: bool,
+    /// Depth of field: blur each layer by its distance from the focus (the camera's render sets
+    /// it; `None` keeps every layer sharp).
+    pub defocus: Option<crate::camera::Defocus>,
     /// Draw guide layers ([`crate::Layer::guide`]): on for the screen, off (the default) for
     /// every export, so a forgotten export path still leaves them out.
     pub guides: bool,
+    /// Where 3D reference layers are seen from (the camera's render sets it; `None`: the flat
+    /// camera at rest, so a model sits on the canvas as placed).
+    pub view: Option<crate::camera::View3d>,
 }
 
 impl Default for RenderOptions {
@@ -48,12 +54,15 @@ impl Default for RenderOptions {
             effects: true,
             deep: false,
             guides: false,
+            defocus: None,
+            view: None,
         }
     }
 }
 
 /// Composite the whole canvas at `frame`.
 pub fn render_frame(p: &Project, frame: u32, o: RenderOptions) -> RgbaImage {
+    let _scope = crate::shots::begin_render(p);
     render_region(p, frame, (0, 0, p.width(), p.height()), o)
 }
 
@@ -109,6 +118,7 @@ fn non_identity(t: Warp) -> Option<Warp> {
 
 /// Composite the canvas rectangle `(x, y, w, h)` (clipped to the canvas) at `frame`.
 pub fn render_region(p: &Project, frame: u32, rect: (u32, u32, u32, u32), o: RenderOptions) -> RgbaImage {
+    let _scope = crate::shots::begin_render(p);
     let x = rect.0.min(p.width());
     let y = rect.1.min(p.height());
     let w = rect.2.min(p.width() - x);
@@ -277,10 +287,22 @@ fn draw_layer(
     map: &impl Fn(usize, u32) -> Option<Option<Warp>>,
 ) {
     let Some(layer) = p.layers.get(li) else { return };
-    let shown = p.shown_drawing(li, frame);
-    let drawing = shown.as_deref();
+    // a 3D reference layer draws its model first; drawings on the layer go over it
+    if let Some(model) = &layer.model {
+        draw_model(p, model, frame, dst, origin, o, mode, opacity);
+    }
+    // a nested sequence shows another shot's frame instead of a drawing; otherwise the drawing as
+    // its deformers bend it
+    let nested = layer.sequence.and_then(|s| crate::shots::nested_picture(p, &s, frame));
+    let shown = if layer.sequence.is_some() { None } else { p.shown_drawing(li, frame) };
+    let drawing = match &nested {
+        Some(s) => Some(&**s),
+        None => shown.as_deref(),
+    };
     let Some(t) = map(li, frame) else { return };
     let fx = o.effects && tooncraft_fx::is_active(&layer.effects);
+    // depth of field: a gaussian of about half the circle of confusion
+    let soft = o.defocus.map(|d| d.radius(layer.depth) / 2.0).filter(|s| *s >= SOFT_START).unwrap_or(0.0);
     let mask = layer.mask.filter(|m| m.enabled).and_then(|m| p.drawing(m.drawing).map(|s| (m, s)));
     let time = if fx { tooncraft_fx::time_effects(&layer.effects, frame) } else { Vec::new() };
     // a lens flare lights the picture even where its layer has no drawing; time effects draw
@@ -288,7 +310,7 @@ fn draw_layer(
     if drawing.is_none() && time.is_empty() && !(fx && tooncraft_fx::generates(&layer.effects)) {
         return;
     }
-    if fx || mask.is_some() {
+    if fx || mask.is_some() || soft > 0.0 {
         // the whole canvas here (see the top of `render_region`); the effects run on the drawn
         // part plus the stack's reach, which gives the same pixels for far less work
         let (w, h) = (dst.width, dst.height);
@@ -302,6 +324,7 @@ fn draw_layer(
             time_picture(p, li, frame, origin, (w, h), &time, map)
         };
         let reach = if fx { tooncraft_fx::stack_reach(&layer.effects, frame) } else { Some(0) };
+        let reach = reach.map(|r| r.saturating_add((soft * 3.0).ceil() as u32));
         let (cx, cy, cx1, cy1) = match (reach, top.opaque_bounds()) {
             (Some(r), Some((x0, y0, x1, y1))) => (x0.saturating_sub(r), y0.saturating_sub(r), x1.saturating_add(r).min(w), y1.saturating_add(r).min(h)),
             (Some(_), None) => return,
@@ -313,6 +336,9 @@ fn draw_layer(
             let sources = source_images(p, li, frame, origin, (w, h), (cx, cy, cx1 - cx, cy1 - cy), map);
             let inputs = tooncraft_fx::Inputs { below: below.as_ref(), layers: &sources };
             tooncraft_fx::apply_stack_with(&mut part, (origin.0 + cx, origin.1 + cy), &layer.effects, frame, inputs);
+        }
+        if soft > 0.0 {
+            defocus(&mut part, soft, frame);
         }
         if let Some((m, ms)) = mask {
             let mut shape = RgbaImage::transparent(w, h);
@@ -329,6 +355,55 @@ fn draw_layer(
         let mut top = RgbaImage::transparent_like(dst);
         draw(s, &mut top, origin, t.as_ref(), opacity, None);
         dst.blend_image(&top, mode);
+    }
+}
+
+/// A 3D reference layer at `frame`: the model drawn through the render's view onto the whole
+/// output, softened by depth of field, then the part `dst` covers composited.
+fn draw_model(
+    p: &Project,
+    model: &crate::model3d::ModelLayer,
+    frame: u32,
+    dst: &mut RgbaImage,
+    origin: (u32, u32),
+    o: RenderOptions,
+    mode: BlendMode,
+    opacity: f32,
+) {
+    let (w, h) = (p.width(), p.height());
+    let view = o.view.unwrap_or_else(|| crate::Camera::default().view3d(frame, w, h));
+    let mut img = crate::model3d::render_model(model, frame, &view, (w, h));
+    // the model's own place sets its depth of field (a model layer's depth is unused)
+    let soft = o.defocus.map(|d| d.radius(model.key_at(frame).depth) / 2.0).filter(|s| *s >= SOFT_START).unwrap_or(0.0);
+    if soft > 0.0 {
+        defocus(&mut img, soft, frame);
+    }
+    let part = if origin == (0, 0) && (dst.width, dst.height) == (w, h) { img } else { img.crop(origin.0, origin.1, dst.width, dst.height) };
+    dst.composite_at(&part, 0, 0, mode, opacity);
+}
+
+/// Below this gaussian size (pixels) depth of field leaves a layer sharp.
+const SOFT_START: f32 = 0.05;
+/// The smallest gaussian the blur effect draws; between [`SOFT_START`] and this the blurred
+/// picture fades in, so easing the focus never pops.
+const SOFT_FULL: f32 = 0.6;
+
+/// Soften `img` by depth of field: a gaussian of `soft` pixels, faded in from sharp below
+/// [`SOFT_FULL`].
+fn defocus(img: &mut RgbaImage, soft: f32, frame: u32) {
+    // the blur works on 8-bit values: a 16-bit picture's fine bits would no longer match them
+    if let Some(fine) = img.fine.as_mut() {
+        fine.fill(0);
+    }
+    let mut blurred = img.clone();
+    tooncraft_fx::apply(&mut blurred, &tooncraft_fx::EffectKind::Blur { radius: soft.max(SOFT_FULL) }, frame, None);
+    if soft >= SOFT_FULL {
+        *img = blurred;
+        return;
+    }
+    let k = ((soft - SOFT_START) / (SOFT_FULL - SOFT_START)).clamp(0.0, 1.0);
+    for (a, b) in img.data.iter_mut().zip(&blurred.data) {
+        *a = (*a as f32 + (*b as f32 - *a as f32) * k).round().clamp(0.0, 255.0) as u8;
     }
 }
 
@@ -582,6 +657,7 @@ fn uses_effects(p: &Project, frame: u32, o: RenderOptions) -> bool {
         shown
             && tooncraft_fx::is_active(&l.effects)
             && (l.drawing_at(frame).is_some()
+                || l.sequence.is_some()
                 || l.adjustment
                 || tooncraft_fx::generates(&l.effects)
                 || !tooncraft_fx::time_effects(&l.effects, frame).is_empty())
@@ -592,6 +668,7 @@ fn uses_effects(p: &Project, frame: u32, o: RenderOptions) -> bool {
 /// with the camera off, this is [`render_frame`]. Each layer is filmed at its own depth
 /// (multiplane) through its peg chain; onion skin and light table are not filmed.
 pub fn render_camera(p: &Project, frame: u32, o: RenderOptions) -> RgbaImage {
+    let _scope = crate::shots::begin_render(p);
     // the camera a cut chose for this frame
     let camera = p.camera_at(frame);
     if !camera.active() {
@@ -599,6 +676,7 @@ pub fn render_camera(p: &Project, frame: u32, o: RenderOptions) -> RgbaImage {
     }
     let (w, h) = (p.width(), p.height());
     let mut out = background(p, (0, 0), w, h, o.paper, o.deep);
+    let o = RenderOptions { defocus: camera.defocus(frame, w, h), view: Some(camera.view3d(frame, w, h)), ..o };
     if uses_graph(p, o) {
         // the compositing graph builds the frame from each layer filmed on its own
         let layer = |id: u64| p.layer_index(crate::LayerId(id)).map(|li| render_camera(p, frame, layer_alone(o, li)));
@@ -637,11 +715,26 @@ pub fn render_space(p: &Project, frame: u32, view: &crate::camera::View3d, (w, h
         .iter()
         .enumerate()
         .filter(|(_, l)| l.matte.is_none() && !l.adjustment && p.effective_at(l, frame).0)
-        .map(|(li, l)| (view.to_camera(view.card_point(cw / 2.0, ch / 2.0, l.depth))[2], li))
+        .map(|(li, l)| {
+            // a model sorts by its own place, a drawing by its card's centre
+            let at = match &l.model {
+                Some(m) => {
+                    let k = m.key_at(frame);
+                    view.card_point(k.x, k.y, k.depth)
+                }
+                None => view.card_point(cw / 2.0, ch / 2.0, l.depth),
+            };
+            (view.to_camera(at)[2], li)
+        })
         .collect();
     cards.sort_by(|a, b| b.0.total_cmp(&a.0));
     for (_, li) in cards {
         let Some(layer) = p.layers.get(li) else { continue };
+        // a model first, then the layer's drawing over it (as the camera films it)
+        if let Some(m) = &layer.model {
+            let img = crate::model3d::render_model(m, frame, view, (w, h));
+            out.composite_at(&img, 0, 0, BlendMode::Normal, p.effective_at(layer, frame).1);
+        }
         let Some(s) = layer.drawing_at(frame).and_then(|d| p.drawing(d)) else { continue };
         let opacity = p.effective_at(layer, frame).1;
         let map = Warp::Projective(view.plane(layer.depth)).after(&p.layer_transform(li, frame));
@@ -801,6 +894,95 @@ mod tests {
         // hostile sizes give an empty picture, not a huge one
         assert_eq!(render_space(&p, 0, &rest, (0, 10)).width, 0);
         assert!(render_space(&p, 0, &rest, (100_000, 100_000)).data.len() <= 4);
+    }
+
+    #[test]
+    fn depth_of_field_softens_layers_away_from_the_focus() {
+        let (mut p, _) = dot_project();
+        // a second layer with the same dot, farther back
+        let far = p.add_layer("Far", 1).unwrap();
+        assert_eq!(far, 1);
+        p.layers[1].cells = p.layers[0].cells.clone();
+        p.layers[1].depth = 2.0;
+        // partly transparent pixels in the picture: soft edges
+        let soft = |img: &RgbaImage| img.data.chunks(4).filter(|px| px[3] > 10 && px[3] < 245).count();
+        let alone = |p: &Project, li: usize| render_camera(p, 0, RenderOptions { paper: false, only_layer: Some(li), ..Default::default() });
+        p.camera.enabled = true;
+        p.camera.set_focus(crate::FocusKey { frame: 0, depth: 0.0, blur: 4.0 });
+        assert_eq!(soft(&alone(&p, 0)), 0, "in focus: hard edges");
+        assert!(soft(&alone(&p, 1)) > 10, "the far dot is soft");
+        // focusing on the far layer swaps them
+        p.camera.set_focus(crate::FocusKey { frame: 0, depth: 2.0, blur: 4.0 });
+        assert!(soft(&alone(&p, 0)) > 10);
+        assert_eq!(soft(&alone(&p, 1)), 0);
+    }
+
+    #[test]
+    fn a_figure_layer_renders_flat_through_the_camera_and_in_space() {
+        let (mut p, _) = dot_project();
+        let li = p.add_layer("Figure", 1).unwrap();
+        p.layers[li].model = Some(crate::model3d::ModelLayer::new(crate::model3d::ModelSource::Figure, p.width(), p.height()));
+        let ink = |img: &RgbaImage| img.data.chunks(4).filter(|px| px[3] > 0).count();
+        let flat = render_frame(&p, 0, RenderOptions { paper: false, ..Default::default() });
+        // the dot is 16 pixels; the figure, 0.6 of the 64-pixel height, a few hundred
+        assert!(ink(&flat) > 200, "the figure shows on the canvas: {}", ink(&flat));
+        // a region is the same pixels as the whole frame
+        let part = render_region(&p, 0, (40, 10, 50, 40), RenderOptions { paper: false, ..Default::default() });
+        assert_eq!(part, flat.crop(40, 10, 50, 40));
+        // the camera trucked in films it bigger
+        p.camera.enabled = true;
+        p.camera.set(crate::CameraKey { frame: 0, x: 64.0, y: 32.0, zoom: 2.0, angle: 0.0 });
+        let cam = render_camera(&p, 0, RenderOptions { paper: false, only_layer: Some(li), ..Default::default() });
+        assert!(ink(&cam) > ink(&flat) * 2, "{} {}", ink(&cam), ink(&flat));
+        // and the space picture has it too
+        let space = render_space(&p, 0, &crate::Camera::default().view3d(0, p.width(), p.height()), (p.width(), p.height()));
+        assert!(ink(&space) > 200);
+        // a drawing on the model layer goes over the model, in the frame and in the space picture
+        let d = p.drawing_at(0, 0).unwrap();
+        p.layers[li].cells = vec![crate::Cell::Key(d), crate::Cell::Hold, crate::Cell::Hold, crate::Cell::Hold];
+        p.camera = crate::Camera::default();
+        let rest = crate::Camera::default().view3d(0, p.width(), p.height());
+        let frame = render_frame(&p, 0, RenderOptions { paper: false, only_layer: Some(li), ..Default::default() });
+        let space = render_space(&p, 0, &rest, (p.width(), p.height()));
+        assert_eq!(frame.pixel(11, 11), [0, 0, 0, 255], "the dot is drawn on the model layer");
+        assert_eq!(space.pixel(11, 11), [0, 0, 0, 255], "and the space picture shows it too");
+    }
+
+    #[test]
+    fn sharp_depth_of_field_films_exactly_the_same_pixels() {
+        let (mut p, _) = dot_project();
+        p.layers[0].depth = 1.5;
+        p.camera.enabled = true;
+        p.camera.set(crate::CameraKey { frame: 0, x: 60.0, y: 30.0, zoom: 1.3, angle: 5.0 });
+        let plain = render_camera(&p, 0, RenderOptions::default());
+        // a focus key with no blur
+        p.camera.set_focus(crate::FocusKey { frame: 0, depth: 0.0, blur: 0.0 });
+        assert_eq!(render_camera(&p, 0, RenderOptions::default()), plain);
+        // blur, with the layer exactly at the focus
+        p.camera.set_focus(crate::FocusKey { frame: 0, depth: 1.5, blur: 20.0 });
+        assert_eq!(render_camera(&p, 0, RenderOptions::default()), plain);
+        // a little out of focus fades in: between sharp and the full blur, never a jump
+        let soft = |depth: f32| {
+            let mut q = p.clone();
+            q.camera.set_focus(crate::FocusKey { frame: 0, depth, blur: 20.0 });
+            render_camera(&q, 0, RenderOptions::default())
+        };
+        let diff = |a: &RgbaImage, b: &RgbaImage| a.data.iter().zip(&b.data).map(|(x, y)| (*x as i32 - *y as i32).unsigned_abs()).sum::<u32>();
+        let (a, b, c) = (soft(1.5), soft(1.49), soft(1.47));
+        assert!(diff(&a, &b) < diff(&a, &c), "the softening grows smoothly");
+    }
+
+    #[test]
+    fn a_focus_behind_the_camera_and_hostile_depths_stay_bounded() {
+        let mut c = crate::Camera::default();
+        // trucked right up to the plane, focused on a layer behind the camera
+        c.set(crate::CameraKey { frame: 0, x: 50.0, y: 25.0, zoom: 50.0, angle: 0.0 });
+        c.set_focus(crate::FocusKey { frame: 0, depth: crate::camera::MIN_DEPTH, blur: 30.0 });
+        let d = c.defocus(0, 100, 50).unwrap();
+        for depth in [crate::camera::MIN_DEPTH, -0.5, 0.0, 1.0, crate::camera::MAX_DEPTH, f32::NAN, f32::INFINITY, -1e30] {
+            let r = d.radius(depth);
+            assert!(r.is_finite() && (0.0..=crate::camera::MAX_FOCUS_BLUR).contains(&r), "{depth}: {r}");
+        }
     }
 
     #[test]

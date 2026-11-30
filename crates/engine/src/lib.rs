@@ -138,6 +138,16 @@ pub enum EngineError {
     Text(String),
     #[error("there is no grain image {0} in this shot")]
     NoGrainImage(u64),
+    #[error("layer {0} is not a 3D reference layer")]
+    NotAModel(usize),
+    #[error("the 3D models in a shot can have at most {max} triangles together", max = tooncraft_doc::model3d::MAX_SHOT_MODEL_TRIANGLES)]
+    ModelsTooLarge,
+    #[error("only the posable figure has joints")]
+    NotAFigure,
+    #[error("a shot cannot be nested inside itself (directly or through the shots nested in it)")]
+    NestLoop,
+    #[error("layer “{0}” shows another shot; draw in that shot instead")]
+    NestedLayer(String),
     #[error("motion tracking: {0}")]
     Track(String),
 }
@@ -432,6 +442,11 @@ impl Engine {
     /// that undo that are returned).
     pub(crate) fn ensure_drawing(&mut self, layer: usize, frame: u32) -> Result<(DrawingId, Vec<Part>)> {
         self.check_unlocked(layer)?;
+        if let Some(l) = self.project.layers.get(layer)
+            && l.sequence.is_some()
+        {
+            return Err(EngineError::NestedLayer(l.name.clone()));
+        }
         if frame >= self.project.length() {
             return Err(DocError::NoFrame(frame).into());
         }
