@@ -125,6 +125,8 @@ tooncraft	Alt+click sets a new source
 tooncraft	Alt+click where to copy from first	
 tooncraft	Alt+click where to copy from, then paint	
 tooncraft	Amount	
+tooncraft	Amount across	
+tooncraft	Amount down	
 tooncraft	An animated tip: the image is this many pictures side by side	
 tooncraft	An image under the drawing, locked and faded, shown for the whole shot	
 tooncraft	Angle	
@@ -185,6 +187,7 @@ tooncraft	Blend
 tooncraft	Blend mode	
 tooncraft	Bloat	
 tooncraft	Blue	
+tooncraft	Blur	
 tooncraft	BoardCraft Board or Animatic…	
 tooncraft	Body	
 tooncraft	Both tips	
@@ -346,6 +349,7 @@ tooncraft	Compositing: the canvas as the viewer, the compositing graph and effec
 tooncraft	Concentric ruler	
 tooncraft	Confidence	
 tooncraft	Contour	
+tooncraft	Contrast	
 tooncraft	Convert every colour of the shot into an ICC profile from a file	
 tooncraft	Convert to	
 tooncraft	Convert to Profile File…	
@@ -520,6 +524,8 @@ tooncraft	Edit swatch
 tooncraft	Edit the curve of {source}	
 tooncraft	Editing	
 tooncraft	Effect	
+tooncraft	Effect Keys	
+tooncraft	Effect settings change evenly between keys	
 tooncraft	Effect stack	
 tooncraft	Effects	
 tooncraft	Effects on {layer}, frame {frame}	
@@ -605,7 +611,10 @@ tooncraft	First frame
 tooncraft	Fit	
 tooncraft	Fit / actual size	
 tooncraft	Fit Curve to My Hand	
+tooncraft	Fit Curves View	
+tooncraft	Fit View	
 tooncraft	Fit inside the canvas	
+tooncraft	Fit the view to the chosen keys, or to every key (F)	
 tooncraft	Fit to Window	
 tooncraft	Flat	
 tooncraft	Flatten	
@@ -641,6 +650,7 @@ tooncraft	Folder {name}
 tooncraft	Folder {n}	
 tooncraft	Folder: {folder}	
 tooncraft	Follow the point through the current layer from this frame and key a new peg with its move	
+tooncraft	Following every key; the wheel zooms, a drag on empty graph chooses keys	
 tooncraft	Font	
 tooncraft	For review copies: a bar along the bottom of every frame	
 tooncraft	Format	
@@ -1186,6 +1196,7 @@ tooncraft	OK
 tooncraft	Off	
 tooncraft	Off: that colour everywhere in the picture	
 tooncraft	Off: the layers are stacked as usual.	
+tooncraft	Offset	
 tooncraft	Offset X	
 tooncraft	Offset Y	
 tooncraft	Offset {n} is out of range: use −{max} to +{max}, not 0	
@@ -1229,6 +1240,7 @@ tooncraft	Open Script…
 tooncraft	Open Stack…	
 tooncraft	Open a Copy	
 tooncraft	Open a picture to draw from	
+tooncraft	Open the Curves panel first	
 tooncraft	Open the Demo Shot	
 tooncraft	Open the menu on a brush	
 tooncraft	Open the menu on a library item	
@@ -1621,6 +1633,7 @@ tooncraft	Saved {file}
 tooncraft	Saved {file} ({size} KB)	
 tooncraft	Saved {n} steps to {file}	
 tooncraft	Saved, but the check-out lock could not be updated: {error}	
+tooncraft	Scale	
 tooncraft	Scale 200 %	
 tooncraft	Scale 50 %	
 tooncraft	Scale X	
@@ -1678,6 +1691,7 @@ tooncraft	Set Out
 tooncraft	Set Turn Key	
 tooncraft	Set a camera key at the current frame with its values there	
 tooncraft	Set a key at the current frame with the peg's values there	
+tooncraft	Set an effect key at the current frame with the effect's settings there	
 tooncraft	Set an opacity key at the current frame with the layer's opacity there	
 tooncraft	Set the gradient's colours and where they sit	
 tooncraft	Settings	
@@ -1731,6 +1745,7 @@ tooncraft	Shown on screen to draw over, left out of every export
 tooncraft	Shows the item's own drawings: drawing on one changes every linked use	
 tooncraft	Shrink	
 tooncraft	Shrink Selection	
+tooncraft	Shutter	
 tooncraft	Shutter (frames)	
 tooncraft	Side	
 tooncraft	Side look: {layer} at depth {depth}	
@@ -1866,6 +1881,7 @@ tooncraft	Take every
 tooncraft	Take the check-out, for example after a crash; the other artist's lock is recorded	
 tooncraft	Take the shot from them? Work they have not saved stays on their computer.	
 tooncraft	Taken over: the shot was opened again from disk and is checked out to you	
+tooncraft	Tangent: the ease of this key, for every value of the peg (Escape cancels)	
 tooncraft	Teeth on lip (F V)	
 tooncraft	Text	
 tooncraft	Text dropped	
@@ -1878,6 +1894,7 @@ tooncraft	Texture size
 tooncraft	Texture strength	
 tooncraft	That brush file is too large	
 tooncraft	That brush is not in the library	
+tooncraft	The Curves panel has nothing to show	
 tooncraft	The arc of the hand looks good.	
 tooncraft	The basic palette cannot be changed; add the colour to a palette of the shot	
 tooncraft	The camera cannot stand here: come round to the front of the drawing plane	
@@ -1886,6 +1903,7 @@ tooncraft	The canvas stays in its place
 tooncraft	The colours of this shot's drawings are in this space.	
 tooncraft	The contour tool edits lines on a vector layer (Layers: Vector lines)	
 tooncraft	The current colour, half way	
+tooncraft	The current layer has no effects	
 tooncraft	The current layer's drawing alone; draw here too	
 tooncraft	The current layer, from this frame	
 tooncraft	The current tool is not a brush of this kind	
@@ -1936,6 +1954,7 @@ tooncraft	The shot's lock file is damaged, so it is read-only
 tooncraft	The size changes around the centre; Canvas Size… keeps another part in place. Each change is one undo step.	
 tooncraft	The tool has no brush	
 tooncraft	The tool palette is full or has it already	
+tooncraft	The wheel zooms (Shift: frames, Ctrl: values), the middle button or Alt pans	
 tooncraft	The whole picture in the second view	
 tooncraft	The working space, the display profile and soft proofing	
 tooncraft	There is no asset library folder on this system	
@@ -1946,6 +1965,7 @@ tooncraft	Thick paint
 tooncraft	Thicken lines	
 tooncraft	Thins the paint: watery paint goes on as a pale glaze	
 tooncraft	This drawing's vector lines are pixels now (Undo brings the lines back)	
+tooncraft	This effect has no numbers to key	
 tooncraft	This frame	
 tooncraft	This graph needs too much memory at this canvas size, so the layer stack is shown.	
 tooncraft	This layer	
@@ -1959,6 +1979,8 @@ tooncraft	This peg hangs from no other peg: IK has nothing to turn
 tooncraft	This tool has no brush settings	
 tooncraft	Three-way	
 tooncraft	Threshold	
+tooncraft	Through X	
+tooncraft	Through Y	
 tooncraft	Thumbnails	
 tooncraft	Tilt	
 tooncraft	Time	
@@ -2121,6 +2143,8 @@ tooncraft	Your name
 tooncraft	Your own folder	
 tooncraft	Your scripts	
 tooncraft	Zoom	
+tooncraft	Zoom Curves In	
+tooncraft	Zoom Curves Out	
 tooncraft	Zoom In	
 tooncraft	Zoom Out	
 tooncraft	Zoom blur	

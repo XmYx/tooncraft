@@ -1223,6 +1223,24 @@ pub enum Command {
         index: usize,
         frame: u32,
     },
+    /// Move several keys of an effect together in time, adding `by_value` to the real-number
+    /// parameter `param` (by name, see [`crate::effect_params`]) when one is given. Refused whole.
+    MoveEffectKeys {
+        layer: usize,
+        index: usize,
+        frames: Vec<u32>,
+        #[serde(default)]
+        by_frames: i64,
+        #[serde(default)]
+        param: Option<String>,
+        #[serde(default)]
+        by_value: f32,
+    },
+    RemoveEffectKeys {
+        layer: usize,
+        index: usize,
+        frames: Vec<u32>,
+    },
     /// Switch an effect on or off.
     EnableEffect {
         layer: usize,
@@ -2427,6 +2445,22 @@ pub(crate) fn apply(e: &mut Engine, cmd: Command) -> Result<()> {
             fx.set_key(frame, v)
         }),
         Command::RemoveEffectKey { layer, index, frame } => crate::effects::edit(e, layer, index, "Remove effect key", |fx| fx.remove_key(frame)),
+        Command::MoveEffectKeys { layer, index, frames, by_frames, param, by_value } => {
+            let last = e.project.length().saturating_sub(1);
+            let label = if by_frames == 0 { "Change key values" } else { "Move keys" };
+            let mut outcome = Ok(());
+            let r = crate::effects::edit(e, layer, index, label, |fx| {
+                outcome = crate::effect_params::move_keys(fx, &frames, by_frames, param.as_deref(), by_value, last);
+                outcome.is_ok()
+            });
+            outcome.and(r)
+        }
+        Command::RemoveEffectKeys { layer, index, frames } => crate::effects::edit(e, layer, index, "Remove effect keys", |fx| {
+            let set: std::collections::BTreeSet<u32> = frames.iter().copied().take(tooncraft_fx::MAX_KEYS).collect();
+            let before = fx.keys.len();
+            fx.keys.retain(|k| !set.contains(&k.frame));
+            fx.keys.len() != before
+        }),
         Command::EnableEffect { layer, index, enabled } => crate::effects::edit(e, layer, index, "Effect on / off", |fx| {
             fx.enabled = enabled;
             true

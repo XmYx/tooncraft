@@ -28,6 +28,7 @@ pub mod drawing;
 pub mod drawing_library;
 #[cfg(test)]
 mod drawing_tests;
+pub mod effect_params;
 mod effects;
 pub mod export;
 pub mod import;

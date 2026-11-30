@@ -332,6 +332,9 @@ pub static ALL: &[Cmd] = &[
         }),
         |a| a.engine.project.onion.enabled,
     ),
+    when(cmd("view.curves_fit", tlm!("Fit Curves View"), None, G::View, NoKey, |a, _, _| crate::curves::command_fit(a)), crate::curves::has_curves),
+    when(cmd("view.curves_zoom_in", tlm!("Zoom Curves In"), None, G::View, NoKey, |a, _, _| crate::curves::command_zoom(a, 0.8)), crate::curves::has_curves),
+    when(cmd("view.curves_zoom_out", tlm!("Zoom Curves Out"), None, G::View, NoKey, |a, _, _| crate::curves::command_zoom(a, 1.25)), crate::curves::has_curves),
     toggle(cmd("view.vector_lines", tlm!("Vector Lines"), None, G::View, NoKey, |a, _, _| a.aids.vector_lines = !a.aids.vector_lines), |a| a.aids.vector_lines),
     toggle(
         cmd("view.soft_proof", tlm!("Soft Proof"), None, G::View, NoKey, |a, _, _| {
