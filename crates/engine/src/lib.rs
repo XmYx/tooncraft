@@ -14,6 +14,7 @@ pub mod auto_paint;
 mod auto_paint_tests;
 mod boards;
 pub mod burnin;
+mod capture;
 #[cfg(test)]
 mod cells_tests;
 pub mod clone;
