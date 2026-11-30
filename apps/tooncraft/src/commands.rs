@@ -332,6 +332,10 @@ pub static ALL: &[Cmd] = &[
         }),
         |a| a.engine.project.onion.enabled,
     ),
+    cmd("camera.open", tlm!("Camera Capture…"), Some(Icon::Camera), G::File, NoKey, |a, _, _| a.camera.open = true),
+    when(cmd("camera.capture", tlm!("Capture Frame"), None, G::File, NoKey, |a, _, _| crate::camera_capture::capture(a)), |a| {
+        if a.camera.live.is_some() { Ok(()) } else { Err(tl!("Start a camera or a watched folder first").to_string()) }
+    }),
     when(cmd("view.curves_fit", tlm!("Fit Curves View"), None, G::View, NoKey, |a, _, _| crate::curves::command_fit(a)), crate::curves::has_curves),
     when(cmd("view.curves_zoom_in", tlm!("Zoom Curves In"), None, G::View, NoKey, |a, _, _| crate::curves::command_zoom(a, 0.8)), crate::curves::has_curves),
     when(cmd("view.curves_zoom_out", tlm!("Zoom Curves Out"), None, G::View, NoKey, |a, _, _| crate::curves::command_zoom(a, 1.25)), crate::curves::has_curves),
@@ -605,6 +609,28 @@ pub static ALL: &[Cmd] = &[
     when(cmd("layer.add_peg", tlm!("Add Peg"), Some(Icon::Peg), G::Layer, NoKey, mc::run_layer), mc::can_add_peg),
     when(cmd("layer.move_up", tlm!("Move Layer Up"), None, G::Layer, NoKey, mc::run_layer), mc::not_top),
     when(cmd("layer.move_down", tlm!("Move Layer Down"), None, G::Layer, NoKey, mc::run_layer), mc::not_bottom),
+    cmd("shot.new", tlm!("New Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::new_shot(a)),
+    cmd("shot.duplicate", tlm!("Duplicate Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::duplicate_shot(a)),
+    when(cmd("shot.previous", tlm!("Previous Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::step(a, -1)), crate::shots_panel::has_previous),
+    when(cmd("shot.next", tlm!("Next Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::step(a, 1)), crate::shots_panel::has_next),
+    when(
+        cmd("shot.nest_next", tlm!("Nest Next Shot Here"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::nest_next(a)),
+        crate::shots_panel::has_others,
+    ),
+    when(
+        cmd("shot.sequence_start_here", tlm!("Nested Shot Starts Here"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::sequence_start_here(a)),
+        crate::shots_panel::is_nested_layer,
+    ),
+    toggle(
+        when(
+            cmd("shot.sequence_loop", tlm!("Loop Nested Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::sequence_loop(a)),
+            crate::shots_panel::is_nested_layer,
+        ),
+        crate::shots_panel::is_looped,
+    ),
+    when(cmd("shot.move_up", tlm!("Move Shot Up"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::move_shot(a, -1)), crate::shots_panel::has_previous),
+    when(cmd("shot.move_down", tlm!("Move Shot Down"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::move_shot(a, 1)), crate::shots_panel::has_next),
+    when(cmd("shot.remove", tlm!("Remove Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::remove_shot(a)), crate::shots_panel::has_others),
     toggle(cmd("layer.reference", tlm!("Reference Layer"), None, G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::is_reference),
     toggle(cmd("layer.guide", tlm!("Guide Layer"), None, G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::is_guide),
     toggle(cmd("layer.adjustment", tlm!("Adjustment Layer"), Some(Icon::Effects), G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::is_adjustment),
