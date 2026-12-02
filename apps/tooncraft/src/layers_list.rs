@@ -39,7 +39,7 @@ fn add_other(app: &mut ToonApp, ui: &mut Ui) {
     let col = if hot { pal.text } else { pal.weak };
     ui.painter().add(egui::Shape::convex_polygon(vec![c + vec2(-3.5, -1.5), c + vec2(3.5, -1.5), c + vec2(0.0, 2.5)], col, Stroke::NONE));
     if resp.has_focus() {
-        ui.painter().rect_stroke(rect, 2.0, Stroke::new(2.0, pal.playhead), egui::StrokeKind::Inside);
+        ui.painter().rect_stroke(rect, 2.0, Stroke::new(2.0, pal.focus), egui::StrokeKind::Inside);
     }
     let resp = resp.on_hover_text(tl!("Add another kind of layer: a reference image or a sound"));
     egui::Popup::menu(&resp).show(|ui| {

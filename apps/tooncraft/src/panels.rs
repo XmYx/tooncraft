@@ -27,12 +27,24 @@ fn colour_chips(app: &mut ToonApp, ui: &mut egui::Ui) {
     }
     ui.horizontal(|ui| {
         let (rect, resp) = ui.allocate_exact_size(vec2(40.0, 26.0), Sense::hover());
-        ui.painter().rect(rect, 3.0, Color32::from_rgb(cur[0], cur[1], cur[2]), Stroke::new(1.0, Color32::from_gray(120)), egui::StrokeKind::Inside);
+        ui.painter().rect(
+            rect,
+            3.0,
+            Color32::from_rgb(cur[0], cur[1], cur[2]),
+            Stroke::new(1.0, ui.visuals().widgets.inactive.bg_stroke.color),
+            egui::StrokeKind::Inside,
+        );
         let label = tlf!("Current colour #{hex}", hex = hex(app.color));
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, label.clone()));
         if let Some(p) = prev {
             let (rect, resp) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::click());
-            ui.painter().rect(rect, 3.0, Color32::from_rgb(p[0], p[1], p[2]), Stroke::new(1.0, Color32::from_gray(120)), egui::StrokeKind::Inside);
+            ui.painter().rect(
+                rect,
+                3.0,
+                Color32::from_rgb(p[0], p[1], p[2]),
+                Stroke::new(1.0, ui.visuals().widgets.inactive.bg_stroke.color),
+                egui::StrokeKind::Inside,
+            );
             if resp.has_focus() {
                 ui.painter().rect_stroke(rect, 3.0, ui.visuals().selection.stroke, egui::StrokeKind::Outside);
             }

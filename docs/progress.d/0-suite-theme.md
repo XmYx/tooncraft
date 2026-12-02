@@ -1,0 +1,1 @@
+- 2026-12-02: ToonCraft takes its look from the Craft suite theme (`craft-theme`, `craft.artcraft` by default, as in the other ArtCraft apps). Preferences ▸ Appearance picks any suite theme, dark or light, and high contrast. Onion, playhead, hold and cell-mark colours come from the theme's data and status tokens instead of a palette of literals, and Inter is the interface face.
