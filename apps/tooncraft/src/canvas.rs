@@ -956,6 +956,7 @@ fn keyboard_pen(app: &mut ToonApp, ui: &egui::Ui, resp: &egui::Response) {
 
 pub fn show(app: &mut ToonApp, ui: &mut egui::Ui) {
     show_as(app, ui, canvas_id(), true, false);
+    crate::framework::host_canvas(ui.ctx(), canvas_id());
 }
 
 /// A drawing view: the main canvas (`main`), or the second view, which draws through the same

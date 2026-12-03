@@ -154,11 +154,10 @@ mod tests {
 
     #[test]
     fn every_panel_body_and_menu_draws_through_the_registry() {
-        use egui_kittest::Harness;
         use egui_kittest::kittest::Queryable;
         let ctx = egui::Context::default();
         let app = ToonApp::with_context(&ctx, crate::args::Cli::default()).without_autosave();
-        let mut h = Harness::builder().with_size(egui::vec2(900.0, 700.0)).with_accessibility_check(true).build_ui_state(
+        let mut h = crate::framework::kittest().with_size(egui::vec2(900.0, 700.0)).with_accessibility_check(true).build_ui_state(
             |ui, app: &mut ToonApp| {
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     for p in Pane::ALL.into_iter().filter(|p| *p != Pane::Canvas) {

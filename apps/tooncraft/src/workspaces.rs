@@ -12,7 +12,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use craft_ui::docking::Layout;
+use craft_behavior::dock::Layout;
 
 use crate::app::ToonApp;
 use crate::dock::Pane;
@@ -78,7 +78,7 @@ impl Kind {
 
     /// The preset's panels.
     pub fn preset(self) -> Layout<Pane> {
-        crate::canvas_tools::layout_by_name(self.name()).unwrap_or_else(|| crate::dock::Workspace::default().layout)
+        crate::canvas_tools::layout_by_name(self.name()).unwrap_or_else(crate::dock::default_layout)
     }
 
     /// Whether the preset shows the timeline as a vertical exposure sheet.
@@ -154,10 +154,17 @@ impl Workspaces {
     }
 }
 
-/// Saved edits from a file; anything unreadable is skipped (the file is not trusted).
+/// Saved edits from a file; anything unreadable is skipped (the file is not trusted), and so is a
+/// layout the dock cannot show (one saved by the earlier dock in a shape this one does not read):
+/// that workspace comes back as its preset.
 fn parse(bytes: &[u8]) -> HashMap<Kind, Edit> {
     let Ok(serde_json::Value::Object(map)) = serde_json::from_slice::<serde_json::Value>(bytes) else { return HashMap::new() };
-    map.into_iter().filter_map(|(name, v)| Some((Kind::from_name(&name)?, serde_json::from_value::<Edit>(v).ok()?))).collect()
+    map.into_iter()
+        .filter_map(|(name, v)| {
+            let edit = serde_json::from_value::<Edit>(v).ok()?;
+            Some((Kind::from_name(&name)?, Edit { layout: crate::dock::usable(edit.layout)?, ..edit }))
+        })
+        .collect()
 }
 
 /// Switch to `kind`: the current workspace keeps its edits, and `kind` comes back as it was left

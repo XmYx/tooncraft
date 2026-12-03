@@ -25,7 +25,7 @@ fn harness(dir: &std::path::Path) -> Harness<'static, ToonApp> {
     let mut app = ToonApp::with_context(&ctx, Cli::default()).without_autosave();
     app.rigs.dir = Some(dir.to_path_buf());
     app.thumbnails = false;
-    let mut h = Harness::builder().with_size(egui::vec2(1500.0, 1400.0)).with_accessibility_check(true).build_ui_state(
+    let mut h = crate::framework::kittest().with_size(egui::vec2(1500.0, 1400.0)).with_accessibility_check(true).build_ui_state(
         |ui, app: &mut ToonApp| {
             let ctx = ui.ctx().clone();
             app.tick(&ctx);

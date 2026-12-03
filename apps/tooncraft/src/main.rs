@@ -78,6 +78,7 @@ mod drawing_library_ui_tests;
 mod effects_panel;
 mod export_dialog;
 mod frame_cache;
+mod framework;
 #[cfg(test)]
 mod fx_ui_tests;
 #[cfg(test)]

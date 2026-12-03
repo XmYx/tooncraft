@@ -4,13 +4,14 @@
 
 use std::path::PathBuf;
 
-use craft_ui::docking::Layout;
+use craft_behavior::dock::{Layout, SplitSize};
+use craft_behavior::flow::Axis;
 use egui::{Color32, Pos2, Stroke, vec2};
 use tooncraft_doc::guides;
 use tooncraft_engine::Command;
 
 use crate::app::ToonApp;
-use crate::dock::{Pane, Workspace};
+use crate::dock::{Pane, split, tabs};
 
 /// Most saved workspaces.
 const MAX_WORKSPACES: usize = 64;
@@ -66,115 +67,60 @@ impl CanvasUi {
     }
 }
 
-/// Saved workspaces from a file; anything unreadable is skipped (the file is not trusted).
+/// Saved workspaces from a file; anything unreadable, or a layout the dock cannot show (one saved
+/// by the earlier dock in a shape this one does not read), is skipped (the file is not trusted).
 fn parse(bytes: &[u8]) -> Vec<(String, Layout<Pane>)> {
     let Ok(serde_json::Value::Object(map)) = serde_json::from_slice::<serde_json::Value>(bytes) else { return Vec::new() };
     map.into_iter()
         .take(MAX_WORKSPACES)
-        .filter_map(|(name, v)| serde_json::from_value::<Layout<Pane>>(v).ok().map(|l| (name.chars().take(80).collect(), l)))
+        .filter_map(|(name, v)| serde_json::from_value::<Layout<Pane>>(v).ok().and_then(crate::dock::usable).map(|l| (name.chars().take(80).collect(), l)))
         .collect()
 }
 
 /// A layout with a tall timeline and the timing panels in front, for timing work.
 fn timing_layout() -> Layout<Pane> {
-    use craft_ui::docking::Node;
-    use craft_ui::layout::{SplitAxis, SplitSize};
-    let tabs = |p: &[Pane]| Node::Tabs { panels: p.to_vec(), active: 0 };
-    let centre = Node::Split {
-        axis: SplitAxis::Vertical,
-        size: SplitSize::Ratio(0.55),
-        first: Box::new(tabs(&[Pane::Canvas])),
-        second: Box::new(tabs(&[Pane::Timeline, Pane::Curves])),
-    };
-    let right = Node::Split {
-        axis: SplitAxis::Vertical,
-        size: SplitSize::Ratio(0.45),
-        first: Box::new(Node::Tabs { panels: vec![Pane::Timing, Pane::Pegs, Pane::Camera], active: 0 }),
-        second: Box::new(tabs(&[Pane::Layers, Pane::Onion, Pane::Effects, Pane::Colour, Pane::Brush])),
-    };
-    let root = Node::Split { axis: SplitAxis::Horizontal, size: SplitSize::FixedSecond(320.0), first: Box::new(centre), second: Box::new(right) };
-    Layout { root: Some(root), floating: Vec::new() }
+    let centre = split(Axis::Y, SplitSize::Ratio(0.55), tabs(&[Pane::Canvas], 0), tabs(&[Pane::Timeline, Pane::Curves], 0));
+    let right = split(
+        Axis::Y,
+        SplitSize::Ratio(0.45),
+        tabs(&[Pane::Timing, Pane::Pegs, Pane::Camera], 0),
+        tabs(&[Pane::Layers, Pane::Onion, Pane::Effects, Pane::Colour, Pane::Brush], 0),
+    );
+    Layout::new(Some(split(Axis::X, SplitSize::FixedSecond(320.0), centre, right)), Vec::new())
 }
 
 /// Ink and paint: a big canvas, colour and layers on the right, a short timeline.
 fn ink_paint_layout() -> Layout<Pane> {
-    use craft_ui::docking::Node;
-    use craft_ui::layout::{SplitAxis, SplitSize};
-    let tabs = |p: &[Pane]| Node::Tabs { panels: p.to_vec(), active: 0 };
-    let centre = Node::Split {
-        axis: SplitAxis::Vertical,
-        size: SplitSize::FixedSecond(150.0),
-        first: Box::new(tabs(&[Pane::Canvas])),
-        second: Box::new(tabs(&[Pane::Timeline])),
-    };
-    let right = Node::Split {
-        axis: SplitAxis::Vertical,
-        size: SplitSize::Ratio(0.5),
-        first: Box::new(tabs(&[Pane::Colour])),
-        second: Box::new(tabs(&[Pane::Layers, Pane::Brush, Pane::Onion])),
-    };
-    let root = Node::Split { axis: SplitAxis::Horizontal, size: SplitSize::FixedSecond(300.0), first: Box::new(centre), second: Box::new(right) };
-    Layout { root: Some(root), floating: Vec::new() }
+    let centre = split(Axis::Y, SplitSize::FixedSecond(150.0), tabs(&[Pane::Canvas], 0), tabs(&[Pane::Timeline], 0));
+    let right = split(Axis::Y, SplitSize::Ratio(0.5), tabs(&[Pane::Colour], 0), tabs(&[Pane::Layers, Pane::Brush, Pane::Onion], 0));
+    Layout::new(Some(split(Axis::X, SplitSize::FixedSecond(300.0), centre, right)), Vec::new())
 }
 
 /// Compositing: the canvas as the viewer, the compositing graph wide on the right with the
 /// effects and layers behind it, a short timeline.
 fn compositing_layout() -> Layout<Pane> {
-    use craft_ui::docking::Node;
-    use craft_ui::layout::{SplitAxis, SplitSize};
-    let tabs = |p: &[Pane]| Node::Tabs { panels: p.to_vec(), active: 0 };
-    let centre = Node::Split {
-        axis: SplitAxis::Vertical,
-        size: SplitSize::FixedSecond(170.0),
-        first: Box::new(tabs(&[Pane::Canvas])),
-        second: Box::new(tabs(&[Pane::Timeline, Pane::Curves])),
-    };
-    let right = tabs(&[Pane::Compositing, Pane::Effects, Pane::Layers, Pane::History]);
-    let root = Node::Split { axis: SplitAxis::Horizontal, size: SplitSize::FixedSecond(460.0), first: Box::new(centre), second: Box::new(right) };
-    Layout { root: Some(root), floating: Vec::new() }
+    let centre = split(Axis::Y, SplitSize::FixedSecond(170.0), tabs(&[Pane::Canvas], 0), tabs(&[Pane::Timeline, Pane::Curves], 0));
+    let right = tabs(&[Pane::Compositing, Pane::Effects, Pane::Layers, Pane::History], 0);
+    Layout::new(Some(split(Axis::X, SplitSize::FixedSecond(460.0), centre, right)), Vec::new())
 }
 
 /// The exposure sheet down the right side, as on paper, next to the canvas.
 fn sheet_layout() -> Layout<Pane> {
-    use craft_ui::docking::Node;
-    use craft_ui::layout::{SplitAxis, SplitSize};
-    let tabs = |p: &[Pane]| Node::Tabs { panels: p.to_vec(), active: 0 };
-    let right = Node::Split {
-        axis: SplitAxis::Vertical,
-        size: SplitSize::Ratio(0.7),
-        first: Box::new(tabs(&[Pane::Timeline])),
-        second: Box::new(tabs(&[Pane::Layers, Pane::Colour, Pane::Brush, Pane::Onion])),
-    };
-    let root =
-        Node::Split { axis: SplitAxis::Horizontal, size: SplitSize::FixedSecond(420.0), first: Box::new(tabs(&[Pane::Canvas])), second: Box::new(right) };
-    Layout { root: Some(root), floating: Vec::new() }
+    let right = split(Axis::Y, SplitSize::Ratio(0.7), tabs(&[Pane::Timeline], 0), tabs(&[Pane::Layers, Pane::Colour, Pane::Brush, Pane::Onion], 0));
+    Layout::new(Some(split(Axis::X, SplitSize::FixedSecond(420.0), tabs(&[Pane::Canvas], 0), right)), Vec::new())
 }
 
 /// Scripting: the canvas, and the Script panel (editor and log) with the undo history beside it.
 fn scripting_layout() -> Layout<Pane> {
-    use craft_ui::docking::Node;
-    use craft_ui::layout::{SplitAxis, SplitSize};
-    let tabs = |p: &[Pane]| Node::Tabs { panels: p.to_vec(), active: 0 };
-    let centre = Node::Split {
-        axis: SplitAxis::Vertical,
-        size: SplitSize::FixedSecond(180.0),
-        first: Box::new(tabs(&[Pane::Canvas])),
-        second: Box::new(tabs(&[Pane::Timeline])),
-    };
-    let right = Node::Split {
-        axis: SplitAxis::Vertical,
-        size: SplitSize::Ratio(0.72),
-        first: Box::new(tabs(&[Pane::Script])),
-        second: Box::new(tabs(&[Pane::History, Pane::Layers])),
-    };
-    let root = Node::Split { axis: SplitAxis::Horizontal, size: SplitSize::FixedSecond(520.0), first: Box::new(centre), second: Box::new(right) };
-    Layout { root: Some(root), floating: Vec::new() }
+    let centre = split(Axis::Y, SplitSize::FixedSecond(180.0), tabs(&[Pane::Canvas], 0), tabs(&[Pane::Timeline], 0));
+    let right = split(Axis::Y, SplitSize::Ratio(0.72), tabs(&[Pane::Script], 0), tabs(&[Pane::History, Pane::Layers], 0));
+    Layout::new(Some(split(Axis::X, SplitSize::FixedSecond(520.0), centre, right)), Vec::new())
 }
 
 /// A built-in layout by its launch name (`--layout`).
 pub fn layout_by_name(name: &str) -> Option<Layout<Pane>> {
     Some(match name {
-        "drawing" => Workspace::default().layout,
+        "drawing" => crate::dock::default_layout(),
         "timing" => timing_layout(),
         "ink-paint" => ink_paint_layout(),
         "sheet" => sheet_layout(),
@@ -319,7 +265,7 @@ mod tests {
         let mut ui = CanvasUi::new(false);
         ui.store = Some(dir.join("workspaces.json"));
         ui.save_workspace("Timing", &timing_layout()).unwrap();
-        ui.save_workspace("Mine", &Workspace::default().layout).unwrap();
+        ui.save_workspace("Mine", &crate::dock::default_layout()).unwrap();
         assert!(ui.save_workspace("  ", &timing_layout()).is_err());
         let bytes = std::fs::read(dir.join("workspaces.json")).unwrap();
         let back = parse(&bytes);

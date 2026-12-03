@@ -430,6 +430,9 @@ pub fn autosave_dir() -> Option<PathBuf> {
 
 impl ToonApp {
     pub fn new(cc: &eframe::CreationContext<'_>, cli: Cli) -> Self {
+        if let Err(e) = crate::framework::install(&cc.egui_ctx) {
+            log::warn!("{e}");
+        }
         #[allow(unused_mut)]
         let mut app = Self::with_context(&cc.egui_ctx, cli);
         #[cfg(target_os = "windows")]
@@ -442,6 +445,7 @@ impl ToonApp {
     /// Build the app on a context (also used by the UI tests).
     pub fn with_context(ctx: &egui::Context, cli: Cli) -> Self {
         crate::i18n::set_language(None);
+        crate::framework::install_headless(ctx);
         crate::i18n::install_fonts(ctx);
         crate::theme::apply(ctx, cli.light);
         let mut status = String::new();
@@ -1777,6 +1781,7 @@ impl ToonApp {
         self.sync_theme(&ctx);
         crate::colour_manage::update_look(self);
         self.textures.begin_frame();
+        crate::framework::return_window_escape(&ctx);
         self.shortcuts(&ctx);
         crate::context_menus::frame(self, &ctx);
         egui::Panel::top("top-bar").exact_size(crate::top_bar::HEIGHT).show(ui, |ui| crate::top_bar::show(self, ui));
@@ -2350,12 +2355,6 @@ impl ToonApp {
                 self.show_about = false;
             }
         }
-        // Closing with unsaved work asks first.
-        if ctx.input(|i| i.viewport().close_requested()) && self.engine.is_dirty() && !self.close_confirmed && self.screenshot.is_none() && self.bench.is_none()
-        {
-            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.confirm_close = true;
-        }
         if self.confirm_close {
             if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
                 self.confirm_close = false;
@@ -2482,12 +2481,31 @@ pub fn shortcut_table() -> Vec<(String, String)> {
     v
 }
 
+impl ToonApp {
+    /// Closing with unsaved work asks first (screenshots and benchmarks close on their own):
+    /// holds the window and opens the Unsaved Changes prompt. The runtime owns the window's close
+    /// request (`framework.rs`).
+    pub(crate) fn wants_to_hold_close(&mut self) -> bool {
+        let hold = self.engine.is_dirty() && !self.close_confirmed && self.screenshot.is_none() && self.bench.is_none();
+        if hold {
+            self.confirm_close = true;
+        }
+        hold
+    }
+}
+
 impl eframe::App for ToonApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.tick(ctx);
+        self.close_path(ctx);
+    }
+
+    fn raw_input_hook(&mut self, ctx: &egui::Context, _raw_input: &mut egui::RawInput) {
+        self.before_input(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        crate::framework::before_ui(ui.ctx(), frame);
         // the frame before this one has been submitted: time its stroke input to the GPU's done
         let gpu = frame.wgpu_render_state().map(|r| (r.queue.clone(), r.device.clone()));
         let register = gpu.as_ref().map(|(q, _)| {

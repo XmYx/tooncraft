@@ -504,7 +504,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut app = ToonApp::with_context(&ctx, Cli::default()).without_autosave();
         app.library = State::new(Some(dir.to_path_buf()));
-        Harness::builder().with_size(egui::vec2(1500.0, 2000.0)).with_accessibility_check(true).build_ui_state(
+        crate::framework::kittest().with_size(egui::vec2(1500.0, 2000.0)).with_accessibility_check(true).build_ui_state(
             |ui, app: &mut ToonApp| {
                 let ctx = ui.ctx().clone();
                 app.tick(&ctx);

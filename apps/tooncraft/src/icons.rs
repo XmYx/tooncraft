@@ -1282,14 +1282,13 @@ mod tests {
 
     #[test]
     fn icon_buttons_are_named_toggled_and_work_from_the_keyboard() {
-        use egui_kittest::Harness;
         use egui_kittest::kittest::{By, NodeT, Queryable};
         #[derive(Default)]
         struct S {
             onion: bool,
             undos: usize,
         }
-        let mut h = Harness::builder().with_size(vec2(300.0, 80.0)).with_accessibility_check(true).build_ui_state(
+        let mut h = crate::framework::kittest().with_size(vec2(300.0, 80.0)).with_accessibility_check(true).build_ui_state(
             |ui, s: &mut S| {
                 crate::theme::apply(ui.ctx(), false);
                 ui.horizontal(|ui| {

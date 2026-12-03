@@ -387,7 +387,7 @@ pub fn panel(app: &mut ToonApp, ui: &mut Ui) {
         let at = egui::text::CCursor::new(line_start(&app.script.source, line));
         state.cursor.set_char_range(Some(egui::text::CCursorRange::one(at)));
         state.store(ui.ctx(), editor_id);
-        ui.memory_mut(|m| m.request_focus(editor_id));
+        crate::framework::request_focus(ui.ctx(), editor_id);
     }
     // the arguments and the two lists scroll on their own, so the log keeps its place
     let room = (ui.available_height() * 0.45).max(60.0);

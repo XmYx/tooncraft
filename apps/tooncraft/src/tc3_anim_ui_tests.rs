@@ -13,7 +13,7 @@ fn harness() -> Harness<'static, ToonApp> {
     let ctx = egui::Context::default();
     let mut app = ToonApp::with_context(&ctx, Cli::default()).without_autosave();
     app.workspace.raise(Pane::Onion);
-    let mut h = Harness::builder().with_size(egui::vec2(1600.0, 1200.0)).with_accessibility_check(true).build_ui_state(
+    let mut h = crate::framework::kittest().with_size(egui::vec2(1600.0, 1200.0)).with_accessibility_check(true).build_ui_state(
         |ui, app: &mut ToonApp| {
             let ctx = ui.ctx().clone();
             app.tick(&ctx);
