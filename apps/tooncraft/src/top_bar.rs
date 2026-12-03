@@ -80,7 +80,7 @@ fn segments(app: &mut ToonApp, ui: &mut egui::Ui) {
         let colour = if on { pal.text } else { pal.weak };
         ui.painter().galley(r.center() - galley.size() * 0.5, galley, colour);
         if resp.has_focus() {
-            ui.painter().rect_stroke(r, 3.0, Stroke::new(2.0, pal.playhead), egui::StrokeKind::Outside);
+            ui.painter().rect_stroke(r, 3.0, Stroke::new(2.0, pal.focus), egui::StrokeKind::Outside);
         }
         let name = tlf!("{workspace} workspace", workspace = kind.label());
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, name.clone()));
@@ -131,7 +131,7 @@ fn search(app: &mut ToonApp, ui: &mut egui::Ui) {
     ui.painter().rect_stroke(kr.expand2(vec2(3.0, 1.0)), 3.0, Stroke::new(1.0, pal.raised), egui::StrokeKind::Inside);
     ui.painter().galley(kr.min, keyg, pal.weak);
     if resp.has_focus() {
-        ui.painter().rect_stroke(r, 4.0, Stroke::new(2.0, pal.playhead), egui::StrokeKind::Outside);
+        ui.painter().rect_stroke(r, 4.0, Stroke::new(2.0, pal.focus), egui::StrokeKind::Outside);
     }
     let name = tl!("Search commands").to_string();
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name.clone()));

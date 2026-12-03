@@ -270,7 +270,7 @@ fn group_button(app: &mut ToonApp, ui: &mut egui::Ui, g: usize) {
         ui.painter().add(egui::Shape::convex_polygon(vec![c, c - vec2(5.0, 0.0), c - vec2(0.0, 5.0)], fg, Stroke::NONE));
     }
     if resp.has_focus() {
-        ui.painter().rect_stroke(rect, 4.0, Stroke::new(2.0, pal.playhead), egui::StrokeKind::Outside);
+        ui.painter().rect_stroke(rect, 4.0, Stroke::new(2.0, pal.focus), egui::StrokeKind::Outside);
     }
     let key = app.keys.text(&v.key_id());
     let name = format!("{} ({key})", v.label());
@@ -323,7 +323,7 @@ fn flyout(app: &mut ToonApp, ui: &mut egui::Ui, g: usize) {
         ui.painter().text(rect.left_center() + vec2(30.0, 0.0), egui::Align2::LEFT_CENTER, v.label(), font.clone(), pal.text);
         ui.painter().text(rect.right_center() - vec2(6.0, 0.0), egui::Align2::RIGHT_CENTER, &key, font, pal.weak);
         if resp.has_focus() {
-            ui.painter().rect_stroke(rect, 3.0, Stroke::new(2.0, pal.playhead), egui::StrokeKind::Inside);
+            ui.painter().rect_stroke(rect, 3.0, Stroke::new(2.0, pal.focus), egui::StrokeKind::Inside);
         }
         let name = format!("{} ({key})", v.label());
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name.clone()));
@@ -367,7 +367,7 @@ fn colour_chips(app: &mut ToonApp, ui: &mut egui::Ui) {
     let pal = crate::theme::palette(app.light_theme);
     let (area, _) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::hover());
     let hex = |c: [u8; 4]| format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2]);
-    let edge = Stroke::new(1.0, Color32::from_gray(140));
+    let edge = Stroke::new(1.0, pal.grid);
     // previous: behind, lower right
     let back = egui::Rect::from_min_size(area.min + vec2(14.0, 14.0), vec2(20.0, 20.0));
     if let Some(p) = prev {
@@ -376,7 +376,7 @@ fn colour_chips(app: &mut ToonApp, ui: &mut egui::Ui) {
         let name = tlf!("Swap to the previous colour #{hex}", hex = hex(p));
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name.clone()));
         if resp.has_focus() {
-            ui.painter().rect_stroke(back, 3.0, Stroke::new(2.0, pal.playhead), egui::StrokeKind::Outside);
+            ui.painter().rect_stroke(back, 3.0, Stroke::new(2.0, pal.focus), egui::StrokeKind::Outside);
         }
         if resp.on_hover_text(tl!("Swap the current and previous colours")).clicked() {
             crate::colour_tools::set_rgb(app, [p[0], p[1], p[2]]);
@@ -387,7 +387,7 @@ fn colour_chips(app: &mut ToonApp, ui: &mut egui::Ui) {
     let resp = ui.interact(front, egui::Id::unique("tooncraft-rail-chip-current"), Sense::click());
     ui.painter().rect(front, 3.0, Color32::from_rgb(cur[0], cur[1], cur[2]), edge, egui::StrokeKind::Inside);
     if resp.has_focus() {
-        ui.painter().rect_stroke(front, 3.0, Stroke::new(2.0, pal.playhead), egui::StrokeKind::Outside);
+        ui.painter().rect_stroke(front, 3.0, Stroke::new(2.0, pal.focus), egui::StrokeKind::Outside);
     }
     let name = tlf!("Colour #{hex}", hex = hex(cur));
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name.clone()));

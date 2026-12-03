@@ -502,7 +502,7 @@ pub fn radial(app: &mut ToonApp, ctx: &Context) {
             }
             painter.circle_filled(at, 19.0, if on && ok { pal.accent.gamma_multiply(0.25) } else { pal.raised });
             if resp.has_focus() {
-                painter.circle_stroke(at, 20.0, egui::Stroke::new(2.0, pal.playhead));
+                painter.circle_stroke(at, 20.0, egui::Stroke::new(2.0, pal.focus));
             }
             let fg = if !ok {
                 pal.weak.gamma_multiply(0.5)

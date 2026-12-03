@@ -342,7 +342,7 @@ fn camera(app: &mut ToonApp, ui: &mut Ui, rect: Rect) {
     }
     painter.add(egui::Shape::closed_line(corners.to_vec(), Stroke::new(2.0, pal.accent)));
     if resp.has_focus() {
-        painter.rect_stroke(rect.shrink(1.0), 0.0, Stroke::new(2.0, pal.playhead), egui::StrokeKind::Inside);
+        painter.rect_stroke(rect.shrink(1.0), 0.0, Stroke::new(2.0, pal.focus), egui::StrokeKind::Inside);
     }
 }
 
@@ -548,8 +548,8 @@ fn side(app: &mut ToonApp, ui: &mut Ui, rect: Rect) {
     if let Some(f) = p.camera_at(app.frame).focus_at(app.frame).filter(|f| f.blur > 0.0) {
         let y = s.y(f.depth);
         let line = [pos2(s.rect.left(), y), pos2(s.rect.right(), y)];
-        painter.extend(egui::Shape::dashed_line(&line, Stroke::new(1.5, pal.playhead), 3.0, 3.0));
-        painter.text(pos2(s.rect.left(), y + 2.0), egui::Align2::LEFT_TOP, tl!("In focus"), egui::FontId::proportional(11.0), pal.playhead);
+        painter.extend(egui::Shape::dashed_line(&line, Stroke::new(1.5, pal.info), 3.0, 3.0));
+        painter.text(pos2(s.rect.left(), y + 2.0), egui::Align2::LEFT_TOP, tl!("In focus"), egui::FontId::proportional(11.0), pal.info);
     }
     painter.add(egui::Shape::convex_polygon(vec![cam + vec2(0.0, -7.0), cam + vec2(8.0, 7.0), cam + vec2(-8.0, 7.0)], pal.accent, Stroke::NONE));
     painter.text(cam + vec2(10.0, 0.0), egui::Align2::LEFT_CENTER, tl!("Camera"), egui::FontId::proportional(11.0), pal.accent);
@@ -572,7 +572,7 @@ fn side(app: &mut ToonApp, ui: &mut Ui, rect: Rect) {
         painter.text(at, egui::Align2::RIGHT_BOTTOM, format!("{} · {depth:.2}", l.name), egui::FontId::proportional(11.0), col);
     }
     if resp.has_focus() {
-        painter.rect_stroke(rect.shrink(1.0), 0.0, Stroke::new(2.0, pal.playhead), egui::StrokeKind::Inside);
+        painter.rect_stroke(rect.shrink(1.0), 0.0, Stroke::new(2.0, pal.focus), egui::StrokeKind::Inside);
     }
 }
 
@@ -753,7 +753,7 @@ fn space(app: &mut ToonApp, ui: &mut Ui, rect: Rect) {
     if let Some(f) = cam.focus_at(app.frame).filter(|f| f.blur > 0.0)
         && let Some(pts) = card(f.depth)
     {
-        painter.extend(egui::Shape::dashed_line(&[pts.clone(), vec![pts[0]]].concat(), Stroke::new(1.5, pal.playhead), 3.0, 3.0));
+        painter.extend(egui::Shape::dashed_line(&[pts.clone(), vec![pts[0]]].concat(), Stroke::new(1.5, pal.info), 3.0, 3.0));
     }
     let cv = cam.view3d(app.frame, cw, ch);
     if let Some(eye) = to_screen(cv.eye) {
@@ -776,7 +776,7 @@ fn space(app: &mut ToonApp, ui: &mut Ui, rect: Rect) {
         painter.text(rect.center(), egui::Align2::CENTER_CENTER, tl!("Building the scene…"), egui::FontId::proportional(13.0), pal.weak);
     }
     if resp.has_focus() {
-        painter.rect_stroke(rect.shrink(1.0), 0.0, Stroke::new(2.0, pal.playhead), egui::StrokeKind::Inside);
+        painter.rect_stroke(rect.shrink(1.0), 0.0, Stroke::new(2.0, pal.focus), egui::StrokeKind::Inside);
     }
 }
 
@@ -852,7 +852,7 @@ pub fn navigator(app: &mut ToonApp, ui: &mut Ui) {
         .collect();
     painter.add(egui::Shape::closed_line(shown, Stroke::new(1.5, pal.accent)));
     if resp.has_focus() {
-        painter.rect_stroke(rect.shrink(1.0), 0.0, Stroke::new(2.0, pal.playhead), egui::StrokeKind::Inside);
+        painter.rect_stroke(rect.shrink(1.0), 0.0, Stroke::new(2.0, pal.focus), egui::StrokeKind::Inside);
     }
 }
 

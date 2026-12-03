@@ -160,7 +160,7 @@ pub fn show(app: &mut ToonApp, ui: &mut egui::Ui) {
     for c in &app.engine.project.camera_cuts {
         if c.frame >= first && c.frame < first + visible_cols {
             let x = frames_area.left() + (c.frame - first) as f32 * CELL_W;
-            painter.line_segment([pos2(x, ruler.top() + 2.0), pos2(x, ruler.bottom())], Stroke::new(2.0, pal.playhead));
+            painter.line_segment([pos2(x, ruler.top() + 2.0), pos2(x, ruler.bottom())], Stroke::new(2.0, pal.info));
         }
     }
     for k in &crate::camera_path::edited(app).keys {
@@ -354,7 +354,7 @@ pub fn show(app: &mut ToonApp, ui: &mut egui::Ui) {
                         painter.circle_filled(pos2(r.left() + 6.0, r.center().y), 2.6, pal.bg);
                     }
                     if let Some(m) = app.engine.project.marks.get(&d) {
-                        crate::timeline_rows::paint_mark(&painter, r, *m, pal);
+                        crate::timeline_rows::paint_mark(&painter, r, *m, &pal);
                     }
                 }
                 Cell::Hold => {
@@ -370,7 +370,7 @@ pub fn show(app: &mut ToonApp, ui: &mut egui::Ui) {
                 }
             }
             if pins.iter().any(|p| p.layer == layer.id && p.frame == f) {
-                painter.rect_filled(Rect::from_center_size(r.center_bottom() - vec2(0.0, 3.0), vec2(5.0, 5.0)), 0.0, pal.playhead);
+                painter.rect_filled(Rect::from_center_size(r.center_bottom() - vec2(0.0, 3.0), vec2(5.0, 5.0)), 0.0, pal.info);
             }
             let resp = ui.interact(r, grid_id().with((layer.id, f)), Sense::click_and_drag());
             if resp.drag_started()
@@ -439,7 +439,7 @@ pub fn show(app: &mut ToonApp, ui: &mut egui::Ui) {
                     let x = wave.left() + i as f32 + 0.5;
                     painter.line_segment(
                         [pos2(x, mid - hi.clamp(-1.0, 1.0) * half), pos2(x, mid - lo.clamp(-1.0, 1.0) * half)],
-                        Stroke::new(1.0, pal.playhead.gamma_multiply(0.8)),
+                        Stroke::new(1.0, pal.info.gamma_multiply(0.8)),
                     );
                 }
             }
@@ -474,8 +474,8 @@ pub fn show(app: &mut ToonApp, ui: &mut egui::Ui) {
                 pos2(frames_area.left() + (fx0 - first) as f32 * CELL_W, top),
                 pos2(frames_area.left() + (fx1 + 1 - first) as f32 * CELL_W, bottom),
             );
-            painter.rect_filled(rect, 0.0, pal.playhead.gamma_multiply(0.18));
-            painter.rect_stroke(rect, 0.0, Stroke::new(1.0, pal.playhead), egui::StrokeKind::Inside);
+            painter.rect_filled(rect, 0.0, pal.info.gamma_multiply(0.18));
+            painter.rect_stroke(rect, 0.0, Stroke::new(1.0, pal.info), egui::StrokeKind::Inside);
         }
     }
     // playhead
@@ -487,7 +487,7 @@ pub fn show(app: &mut ToonApp, ui: &mut egui::Ui) {
     }
     painter.line_segment([pos2(frames_area.left(), area.top()), pos2(frames_area.left(), area.bottom())], Stroke::new(1.0, pal.grid));
     if grid.has_focus() {
-        painter.rect_stroke(area.shrink(1.0), 0.0, Stroke::new(2.0, pal.playhead), egui::StrokeKind::Inside);
+        painter.rect_stroke(area.shrink(1.0), 0.0, Stroke::new(2.0, pal.focus), egui::StrokeKind::Inside);
     }
     // Dragging a drawing's cells sideways changes how long it is held (+ / − do it from the keyboard).
     let key = egui::Id::unique("tooncraft-hold-drag");

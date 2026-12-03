@@ -110,7 +110,7 @@ pub fn overlay(painter: &egui::Painter, app: &ToonApp, to_screen: &dyn Fn(f32, f
 /// Marks on the timeline ruler for frames with open comments (`cell_w` pixels per frame from
 /// `first`).
 pub fn paint_marks(app: &ToonApp, painter: &egui::Painter, ruler: egui::Rect, frames_left: f32, first: u32, cols: u32, cell_w: f32) {
-    let col = Color32::from_rgb(235, 170, 40);
+    let col = crate::theme::palette(app.light_theme).warn;
     for f in app.engine.project.review.open_frames().range(first..first.saturating_add(cols)) {
         let x = frames_left + (f - first) as f32 * cell_w + cell_w * 0.5;
         painter.circle_filled(egui::pos2(x, ruler.bottom() - 4.0), 3.0, col);

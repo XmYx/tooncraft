@@ -70,6 +70,13 @@ pub fn install_fonts(ctx: &egui::Context) {
         for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
             fonts.families.entry(family).or_default().push(name.clone());
         }
+        // the suite's interface face (Inter, as every ArtCraft app) leads the proportional stack;
+        // egui's and the other craft-fonts faces stay behind it for the scripts it lacks
+        if face.family == "Inter" && face.style == "Regular" {
+            let list = fonts.families.entry(egui::FontFamily::Proportional).or_default();
+            list.retain(|n| *n != name);
+            list.insert(0, name.clone());
+        }
     }
     ctx.set_fonts(fonts);
 }
