@@ -436,6 +436,20 @@ mod tests {
     }
 
     #[test]
+    fn slider_rails_and_values_read_in_every_theme() {
+        // the tool options' scrub bars and egui's sliders draw the rail from `inactive.bg_fill`
+        // and the value in the accent: the value stands out from the rail, the rail from the panel
+        for (id, light, hc, p, _) in every_palette() {
+            let Some(r) = resolved(&id, light, hc) else { continue };
+            let v = visuals(&r.tokens, &r.palette, light);
+            let rail = v.widgets.inactive.bg_fill;
+            let at = format!("{id} light={light} high_contrast={hc}");
+            assert_ne!(rail, p.panel, "{at}: the rail is not the panel");
+            assert!(contrast(p.accent, rail) >= 1.4, "{at}: value on rail {}", contrast(p.accent, rail));
+        }
+    }
+
+    #[test]
     fn the_egui_style_follows_the_theme() {
         for id in ["craft.artcraft", "craft.graphite"] {
             for light in [false, true] {
