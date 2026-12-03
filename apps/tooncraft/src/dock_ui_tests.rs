@@ -2,7 +2,8 @@
 //! real pointer drags and from the keyboard, through the app's own dock (craft-ui docking under
 //! the ToonCraft chrome). The accessibility check is on; nothing is written to the user's settings.
 
-use craft_ui::docking::{DockArea, Hit, Node};
+use craft_behavior::dock::Node;
+use craft_ui::docking::SourceKind;
 use egui::{Key, Pos2, Rect, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{By, Queryable};
@@ -14,7 +15,7 @@ use crate::dock::Pane;
 fn harness() -> Harness<'static, ToonApp> {
     let ctx = egui::Context::default();
     let app = ToonApp::with_context(&ctx, Cli::default()).without_autosave();
-    let mut h = Harness::builder().with_size(vec2(1600.0, 1000.0)).with_accessibility_check(true).with_max_steps(8).build_ui_state(
+    let mut h = crate::framework::kittest().with_size(vec2(1600.0, 1000.0)).with_accessibility_check(true).with_max_steps(8).build_ui_state(
         |ui, app: &mut ToonApp| {
             let ctx = ui.ctx().clone();
             app.tick(&ctx);
@@ -38,17 +39,13 @@ fn docked_stack(h: &Harness<'static, ToonApp>, pane: Pane) -> Vec<Pane> {
     h.state().workspace.layout.root.as_ref().and_then(|r| find(r, pane)).unwrap_or_default()
 }
 
-fn floating_rect(h: &Harness<'static, ToonApp>, pane: Pane) -> Option<[f32; 4]> {
+fn floating_rect(h: &Harness<'static, ToonApp>, pane: Pane) -> Option<Rect> {
     h.state().workspace.layout.floating.iter().find(|w| w.contains(&pane)).map(|w| w.rect)
 }
 
-/// Where craft-ui drew `hit` in the app's dock last frame.
-fn hit(h: &Harness<'static, ToonApp>, target: Hit<Pane>) -> Rect {
-    DockArea::<Pane>::hit_rects(&h.ctx, crate::panel_chrome::dock_id())
-        .into_iter()
-        .find(|(x, _)| *x == target)
-        .map(|(_, r)| r)
-        .unwrap_or_else(|| panic!("{target:?} is not drawn"))
+/// Where the dock drew `target` in the app's dock last frame.
+fn hit(h: &Harness<'static, ToonApp>, target: SourceKind<Pane>) -> Rect {
+    crate::panel_chrome::source_rect(h.state(), &target).unwrap_or_else(|| panic!("{target:?} is not drawn"))
 }
 
 /// Press at `from`, move there in steps and let go at `to`, one frame per step.
@@ -68,8 +65,8 @@ fn drag(h: &mut Harness<'static, ToonApp>, from: Pos2, to: Pos2) {
 fn dragging_a_tab_onto_another_stack_tabs_the_panel_there() {
     let mut h = harness();
     assert!(!docked_stack(&h, Pane::Colour).contains(&Pane::Onion), "onion starts with the layers");
-    let from = hit(&h, Hit::Tab(Pane::Onion)).center();
-    let to = hit(&h, Hit::Tab(Pane::Colour)).center();
+    let from = hit(&h, SourceKind::Tab(Pane::Onion)).center();
+    let to = hit(&h, SourceKind::Tab(Pane::Colour)).center();
     drag(&mut h, from, to);
     let stack = docked_stack(&h, Pane::Colour);
     assert!(stack.contains(&Pane::Onion), "onion joined the colour tabs: {stack:?}");
@@ -81,10 +78,10 @@ fn dragging_a_tab_onto_another_stack_tabs_the_panel_there() {
 fn dragging_a_tab_to_the_side_of_a_panel_splits_a_new_stack_there() {
     let mut h = harness();
     // the timeline's body, in its outer left third: the left drop zone
-    let body = hit(&h, Hit::Tab(Pane::Timeline));
+    let body = hit(&h, SourceKind::Tab(Pane::Timeline));
     let canvas = h.state().workspace.canvas_rect;
     let to = egui::pos2(canvas.left() + canvas.width() * 0.1, body.bottom() + 90.0);
-    let from = hit(&h, Hit::Tab(Pane::Onion)).center();
+    let from = hit(&h, SourceKind::Tab(Pane::Onion)).center();
     drag(&mut h, from, to);
     assert_eq!(docked_stack(&h, Pane::Onion), vec![Pane::Onion], "onion has a stack of its own");
     assert!(floating_rect(&h, Pane::Onion).is_none(), "docked, not floating");
@@ -106,10 +103,10 @@ fn a_panel_floats_from_its_stack_menu_and_its_window_moves_by_the_title_bar() {
     h.run();
     let before = floating_rect(&h, Pane::Layers).expect("layers floats in a window of its own");
     assert!(!docked_stack(&h, Pane::Onion).contains(&Pane::Layers), "it left its stack");
-    let title = hit(&h, Hit::Title(Pane::Layers)).center();
+    let title = hit(&h, SourceKind::WindowGrip(Pane::Layers)).center();
     drag(&mut h, title, title + vec2(180.0, 90.0));
     let after = floating_rect(&h, Pane::Layers).expect("still floating");
-    assert!((after[0] - before[0] - 180.0).abs() < 4.0 && (after[1] - before[1] - 90.0).abs() < 4.0, "{before:?} -> {after:?}");
+    assert!((after.min.x - before.min.x - 180.0).abs() < 4.0 && (after.min.y - before.min.y - 90.0).abs() < 4.0, "{before:?} -> {after:?}");
     // Reset Panel docks it back in its first place
     assert!(h.state_mut().workspace.reset_panel(Pane::Layers));
     h.run();
@@ -142,8 +139,9 @@ fn the_canvas_cannot_be_dragged_away_or_floated() {
     let mut h = harness();
     let canvas = h.state().workspace.canvas_rect;
     // the canvas has no tab to drag (it stands alone)
-    assert!(DockArea::<Pane>::hit_rects(&h.ctx, crate::panel_chrome::dock_id()).iter().all(|(x, _)| *x != Hit::Tab(Pane::Canvas)));
-    let from = hit(&h, Hit::Tab(Pane::Colour)).center();
+    assert!(h.state().workspace.sources.iter().all(|s| s.kind != SourceKind::Tab(Pane::Canvas)));
+    assert!(h.state().workspace.sources.iter().any(|s| s.kind == SourceKind::Tab(Pane::Colour)), "the dock reports its tabs");
+    let from = hit(&h, SourceKind::Tab(Pane::Colour)).center();
     drag(&mut h, from, canvas.center());
     // a panel dropped on the canvas floats there; the canvas takes no tabs
     assert!(floating_rect(&h, Pane::Colour).is_some(), "the colour panel floats over the canvas");

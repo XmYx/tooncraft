@@ -1,16 +1,28 @@
-//! The docked workspace (craft-ui docking): the canvas in the middle, the timeline under it, and
+//! The docked workspace, on the suite's dock (`craft_behavior::dock` shown by
+//! `craft_ui::patterns::dock::DockArea`): the canvas in the middle, the timeline under it, and
 //! tabbed groups for colour, brush, layers and onion skin on the right. Panels can be moved,
 //! tabbed together, floated and closed; the Window menu lists every panel and puts a closed one
 //! back where it was (View ▸ Reset Panels restores the whole layout). The canvas stays put.
+//!
+//! ToonCraft keeps the arrangement as a [`Layout`] and the closed panels' places; each pass the
+//! dock is shown an [`Arrangement`] of them (the same `Arc` while nothing changed), and the moves
+//! it reports are applied here, under the panels' permissions.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
-use craft_ui::docking::{Action, DockArea, DockStyle, Layout, Location, Node, Permissions};
-use craft_ui::layout::{SplitAxis, SplitSize};
+use craft_behavior::dock::{Action, Layout, Location, Node, Permissions, SplitSize};
+use craft_behavior::flow::Axis;
+use craft_ui::contract::{Bind, PlainData, SizeLimits, Tracked};
+use craft_ui::docking::{DockConfig, DockSource, PanelSpec, PanelSpecs};
+use craft_ui::patterns::dock::DockArea;
 
 use crate::app::ToonApp;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+/// What the dock shows: the layout with the closed panels' places.
+pub type Arrangement = craft_behavior::dock::Workspace<Pane>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum Pane {
     Canvas,
     Timeline,
@@ -80,12 +92,16 @@ impl Pane {
     }
 
     pub fn permissions(self) -> Permissions {
-        // the canvas is the one panel that cannot be closed
-        let closable = self != Pane::Canvas;
         match self {
-            Pane::Canvas => Permissions { movable: false, floatable: false, closable, accepts_tabs: false, accepts_splits: true },
-            _ => Permissions { closable, ..Permissions::default() },
+            // the canvas stays put and is never closed; panels may split it
+            Pane::Canvas => Permissions::PROTECTED.accepts_splits(true),
+            _ => Permissions::ALL,
         }
+    }
+
+    /// The panel's place in [`Pane::ALL`].
+    fn index(self) -> usize {
+        Pane::ALL.iter().position(|p| *p == self).unwrap_or(0)
     }
 }
 
@@ -96,53 +112,70 @@ pub struct Workspace {
     raise: Option<Pane>,
     /// Where each closed panel was, so the Window menu puts it back there.
     closed: HashMap<Pane, Location<Pane>>,
+    /// The arrangement the dock showed last, kept while the layout and the closed places are the
+    /// same, so an idle pass reads no panel spec.
+    shown: Option<Arc<Arrangement>>,
+    /// The tabs, title bars, grips and dividers the dock drew last pass, with their rects.
+    pub sources: Vec<DockSource<Pane>>,
+    /// Where the dock was drawn last pass: a window floated from a menu opens inside it.
+    pub area: egui::Rect,
 }
 
-fn tabs(panels: &[Pane], active: usize) -> Node<Pane> {
-    Node::Tabs { panels: panels.to_vec(), active }
+pub(crate) fn tabs(panels: &[Pane], active: usize) -> Node<Pane> {
+    Node::tabs(panels.to_vec(), active)
+}
+
+pub(crate) fn split(axis: Axis, size: SplitSize, first: Node<Pane>, second: Node<Pane>) -> Node<Pane> {
+    Node::split(axis, size, first, second)
+}
+
+/// The Draw workspace's layout, which a new window starts with.
+pub fn default_layout() -> Layout<Pane> {
+    let centre = split(Axis::Y, SplitSize::FixedSecond(236.0), tabs(&[Pane::Canvas], 0), tabs(&[Pane::Timeline, Pane::Curves], 0));
+    let right = split(
+        Axis::Y,
+        SplitSize::Ratio(0.5),
+        tabs(&[Pane::Colour, Pane::Brush, Pane::Library, Pane::Drawings, Pane::Palette, Pane::SecondView, Pane::ToolProperties, Pane::Assets], 0),
+        tabs(
+            &[
+                Pane::Layers,
+                Pane::Navigator,
+                Pane::Onion,
+                Pane::Camera,
+                Pane::Pegs,
+                Pane::Effects,
+                Pane::Compositing,
+                Pane::Sound,
+                Pane::LipSync,
+                Pane::Timing,
+                Pane::Shots,
+                Pane::History,
+                Pane::Script,
+                Pane::Review,
+            ],
+            0,
+        ),
+    );
+    Layout::new(Some(split(Axis::X, SplitSize::FixedSecond(300.0), centre, right)), Vec::new())
+}
+
+/// A layout read back from a file is used only when it is valid and still holds the canvas;
+/// anything else (a layout saved by the earlier dock in a shape this one does not read, a damaged
+/// or hostile one) is skipped.
+pub fn usable(layout: Layout<Pane>) -> Option<Layout<Pane>> {
+    (layout.validate().is_ok() && layout.contains(&Pane::Canvas)).then_some(layout)
 }
 
 impl Default for Workspace {
     fn default() -> Self {
-        let centre = Node::Split {
-            axis: SplitAxis::Vertical,
-            size: SplitSize::FixedSecond(236.0),
-            first: Box::new(tabs(&[Pane::Canvas], 0)),
-            second: Box::new(tabs(&[Pane::Timeline, Pane::Curves], 0)),
-        };
-        let right = Node::Split {
-            axis: SplitAxis::Vertical,
-            size: SplitSize::Ratio(0.5),
-            first: Box::new(tabs(
-                &[Pane::Colour, Pane::Brush, Pane::Library, Pane::Drawings, Pane::Palette, Pane::SecondView, Pane::ToolProperties, Pane::Assets],
-                0,
-            )),
-            second: Box::new(tabs(
-                &[
-                    Pane::Layers,
-                    Pane::Navigator,
-                    Pane::Onion,
-                    Pane::Camera,
-                    Pane::Pegs,
-                    Pane::Effects,
-                    Pane::Compositing,
-                    Pane::Sound,
-                    Pane::LipSync,
-                    Pane::Timing,
-                    Pane::Shots,
-                    Pane::History,
-                    Pane::Script,
-                    Pane::Review,
-                ],
-                0,
-            )),
-        };
-        let root = Node::Split { axis: SplitAxis::Horizontal, size: SplitSize::FixedSecond(300.0), first: Box::new(centre), second: Box::new(right) };
         Self {
-            layout: Layout { root: Some(root), floating: Vec::new() },
+            layout: default_layout(),
             canvas_rect: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0)),
             raise: None,
             closed: HashMap::new(),
+            shown: None,
+            sources: Vec::new(),
+            area: egui::Rect::NOTHING,
         }
     }
 }
@@ -158,16 +191,21 @@ impl Workspace {
         if !self.is_open(pane) || !pane.permissions().closable {
             return false;
         }
-        let at = self.layout.location(&pane).ok();
-        match self.layout.apply_with_permissions(Action::Close { panel: pane }, |p| p.permissions()) {
+        self.apply(Action::close(pane))
+    }
+
+    /// Apply one move under the panels' permissions; panels it closes remember where they were.
+    /// A refused move leaves the layout as it was.
+    pub fn apply(&mut self, action: Action<Pane>) -> bool {
+        let closing: Vec<(Pane, Location<Pane>)> =
+            self.layout.closed_by(&action).unwrap_or_default().into_iter().filter_map(|p| self.layout.location(&p).ok().map(|at| (p, at))).collect();
+        match self.layout.apply_with_permissions(action, |p| p.permissions()) {
             Ok(_) => {
-                if let Some(at) = at {
-                    self.closed.insert(pane, at);
-                }
+                self.closed.extend(closing);
                 true
             }
             Err(e) => {
-                log::warn!("panel close refused: {e:?}");
+                log::warn!("panel move refused: {e:?}");
                 false
             }
         }
@@ -178,7 +216,7 @@ impl Workspace {
     pub fn open(&mut self, pane: Pane) -> bool {
         if !self.is_open(pane) {
             let back = self.closed.remove(&pane).is_some_and(|at| self.layout.restore(pane, &at).is_ok());
-            if !back && let Err(e) = self.layout.apply_with_permissions(Action::Open { panel: pane, anchor: None }, |p| p.permissions()) {
+            if !back && let Err(e) = self.layout.apply_with_permissions(Action::open(pane, None), |p| p.permissions()) {
                 log::warn!("panel open refused: {e:?}");
                 return false;
             }
@@ -190,7 +228,7 @@ impl Workspace {
     /// Put a panel back in its place in the default layout (a closed one opens there) and bring
     /// it to the front. False when the panel cannot move (the canvas) or its place is gone.
     pub fn reset_panel(&mut self, pane: Pane) -> bool {
-        let Ok(home) = Workspace::default().layout.location(&pane) else { return self.open(pane) };
+        let Ok(home) = default_layout().location(&pane) else { return self.open(pane) };
         if self.layout.location(&pane).is_ok_and(|at| at == home) {
             self.raise(pane);
             return true;
@@ -208,68 +246,96 @@ impl Workspace {
             self.open(pane);
             return;
         }
-        if let Some(root) = self.layout.root.as_mut() {
-            activate(root, pane);
+        if let Err(e) = self.layout.apply(Action::activate(pane)) {
+            log::warn!("panel not raised: {e:?}");
         }
         self.raise = Some(pane);
     }
+
+    /// The arrangement the dock shows: the last one while the layout and the closed places are
+    /// unchanged.
+    fn arrangement(&mut self) -> Arc<Arrangement> {
+        // A closed place whose panel is shown again (a preset brought it back) is not hidden.
+        let hidden = |closed: &HashMap<Pane, Location<Pane>>| {
+            let mut hidden: Vec<(Pane, Location<Pane>)> = closed.iter().filter(|(p, _)| !self.layout.contains(*p)).map(|(p, at)| (*p, at.clone())).collect();
+            hidden.sort_by_key(|(p, _)| *p);
+            hidden
+        };
+        if let Some(a) = &self.shown
+            && *a.layout() == self.layout
+            && a.hidden() == hidden(&self.closed).as_slice()
+        {
+            return Arc::clone(a);
+        }
+        let a = Arc::new(Arrangement::from_parts(self.layout.clone(), hidden(&self.closed), Vec::new()));
+        self.shown = Some(Arc::clone(&a));
+        a
+    }
 }
 
-fn activate(node: &mut Node<Pane>, pane: Pane) -> bool {
-    match node {
-        Node::Tabs { panels, active } => match panels.iter().position(|p| *p == pane) {
-            Some(i) => {
-                *active = i;
-                true
-            }
-            None => false,
-        },
-        Node::Split { first, second, .. } => activate(first, pane) || activate(second, pane),
-        _ => false,
+/// What the dock reads of the panels: their tab names, in [`Pane::ALL`] order.
+#[derive(Clone, Debug, Default, PartialEq, PlainData)]
+struct Specs {
+    labels: Vec<String>,
+}
+
+impl PanelSpecs<Pane> for Specs {
+    fn spec(&self, panel: &Pane) -> PanelSpec {
+        let label = self.labels.get(panel.index()).cloned().unwrap_or_default();
+        // Every body is ToonCraft's own egui code: the dock runs it with the window's style.
+        let min = if *panel == Pane::Canvas { egui::vec2(200.0, 150.0) } else { egui::vec2(120.0, 60.0) };
+        let spec = PanelSpec::new(label)
+            .icon(crate::panel_chrome::tab_icon(*panel))
+            .limits(SizeLimits::at_least(min))
+            .float_size(egui::vec2(320.0, 380.0))
+            .host_body();
+        if *panel == Pane::Canvas { spec.canvas() } else { spec }
     }
+
+    fn permissions(&self, panel: &Pane) -> Permissions {
+        panel.permissions()
+    }
+}
+
+thread_local! {
+    /// The specs the dock area reads, kept between passes so their revision moves only when a
+    /// label changes (a language switch).
+    static SPECS: std::cell::RefCell<Tracked<Specs>> = std::cell::RefCell::new(Tracked::default());
 }
 
 pub fn show(app: &mut ToonApp, ui: &mut egui::Ui) {
-    let layout = app.workspace.layout.clone();
-    // the suite's thin 1 px dividers: the seams between panes show the theme's divider colour
-    // (painted under the dock), and tab strips sit on the chrome behind the panels
-    let pal = crate::theme::palette(app.light_theme);
-    let mut style = DockStyle::from_ui(ui);
-    style.gap = 1.0;
-    style.tab_background = pal.workspace;
-    style.border = egui::Stroke::new(1.0, pal.line);
-    ui.painter().rect_filled(ui.max_rect(), 0.0, pal.line);
-    let mut area = DockArea::new(crate::panel_chrome::dock_id());
-    if let Some(p) = app.workspace.raise.take() {
-        area = area.raise_panel(p);
-    }
-    let ctx = ui.ctx().clone();
-    let (mut out, queued, glyphs_only) = {
+    let shown = app.workspace.arrangement();
+    let raise = app.workspace.raise.take();
+    let labels: Vec<String> = Pane::ALL.iter().map(|p| p.label()).collect();
+    let specs = SPECS.with(|s| {
+        let mut s = s.borrow_mut();
+        if s.labels != labels {
+            s.labels = labels;
+        }
+        std::mem::take(&mut *s)
+    });
+    let (output, queued) = {
         let mut chrome = crate::panel_chrome::Chrome::new(app);
-        let out = area.show_content(ui, &layout, &style, &mut chrome);
-        (out, std::mem::take(&mut chrome.queued), chrome.glyphs_only())
+        let mut area = DockArea::new("tooncraft-dock", Bind::given(Arc::clone(&shown)), &specs, &mut chrome, DockConfig::default());
+        if let Some(p) = raise {
+            area = area.raise(p);
+        }
+        let output = area.show(ui);
+        (output, std::mem::take(&mut chrome.queued))
     };
-    out.actions.extend(queued);
-    crate::panel_chrome::paint_tab_glyphs(app, &ctx, &glyphs_only);
-    if let Some(e) = out.error {
-        log::warn!("panel layout: {e:?}; restoring the default layout");
-        app.workspace.layout = Workspace::default().layout;
+    SPECS.with(|s| *s.borrow_mut() = specs);
+    app.workspace.sources = output.sources;
+    app.workspace.area = output.response.rect;
+    if let Some(e) = &output.error {
+        log::warn!("panel layout: {:?}; restoring the default layout", e.error);
+        app.workspace.layout = default_layout();
         return;
     }
-    for action in out.actions {
-        // panels closed from their tab or window: remember where they were
-        let closing: Vec<(Pane, Location<Pane>)> = app
-            .workspace
-            .layout
-            .closed_by(&action)
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|p| app.workspace.layout.location(&p).ok().map(|at| (p, at)))
-            .collect();
-        match app.workspace.layout.apply_with_permissions(action, |p| p.permissions()) {
-            Ok(_) => app.workspace.closed.extend(closing),
-            Err(e) => log::warn!("panel move refused: {e:?}"),
-        }
+    // A panel body that changed the layout this pass wins over the dock's gestures; the `⋯`
+    // menus' picks still apply.
+    let dock = if app.workspace.layout == *shown.layout() { output.actions.into_iter().chain(output.requested).collect() } else { Vec::new() };
+    for action in dock.into_iter().chain(queued) {
+        app.workspace.apply(action);
     }
 }
 
@@ -295,5 +361,21 @@ pub fn window_menu(app: &mut ToonApp, ui: &mut egui::Ui) {
     if ui.button(tl!("Reset Panels")).on_hover_text(tl!("Every panel back in its first place")).clicked() {
         app.workspace = Workspace::default();
         ui.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saved_layouts_are_used_only_when_valid_and_holding_the_canvas() {
+        assert!(usable(default_layout()).is_some());
+        assert!(usable(Layout::new(None, Vec::new())).is_none(), "no canvas");
+        let twice = Layout::new(Some(split(Axis::X, SplitSize::Ratio(0.5), tabs(&[Pane::Canvas], 0), tabs(&[Pane::Canvas], 0))), Vec::new());
+        assert!(usable(twice).is_none(), "a panel twice is refused");
+        let mut w = Workspace::default();
+        assert!(!w.close(Pane::Canvas), "the canvas never closes");
+        assert!(w.is_open(Pane::Canvas));
     }
 }

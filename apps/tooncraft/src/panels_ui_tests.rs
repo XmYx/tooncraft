@@ -12,7 +12,7 @@ use crate::dock::Pane;
 fn harness() -> Harness<'static, ToonApp> {
     let ctx = egui::Context::default();
     let app = ToonApp::with_context(&ctx, Cli::default()).without_autosave();
-    let mut h = Harness::builder().with_size(vec2(1600.0, 1000.0)).with_accessibility_check(true).with_max_steps(8).build_ui_state(
+    let mut h = crate::framework::kittest().with_size(vec2(1600.0, 1000.0)).with_accessibility_check(true).with_max_steps(8).build_ui_state(
         |ui, app: &mut ToonApp| {
             let ctx = ui.ctx().clone();
             app.tick(&ctx);
@@ -36,10 +36,10 @@ fn tick<'a>(h: &'a Harness<'static, ToonApp>, name: &'a str) -> egui_kittest::No
 
 /// The panels sharing a tab group with `pane`.
 fn group_of(app: &ToonApp, pane: Pane) -> Vec<Pane> {
-    fn find(node: &craft_ui::docking::Node<Pane>, pane: Pane) -> Option<Vec<Pane>> {
+    fn find(node: &craft_behavior::dock::Node<Pane>, pane: Pane) -> Option<Vec<Pane>> {
         match node {
-            craft_ui::docking::Node::Tabs { panels, .. } => panels.contains(&pane).then(|| panels.clone()),
-            craft_ui::docking::Node::Split { first, second, .. } => find(first, pane).or_else(|| find(second, pane)),
+            craft_behavior::dock::Node::Tabs { panels, .. } => panels.contains(&pane).then(|| panels.clone()),
+            craft_behavior::dock::Node::Split { first, second, .. } => find(first, pane).or_else(|| find(second, pane)),
             _ => None,
         }
     }
@@ -81,7 +81,8 @@ fn the_canvas_cannot_be_closed_and_raising_a_closed_panel_opens_it() {
     h.state_mut().workspace.raise(Pane::History);
     h.run();
     assert!(h.state().workspace.is_open(Pane::History));
-    h.get_by_label("Undo History");
+    // its tab is shown again (the dock also names the group by its shown panel)
+    h.get(By::new().role(egui::Role::Tab).label("Undo History"));
 }
 
 #[test]

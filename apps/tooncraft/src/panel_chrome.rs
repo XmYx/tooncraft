@@ -1,125 +1,94 @@
-//! Panel tab chrome for the dock: every tab shows the panel's glyph and name, and only the glyph
-//! when its stack is narrower than 220 px (the name stays the tab's accessible name and its
-//! tooltip). Each stack ends in a `⋯` menu: the shown panel's own commands, then Float, Move To
-//! and Close.
-//!
-//! craft-ui draws tab names as text only, so a tab's name is laid out with room in front of it and
-//! the glyph is painted into that room after the dock is drawn, on the tab's own layer.
+//! Panel chrome for the dock: every tab shows the panel's glyph and name (the dock's tab strip
+//! shortens a tab to its glyph when the names do not fit, and the name stays the tab's accessible
+//! name and its tooltip). Each group starts with a `⋯` menu: the shown panel's own commands, then
+//! Float, Move To and Close, then Reset Panel.
 
-use std::cell::RefCell;
-use std::collections::HashSet;
-
-use craft_ui::docking::{Action, DockContent, Permissions, Placement};
-use egui::{Color32, FontId, Ui, vec2};
+use craft_behavior::dock::{Action, DockPlacement};
+use craft_ui::contract::{BodyCx, MemoKey, MemoProps};
+use craft_ui::docking::{DockPanels, GroupAt};
+use craft_ui::primitives::{Glyph, IconSpec};
+use craft_ui::style::UiTokens;
+use egui::{Color32, Painter, Rect, Ui, vec2};
 
 use crate::app::ToonApp;
 use crate::dock::Pane;
 use crate::icons::{Icon, IconButton};
 
-/// A stack narrower than this shows glyphs only.
-pub const NARROW: f32 = 220.0;
-/// Room in front of a tab's name for its glyph.
-const GLYPH_ROOM: f32 = 20.0;
-/// The `⋯` button's width at the end of the tab strip.
-const MENU_WIDTH: f32 = 26.0;
+/// A panel's glyph, as the dock paints it in the panel's tab.
+#[derive(Clone, Copy)]
+pub struct PaneGlyph(Pane);
 
-/// Whether a stack whose tab strip is `strip_width` wide shows glyphs only.
-pub fn is_narrow(strip_width: f32) -> bool {
-    !strip_width.is_finite() || strip_width < NARROW
+impl MemoProps for PaneGlyph {
+    fn key(&self, key: &mut MemoKey) {
+        key.write_u32(self.0 as u32);
+    }
 }
 
-/// Whether `panels` would have their names cut short in a strip `strip_width` wide (an estimate:
-/// about 7 px a letter). Cut names leave only "…" beside the glyph, so such a stack shows glyphs.
-pub fn crowded(panels: &[Pane], strip_width: f32) -> bool {
-    let room = strip_width - MENU_WIDTH - 16.0;
-    let wanted: f32 = panels.iter().map(|p| p.label().chars().count() as f32 * 7.0 + GLYPH_ROOM + 16.0).sum();
-    wanted > room
+impl Glyph for PaneGlyph {
+    fn paint(&self, painter: &Painter, _tokens: &UiTokens, rect: Rect, color: Color32, _mirrored: bool) {
+        crate::icons::paint(painter, rect, crate::icons::for_pane(self.0), color, false);
+    }
 }
 
-/// The dock's id (its tabs' ids derive from it).
-pub fn dock_id() -> egui::Id {
-    egui::Id::unique("tooncraft-dock")
+/// Every panel's glyph, in [`Pane::ALL`] order.
+static GLYPHS: [PaneGlyph; Pane::ALL.len()] = {
+    let mut glyphs = [PaneGlyph(Pane::Canvas); Pane::ALL.len()];
+    let mut i = 0;
+    while i < Pane::ALL.len() {
+        glyphs[i] = PaneGlyph(Pane::ALL[i]);
+        i += 1;
+    }
+    glyphs
+};
+
+/// The icon of `pane`'s tab.
+pub fn tab_icon(pane: Pane) -> IconSpec<'static> {
+    let glyph = GLYPHS.iter().find(|g| g.0 == pane).unwrap_or(&GLYPHS[0]);
+    IconSpec::glyph(glyph)
 }
 
-/// The id craft-ui gives `pane`'s tab.
-fn tab_id(pane: Pane) -> egui::Id {
-    dock_id().with(("tab", &pane))
-}
-
-/// The dock's content: panel bodies, tab labels with room for a glyph, and the `⋯` menus.
+/// The dock's view of the panels: their bodies, the canvas, and the `⋯` menus.
 pub struct Chrome<'a> {
     pub app: &'a mut ToonApp,
-    /// Panels of stacks too narrow for names this frame.
-    narrow: RefCell<HashSet<Pane>>,
     /// Actions picked in the `⋯` menus, applied with the dock's own.
     pub queued: Vec<Action<Pane>>,
 }
 
 impl<'a> Chrome<'a> {
     pub fn new(app: &'a mut ToonApp) -> Self {
-        Self { app, narrow: RefCell::new(HashSet::new()), queued: Vec::new() }
-    }
-
-    /// The panels whose tabs showed glyphs only this frame.
-    pub fn glyphs_only(&self) -> HashSet<Pane> {
-        self.narrow.borrow().clone()
+        Self { app, queued: Vec::new() }
     }
 }
 
-impl DockContent<Pane> for Chrome<'_> {
-    fn body(&mut self, ui: &mut Ui, pane: &Pane) {
+impl DockPanels<Pane> for Chrome<'_> {
+    fn body(&mut self, pane: &Pane, ui: &mut Ui, _: &mut BodyCx<'_>) {
         (crate::panel_views::view(*pane).ui)(self.app, ui);
     }
 
-    fn logical_label(&self, pane: &Pane) -> String {
-        pane.label()
-    }
-
-    fn permissions(&self, pane: &Pane) -> Permissions {
-        pane.permissions()
-    }
-
-    fn paint_icon(&mut self, painter: &egui::Painter, rect: egui::Rect, pane: &Pane, color: Color32) -> bool {
-        crate::icons::paint(painter, rect, crate::icons::for_pane(*pane), color, false);
-        true
-    }
-
-    fn label(&mut self, _ui: &Ui, pane: &Pane, logical: &str, font: &FontId, color: Color32) -> egui::WidgetText {
-        let narrow = self.narrow.borrow().contains(pane);
-        let text = if narrow { " " } else { logical };
-        let mut job = egui::text::LayoutJob::default();
-        job.append(text, GLYPH_ROOM, egui::TextFormat::simple(font.clone(), color));
-        job.into()
-    }
-
-    fn group_header_width(&self, panels: &[Pane], _active: &Pane, _floating: bool, strip_width: f32) -> f32 {
-        let glyphs_only = is_narrow(strip_width) || crowded(panels, strip_width);
-        let mut narrow = self.narrow.borrow_mut();
-        for p in panels {
-            if glyphs_only {
-                narrow.insert(*p);
-            } else {
-                narrow.remove(p);
-            }
+    /// The canvas, edge to edge in its group with no tab strip (it stands alone).
+    fn group_view(&mut self, panels: &[Pane], _: usize, ui: &mut Ui, at: GroupAt, _: &mut BodyCx<'_>) -> Option<f32> {
+        if !panels.contains(&Pane::Canvas) {
+            return None;
         }
-        MENU_WIDTH
+        let GroupAt::Show(rect) = at else { return None };
+        // the dock leaves the room of a group it hands over unpainted: the canvas bar sits on the
+        // panel colour, as the other panels' bodies do
+        ui.painter().rect_filled(rect, 0.0, crate::theme::palette(self.app.light_theme).panel);
+        (crate::panel_views::view(Pane::Canvas).ui)(self.app, ui);
+        Some(rect.height())
     }
 
-    fn group_header(&mut self, ui: &mut Ui, _panels: &[Pane], active: &Pane, floating: bool) {
-        let pane = *active;
+    fn group_header(&mut self, panels: &[Pane], active: usize, ui: &mut Ui, _: &mut BodyCx<'_>) {
+        let Some(&pane) = panels.get(active).or(panels.first()) else { return };
+        let floating = self.app.workspace.layout.floating.iter().any(|w| w.contains(&pane));
         let name = tlf!("{panel} panel menu", panel = pane.label());
-        let resp = ui.add(IconButton::new(Icon::More, name).size(ui.max_rect().height().min(24.0)));
-        // `--context-menu tab`: the first stack drawn opens its menu
+        let resp = ui.add(IconButton::new(Icon::More, name).size(ui.available_height().clamp(16.0, 24.0)));
+        // `--context-menu tab`: the first group drawn opens its menu
         let mut popup = egui::Popup::menu(&resp);
         if crate::context_menus::launch_now(ui.ctx(), "tab") {
             popup = popup.open_memory(Some(egui::SetOpenCommand::Bool(true)));
         }
         popup.show(|ui| stack_menu(self, ui, pane, floating));
-    }
-
-    /// The tab's right-click menu: Reset Panel (craft-ui adds Float, Move To and Close after it).
-    fn panel_menu(&mut self, ui: &mut Ui, pane: &Pane) {
-        crate::context_menus::panel_tab(self.app, ui, *pane);
     }
 }
 
@@ -131,8 +100,11 @@ fn stack_menu(c: &mut Chrome<'_>, ui: &mut Ui, pane: Pane, floating: bool) {
     }
     let p = pane.permissions();
     if p.movable && p.floatable && !floating && ui.button(tl!("Float")).on_hover_text(tl!("A window of its own")).clicked() {
+        // left of the pointer, inside the dock (where the window shows)
+        let area = c.app.workspace.area;
         let at = ui.ctx().pointer_latest_pos().unwrap_or(egui::pos2(200.0, 120.0)) - vec2(320.0, 0.0);
-        c.queued.push(Action::Float { panel: pane, rect: [at.x.max(0.0), at.y.max(0.0), 320.0, 380.0] });
+        let at = if area.is_positive() { at.max(area.min) } else { at.max(egui::Pos2::ZERO) };
+        c.queued.push(Action::float(pane, egui::Rect::from_min_size(at, vec2(320.0, 380.0))));
         ui.close();
     }
     let targets: Vec<Pane> =
@@ -141,14 +113,14 @@ fn stack_menu(c: &mut Chrome<'_>, ui: &mut Ui, pane: Pane, floating: bool) {
         ui.menu_button(tl!("Move To"), |ui| {
             for t in targets {
                 if ui.button(tlf!("Beside {panel}", panel = t.label())).clicked() {
-                    c.queued.push(Action::Move { panel: pane, anchor: t, placement: Placement::Tab { before: None } });
+                    c.queued.push(Action::move_beside(pane, t, DockPlacement::tab(None)));
                     ui.close();
                 }
             }
         });
     }
     if p.closable && ui.button(tl!("Close")).on_hover_text(tl!("Window puts it back")).clicked() {
-        c.queued.push(Action::Close { panel: pane });
+        c.queued.push(Action::close(pane));
         ui.close();
     }
     ui.separator();
@@ -167,32 +139,16 @@ fn own_commands(app: &mut ToonApp, ui: &mut Ui, pane: Pane) -> bool {
     }
 }
 
-/// Paint each visible tab's glyph into the room left in front of its name.
-pub fn paint_tab_glyphs(app: &ToonApp, ctx: &egui::Context, glyphs_only: &HashSet<Pane>) {
-    let pal = crate::theme::palette(app.light_theme);
-    for pane in app.workspace.layout.panels() {
-        let Some(r) = ctx.read_response(tab_id(*pane)) else { continue };
-        if !r.rect.is_positive() {
-            continue;
-        }
-        let side = crate::theme::metrics::ICON.min(r.rect.height() - 4.0);
-        let glyph = egui::Rect::from_center_size(egui::pos2(r.rect.left() + 6.0 + side * 0.5, r.rect.center().y), vec2(side, side));
-        if !r.rect.contains_rect(glyph) {
-            continue;
-        }
-        let painter = ctx.layer_painter(r.layer_id).with_clip_rect(r.rect);
-        crate::icons::paint(&painter, glyph, crate::icons::for_pane(*pane), pal.weak, false);
-        // a tab showing its glyph alone names its panel on hover
-        if glyphs_only.contains(pane) {
-            let _ = r.on_hover_text(pane.label());
-        }
-    }
+/// Where the dock drew `what` last pass (tests drag tabs and title bars by it).
+#[cfg(test)]
+pub fn source_rect(app: &ToonApp, what: &craft_ui::docking::SourceKind<Pane>) -> Option<Rect> {
+    app.workspace.sources.iter().find(|s| s.kind == *what).map(|s| s.rect)
 }
 
-/// The rectangle of `pane`'s tab drawn last frame (tests).
+/// The rectangle of `pane`'s tab drawn last pass (tests).
 #[cfg(test)]
-pub fn tab_rect(ctx: &egui::Context, pane: Pane) -> Option<egui::Rect> {
-    ctx.read_response(tab_id(pane)).map(|r| r.rect)
+pub fn tab_rect(app: &ToonApp, pane: Pane) -> Option<Rect> {
+    source_rect(app, &craft_ui::docking::SourceKind::Tab(pane))
 }
 
 #[cfg(test)]
@@ -200,11 +156,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn stacks_under_220_px_show_glyphs_only() {
-        assert!(is_narrow(219.0));
-        assert!(!is_narrow(220.0));
-        assert!(is_narrow(f32::NAN), "a broken width hides names rather than overflowing");
-        assert!(!crowded(&[Pane::Timeline, Pane::Curves], 900.0));
-        assert!(crowded(&[Pane::Layers, Pane::Onion, Pane::Camera, Pane::Pegs, Pane::Effects, Pane::Sound], 300.0));
+    fn every_panel_has_its_own_tab_glyph() {
+        for pane in Pane::ALL {
+            assert!(GLYPHS.iter().any(|g| g.0 == pane), "{pane:?}");
+            assert!(
+                matches!(tab_icon(pane).source, craft_ui::primitives::IconSource::Glyph(g) if (g as &dyn std::any::Any).downcast_ref::<PaneGlyph>().is_some_and(|g| g.0 == pane))
+            );
+        }
     }
 }

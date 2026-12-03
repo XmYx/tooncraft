@@ -15,7 +15,7 @@ use crate::dock::Pane;
 fn harness_with(pane: Option<Pane>) -> Harness<'static, ToonApp> {
     let ctx = egui::Context::default();
     let app = ToonApp::with_context(&ctx, Cli::default()).without_autosave();
-    let mut h = Harness::builder().with_size(vec2(1700.0, 1200.0)).with_accessibility_check(true).with_max_steps(8).build_ui_state(
+    let mut h = crate::framework::kittest().with_size(vec2(1700.0, 1200.0)).with_accessibility_check(true).with_max_steps(8).build_ui_state(
         |ui, app: &mut ToonApp| {
             let ctx = ui.ctx().clone();
             app.tick(&ctx);
@@ -263,7 +263,7 @@ fn library_item_menu_places_it_on_a_new_layer() {
 fn tool_button_extras_reset_the_brush_and_open_the_shortcut_editor() {
     let ctx = egui::Context::default();
     let app = ToonApp::with_context(&ctx, Cli::default()).without_autosave();
-    let mut h = Harness::builder().with_size(vec2(500.0, 400.0)).with_accessibility_check(true).build_ui_state(
+    let mut h = crate::framework::kittest().with_size(vec2(500.0, 400.0)).with_accessibility_check(true).build_ui_state(
         |ui, app: &mut ToonApp| {
             let r = ui.button("Ink pen tool");
             let now = r.has_focus() && crate::timeline::menu_key(ui);
@@ -285,8 +285,16 @@ fn tool_button_extras_reset_the_brush_and_open_the_shortcut_editor() {
 #[test]
 fn panel_tab_menu_has_reset_panel() {
     let mut h = harness_with(None);
-    // the tab menu comes from the docking library (Float, Move To, Close) plus Reset Panel
+    // the tab's right-click menu is the suite dock's own (Float, Move Panel To, Close Panel)
     h.get(By::new().role(egui::Role::Tab).label("Onion Skin")).click_secondary();
+    h.run();
+    assert!(h.query_by_label("Float").is_some(), "the dock's own panel menu opens on the tab");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    // Reset Panel sits in the panel's ⋯ menu, with the panel's own commands, Float, Move To and Close
+    h.get(By::new().role(egui::Role::Tab).label("Onion Skin")).click();
+    h.run();
+    h.get_by_label("Onion Skin panel menu").click();
     h.run();
     assert!(!disabled(&h, "Reset Panel"));
     choose(&mut h, "Reset Panel");
@@ -308,7 +316,7 @@ fn the_launch_option_opens_each_menu() {
         let ctx = egui::Context::default();
         let cli = Cli { context_menu: Some(target.into()), ..Default::default() };
         let app = ToonApp::with_context(&ctx, cli).without_autosave();
-        let mut h = Harness::builder().with_size(vec2(1700.0, 1200.0)).with_max_steps(8).build_ui_state(
+        let mut h = crate::framework::kittest().with_size(vec2(1700.0, 1200.0)).with_max_steps(8).build_ui_state(
             |ui, app: &mut ToonApp| {
                 let ctx = ui.ctx().clone();
                 app.tick(&ctx);

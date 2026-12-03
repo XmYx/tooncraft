@@ -68,22 +68,27 @@ pub fn picker(ui: &mut egui::Ui, id: &str, rgb: &mut [u8; 3]) -> bool {
     if let Some(p) = hr.interact_pointer_pos().filter(|_| hr.dragged() || hr.clicked()) {
         hsv.h = ((p.x - h_rect.left()) / h_rect.width()).clamp(0.0, 0.9999);
     }
-    ui.horizontal(|ui| {
+    // label and value rows, as the suite's property panels lay them out: a narrow panel never pushes
+    // a field out of view
+    egui::Grid::new(("hsv-fields", id)).num_columns(2).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
         let mut deg = hsv.h * 360.0;
         let l = ui.label(tl!("Hue"));
         if ui.add(egui::DragValue::new(&mut deg).range(0.0..=359.0).max_decimals(0)).labelled_by(l.id).changed() {
             hsv.h = deg / 360.0;
         }
+        ui.end_row();
         let mut s = hsv.s * 100.0;
         let l = ui.label(tl!("Saturation"));
         if ui.add(egui::DragValue::new(&mut s).range(0.0..=100.0).max_decimals(0)).labelled_by(l.id).changed() {
             hsv.s = s / 100.0;
         }
+        ui.end_row();
         let mut v = hsv.v * 100.0;
         let l = ui.label(tl!("Brightness"));
         if ui.add(egui::DragValue::new(&mut v).range(0.0..=100.0).max_decimals(0)).labelled_by(l.id).changed() {
             hsv.v = v / 100.0;
         }
+        ui.end_row();
     });
     ui.data_mut(|d| d.insert_temp(key, hsv));
     if hsv != before {

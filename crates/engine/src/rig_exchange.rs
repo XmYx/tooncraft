@@ -546,6 +546,9 @@ pub fn skeleton_glb(sk: &Skeleton) -> Result<Vec<u8>> {
             mesh: None,
             skin: None,
             children: sk.joints.iter().enumerate().filter(|(_, c)| c.parent == Some(i)).map(|(k, _)| k).collect(),
+            morph_weights: Vec::new(),
+            extensions: Default::default(),
+            extras: None,
         });
     }
     let roots = sk.joints.iter().enumerate().filter(|(_, j)| j.parent.is_none()).map(|(k, _)| k).collect();
@@ -689,6 +692,9 @@ mod tests {
             mesh: None,
             skin: None,
             children,
+            morph_weights: Vec::new(),
+            extensions: Default::default(),
+            extras: None,
         };
         let h = std::f32::consts::FRAC_1_SQRT_2;
         let swing = Channel {
@@ -830,7 +836,19 @@ mod command_tests {
 #[cfg(test)]
 mod tests_support {
     pub fn node(name: &str) -> craft_mesh::Node {
-        craft_mesh::Node { name: name.into(), transform: super::IDENTITY, trs: None, camera: None, light: None, mesh: None, skin: None, children: vec![] }
+        craft_mesh::Node {
+            name: name.into(),
+            transform: super::IDENTITY,
+            trs: None,
+            camera: None,
+            light: None,
+            mesh: None,
+            skin: None,
+            children: vec![],
+            morph_weights: Vec::new(),
+            extensions: Default::default(),
+            extras: None,
+        }
     }
 
     /// The leg scene of the tests: a hip, a thigh swinging a quarter turn over a second, a shin.
