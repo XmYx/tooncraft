@@ -346,29 +346,26 @@ fn every_shown_tab_has_room_for_its_glyph() {
 #[test]
 fn the_stack_menu_has_the_panels_own_commands_then_float_move_and_close() {
     let mut h = harness();
-    h.get(By::new().role(egui::Role::Button).label("Timeline panel menu")).focus();
-    h.run();
-    h.key_press(Key::Enter);
-    h.run();
-    for name in ["Float", "Move To", "Close"] {
+    // the runtime has ToonCraft's commands from the frame input, as the desktop window hands it
+    crate::framework::frame(&mut h);
+    crate::framework::open_panel_menu(&mut h, Pane::Timeline);
+    for name in ["Float", "Move Panel To", "Close", "Reset Panel"] {
         h.get_by_label(name);
     }
-    h.get(By::new().role(egui::Role::CheckBox).label("Vertical Exposure Sheet")).focus();
-    h.run();
-    h.key_press(Key::Space);
-    h.run();
+    h.get_by_label("Vertical Exposure Sheet").focus();
+    crate::framework::frame(&mut h);
+    h.key_press(Key::Enter);
+    crate::framework::frame(&mut h);
+    crate::framework::frame(&mut h);
     assert!(h.state().tl.vertical, "the timeline's own command ran");
     // close the layers stack's panel from its menu, by keyboard
     h.key_press(Key::Escape);
-    h.run();
-    h.get(By::new().role(egui::Role::Button).label("Layers panel menu")).focus();
-    h.run();
+    crate::framework::frame(&mut h);
+    crate::framework::open_panel_menu(&mut h, Pane::Layers);
+    h.get(By::new().label("Close")).focus();
+    crate::framework::frame(&mut h);
     h.key_press(Key::Enter);
-    h.run();
-    h.get(By::new().role(egui::Role::Button).label("Close")).focus();
-    h.run();
-    h.key_press(Key::Enter);
-    h.run();
+    crate::framework::frame(&mut h);
     assert!(!h.state().workspace.is_open(Pane::Layers), "closed from the menu");
     // the Window menu puts it back
     h.state_mut().workspace.open(Pane::Layers);

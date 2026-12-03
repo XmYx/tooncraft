@@ -25,8 +25,6 @@ pub struct PanelView {
     pub icon: Icon,
     /// English source text; [`PanelView::title`] translates it.
     title: &'static str,
-    /// The panel's own commands at the top of its `⋯` menu.
-    pub menu: Option<fn(&mut ToonApp, &mut Ui)>,
     /// The panel's body.
     pub ui: fn(&mut ToonApp, &mut Ui),
 }
@@ -38,12 +36,7 @@ impl PanelView {
 }
 
 const fn panel(id: &'static str, aliases: &'static [&'static str], icon: Icon, title: &'static str, ui: fn(&mut ToonApp, &mut Ui)) -> PanelView {
-    PanelView { id, aliases, icon, title, menu: None, ui }
-}
-
-const fn with_menu(mut v: PanelView, menu: fn(&mut ToonApp, &mut Ui)) -> PanelView {
-    v.menu = Some(menu);
-    v
+    PanelView { id, aliases, icon, title, ui }
 }
 
 /// The view of `pane`. The match is exhaustive: a new `Pane` does not build until it has a view.
@@ -53,18 +46,11 @@ pub fn view(pane: Pane) -> PanelView {
             crate::canvas_header::strip(app, ui);
             crate::canvas::show(app, ui)
         }),
-        Pane::Timeline => with_menu(panel("timeline", &[], Icon::Timeline, tlm!("Timeline"), crate::timeline::show), |app, ui| {
-            ui.checkbox(&mut app.tl.vertical, tl!("Vertical Exposure Sheet")).on_hover_text(tl!("Frames down the page, layers as columns"));
-        }),
-        Pane::Colour => with_menu(panel("colour", &["color"], Icon::Colour, tlm!("Colour"), crate::panels::colour), |app, ui| {
-            ui.checkbox(&mut app.colour.wheel, tl!("Hue Wheel"));
-            ui.checkbox(&mut app.colour.window, tl!("Picker Window"));
-        }),
+        Pane::Timeline => panel("timeline", &[], Icon::Timeline, tlm!("Timeline"), crate::timeline::show),
+        Pane::Colour => panel("colour", &["color"], Icon::Colour, tlm!("Colour"), crate::panels::colour),
         Pane::Brush => panel("brush", &[], Icon::Brush, tlm!("Brush"), crate::panels::brush),
         Pane::Layers => panel("layers", &[], Icon::Layers, tlm!("Layers"), crate::panels::layers),
-        Pane::Onion => with_menu(panel("onion", &[], Icon::Onion, tlm!("Onion Skin"), crate::panels::onion), |app, ui| {
-            ui.checkbox(&mut app.engine.project.onion.enabled, tl!("Onion Skin"));
-        }),
+        Pane::Onion => panel("onion", &[], Icon::Onion, tlm!("Onion Skin"), crate::panels::onion),
         Pane::Camera => panel("camera", &[], Icon::Camera, tlm!("Camera"), crate::panels::camera),
         Pane::Pegs => panel("pegs", &[], Icon::Peg, tlm!("Pegs"), crate::pegs::panel),
         Pane::Library => panel("library", &["brushes"], Icon::Library, tlm!("Brushes"), crate::brush_library::panel),
@@ -83,9 +69,7 @@ pub fn view(pane: Pane) -> PanelView {
         Pane::Review => panel("review", &["comments"], Icon::Label, tlm!("Review"), crate::review_ui::panel),
         Pane::Assets => panel("assets", &["asset-library"], Icon::Library, tlm!("Asset Library"), crate::asset_library::panel),
         Pane::ToolProperties => panel("tool-properties", &["properties"], Icon::Settings, tlm!("Tool Properties"), crate::tool_options::panel),
-        Pane::Script => {
-            with_menu(panel("script", &["scripts", "script-editor"], Icon::Script, tlm!("Script"), crate::script_panel::panel), crate::script_panel::menu)
-        }
+        Pane::Script => panel("script", &["scripts", "script-editor"], Icon::Script, tlm!("Script"), crate::script_panel::panel),
     }
 }
 
@@ -153,7 +137,7 @@ mod tests {
     }
 
     #[test]
-    fn every_panel_body_and_menu_draws_through_the_registry() {
+    fn every_panel_body_draws_through_the_registry() {
         use egui_kittest::kittest::Queryable;
         let ctx = egui::Context::default();
         let app = ToonApp::with_context(&ctx, crate::args::Cli::default()).without_autosave();
@@ -164,9 +148,6 @@ mod tests {
                         let v = view(p);
                         ui.push_id(v.id, |ui| {
                             ui.heading(v.title());
-                            if let Some(menu) = v.menu {
-                                menu(app, ui);
-                            }
                             (v.ui)(app, ui);
                         });
                     }
@@ -175,8 +156,9 @@ mod tests {
             app,
         );
         h.run();
-        // the menus' own commands are there, named
-        h.get_by_label("Vertical Exposure Sheet");
-        h.get_by_label("Hue Wheel");
+        // every body is there, under its panel's name
+        for p in Pane::ALL.into_iter().filter(|p| *p != Pane::Canvas) {
+            assert!(h.query_all_by_label(&view(p).title()).next().is_some(), "{p:?}");
+        }
     }
 }

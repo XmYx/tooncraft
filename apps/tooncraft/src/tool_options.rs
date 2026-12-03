@@ -162,10 +162,13 @@ fn scrub_row(ui: &mut egui::Ui, name: &str, v: &mut f32, range: std::ops::RangeI
     // the bar
     let (row, bar) = ui.allocate_exact_size(vec2(BAR.x, 18.0), Sense::click_and_drag());
     let track = egui::Rect::from_center_size(row.center(), BAR);
-    ui.painter().rect_filled(track, 2.0, visuals.extreme_bg_color);
+    // the rail on the theme's pressed step and the value in its accent, as egui's sliders draw
+    // them (theme.rs): both read on the chrome in light and dark
+    let accent = crate::theme::palette(!visuals.dark_mode).accent;
+    ui.painter().rect_filled(track, 2.0, visuals.widgets.inactive.bg_fill);
     let mut filled = track;
     filled.set_right(track.left() + track.width() * to_t(*v));
-    ui.painter().rect_filled(filled, 2.0, visuals.selection.stroke.color);
+    ui.painter().rect_filled(filled, 2.0, accent);
     if (bar.clicked() || bar.dragged())
         && let Some(p) = bar.interact_pointer_pos()
     {

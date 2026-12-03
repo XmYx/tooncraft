@@ -322,10 +322,11 @@ pub fn tool_button_extras(app: &mut ToonApp, ui: &mut Ui, tool: Tool) {
     context(ui, app, &["tool.reset_settings", "tool.shortcut"]);
 }
 
-/// The panel tab's own items (the docking library adds Float, Move To and Close).
-pub fn panel_tab(app: &mut ToonApp, ui: &mut Ui, pane: Pane) {
+/// Reset Panel on `pane`, from its panel menu (the tab's right-click menu and the group's menu
+/// button, which the docking library shows with its own Float, Move Panel To and Close).
+pub fn reset_panel(app: &mut ToonApp, ctx: &egui::Context, pane: Pane) {
     set_target(app, Target::Pane(pane));
-    context(ui, app, &["panel.reset"]);
+    crate::commands::run(app, ctx, "panel.reset");
 }
 
 /// Once a frame: hand a pending `--context-menu` to the widgets, and show the rename window.

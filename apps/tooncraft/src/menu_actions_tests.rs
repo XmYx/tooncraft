@@ -228,8 +228,17 @@ fn tool_and_panel_items_reset_settings_and_places() {
     assert_eq!(a.brush_mut(kind).smoothing.average, preferred, "the preferred smoothing stays");
     assert!(act::can_reset_tool(Tool::Hand).is_err());
     act::edit_tool_shortcut(&mut a, Tool::Ink);
-    assert!(a.show_shortcuts);
-    assert_eq!(a.keys.filter, crate::keys::label("tool.ink"));
+    let state = a.shortcuts_state.as_mut().expect("the Keyboard Shortcuts dialog opens");
+    // the dialog opens at the tool's command (it takes its snapshot on its first frame)
+    let ctx = egui::Context::default();
+    crate::framework::install_headless(&ctx);
+    let mut selected = None;
+    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let _ = craft_menu::shortcuts::ShortcutsDialog::new(&mut a.keys.map).show(ui, state);
+        selected = state.snapshot(&a.keys.map).and_then(|s| s.selected);
+    });
+    output.textures_delta.clear();
+    assert_eq!(selected, Some(craft_keymap::CommandRef::new("tool.ink")));
     assert!(a.workspace.close(Pane::Onion));
     act::reset_panel(&mut a, Pane::Onion);
     assert!(a.workspace.is_open(Pane::Onion));

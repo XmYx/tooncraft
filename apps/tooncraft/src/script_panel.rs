@@ -317,21 +317,6 @@ pub fn line_start(text: &str, line: usize) -> usize {
     chars
 }
 
-/// The panel's `⋯` menu: the same commands as the File menu's script entries.
-pub fn menu(app: &mut ToonApp, ui: &mut Ui) {
-    let ctx = ui.ctx().clone();
-    for id in ["script.new", "script.open", "script.save", "script.save_as"] {
-        if let Some(c) = crate::commands::get(id)
-            && ui.button(c.label()).clicked()
-        {
-            crate::commands::run(app, &ctx, id);
-        }
-    }
-    if ui.button(tl!("Clear Log")).clicked() {
-        app.script.clear_log();
-    }
-}
-
 /// The Script panel.
 pub fn panel(app: &mut ToonApp, ui: &mut Ui) {
     let ctx = ui.ctx().clone();

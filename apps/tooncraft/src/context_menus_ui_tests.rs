@@ -279,26 +279,54 @@ fn tool_button_extras_reset_the_brush_and_open_the_shortcut_editor() {
     assert_eq!(h.state_mut().brush_mut(kind).size, tooncraft_brush::Brush::preset(kind).size);
     open_menu(&mut h, By::new().label("Ink pen tool"), true);
     choose(&mut h, "Shortcut…");
-    assert!(h.state().show_shortcuts);
+    assert!(h.state().shortcuts_state.is_some(), "the Keyboard Shortcuts dialog opens");
 }
 
 #[test]
 fn panel_tab_menu_has_reset_panel() {
     let mut h = harness_with(None);
-    // the tab's right-click menu is the suite dock's own (Float, Move Panel To, Close Panel)
+    // the runtime has ToonCraft's commands from the frame input, as the desktop window hands it
+    crate::framework::frame(&mut h);
+    // put the onion skin panel somewhere else, so Reset Panel has something to do
+    let moved = craft_behavior::dock::Action::move_beside(Pane::Onion, Pane::Timeline, craft_behavior::dock::DockPlacement::tab(None));
+    let home = |h: &Harness<'static, ToonApp>| crate::panel_chrome::tab_rect(h.state(), Pane::Onion).map(|r| r.center().y);
+    let first = home(&h);
+    h.state_mut().workspace.apply(moved);
+    crate::framework::frame(&mut h);
+    assert_ne!(home(&h), first, "the panel moved to the timeline's tabs");
+    // the tab's right-click menu is the dock's panel menu: Reset Panel with Float, Move Panel To and Close
     h.get(By::new().role(egui::Role::Tab).label("Onion Skin")).click_secondary();
-    h.run();
-    assert!(h.query_by_label("Float").is_some(), "the dock's own panel menu opens on the tab");
-    h.key_press(egui::Key::Escape);
-    h.run();
-    // Reset Panel sits in the panel's ⋯ menu, with the panel's own commands, Float, Move To and Close
-    h.get(By::new().role(egui::Role::Tab).label("Onion Skin")).click();
-    h.run();
-    h.get_by_label("Onion Skin panel menu").click();
-    h.run();
+    crate::framework::frame(&mut h);
+    assert!(h.query_by_label("Float").is_some(), "the dock's own rows are there");
     assert!(!disabled(&h, "Reset Panel"));
     choose(&mut h, "Reset Panel");
-    assert!(h.state().workspace.is_open(Pane::Onion));
+    crate::framework::frame(&mut h);
+    assert_eq!(home(&h), first, "Reset Panel put the panel back in its first place");
+    // the group's menu button opens the same menu, with the panel's own commands
+    h.get(By::new().role(egui::Role::Tab).label("Onion Skin")).click();
+    crate::framework::frame(&mut h);
+    let onion = h.state().engine.project.onion.enabled;
+    let tab = h.get(By::new().role(egui::Role::Tab).label("Onion Skin")).rect();
+    {
+        let button = h
+            .query_all(By::new().role(egui::Role::Button).label("Panel Menu"))
+            .filter(|n| n.rect().left() > tab.left())
+            .min_by(|a, b| (a.rect().center().y - tab.center().y).abs().total_cmp(&(b.rect().center().y - tab.center().y).abs()))
+            .expect("the onion skin group has a panel menu button");
+        assert!((button.rect().center().y - tab.center().y).abs() < tab.height(), "beside the tab");
+        button.click();
+    }
+    crate::framework::frame(&mut h);
+    assert!(!disabled(&h, "Reset Panel"));
+    h.query_all(By::new().label("Onion Skin"))
+        .find(|n| n.accesskit_node().role() != egui::accesskit::Role::Tab)
+        .expect("the panel's own Onion Skin switch is in its menu")
+        .focus();
+    h.run();
+    h.key_press(Key::Enter);
+    h.run();
+    crate::framework::frame(&mut h);
+    assert_ne!(h.state().engine.project.onion.enabled, onion, "the panel's own switch ran");
 }
 
 #[test]
@@ -324,8 +352,9 @@ fn the_launch_option_opens_each_menu() {
             },
             app,
         );
+        // as the desktop window runs frames: `--context-menu tab` right-clicks a tab from the raw input hook
         for _ in 0..4 {
-            h.run();
+            crate::framework::frame(&mut h);
         }
         assert!(h.query_by_label(item).is_some(), "--context-menu {target} shows {item}");
     }

@@ -7,15 +7,12 @@
 
 use std::path::PathBuf;
 
-use craft_keymap::{
-    Active, Binding, Chord, CommandDef, CommandRef, Hit, KeyInput, Keymap, Layout, Matcher, Mods, Overrides, Platform, Policy, Press, Scope, Scopes,
-};
+use craft_keymap::{Active, Binding, Chord, CommandDef, CommandRef, Hit, KeyInput, Keymap, Layout, Matcher, Mods, Overrides, Platform, Press, Scope, Scopes};
+use craft_menu::shortcuts::{FixedRow, Options, Outcome, ShortcutsDialog};
 
-/// The remappable command ids, in the shortcut editor's order (from the command registry).
-pub fn ids() -> impl Iterator<Item = &'static str> {
-    crate::commands::remappable().map(|(id, _, _)| id)
-}
+use crate::app::ToonApp;
 
+/// A command's name in the interface language.
 pub fn label(id: &str) -> String {
     crate::commands::get(id).map(|c| c.label()).unwrap_or_else(|| id.to_string())
 }
@@ -40,8 +37,8 @@ fn platform() -> Platform {
 
 fn catalog() -> Vec<CommandDef> {
     crate::commands::remappable()
-        .map(|(id, label, key)| {
-            let b = CommandDef::new(CommandRef::new(id), label, Scope::app());
+        .map(|(id, _, key)| {
+            let b = CommandDef::new(CommandRef::new(id), label(id), Scope::app());
             match Chord::parse(key) {
                 Ok(c) => b.with_default(Binding::new(c)),
                 Err(_) => b,
@@ -116,13 +113,7 @@ impl Dispatcher {
 pub struct Keys {
     pub map: Keymap,
     dispatcher: Dispatcher,
-    /// The command waiting for a new key in the editor.
-    pub recording: Option<String>,
     save: bool,
-    /// The shortcut editor's search: a command name or a key ("ctrl+z").
-    pub filter: String,
-    /// After a change: the command the new key was taken from, said in the editor.
-    pub taken: Option<String>,
 }
 
 impl Keys {
@@ -137,7 +128,7 @@ impl Keys {
         {
             map.set_overrides(o);
         }
-        Self { map, dispatcher: Dispatcher::default(), recording: None, save: load, filter: String::new(), taken: None }
+        Self { map, dispatcher: Dispatcher::default(), save: load }
     }
 
     /// The commands whose keys were pressed this frame and that `accept` lets through (those are
@@ -157,58 +148,16 @@ impl Keys {
         b.iter().map(|b| b.text(&Scope::app())).collect::<Vec<_>>().join(", ")
     }
 
-    /// While recording: take the next key press as the command's only key. Returns true when a
-    /// key was taken (Escape cancels).
-    pub fn record(&mut self, ctx: &egui::Context) -> bool {
-        let Some(id) = self.recording.clone() else { return false };
-        let pressed = ctx.input(|i| {
-            i.events.iter().find_map(|e| match e {
-                egui::Event::Key { key, modifiers, pressed: true, .. } => Some((*key, *modifiers)),
-                _ => None,
-            })
-        });
-        let Some((key, mods)) = pressed else { return false };
-        self.recording = None;
-        if key == egui::Key::Escape {
-            return true;
-        }
-        let Some(k) = craft_keymap::Key::from_egui(key) else { return true };
-        let chord = Chord { mods: craft_keymap::Mods::from_egui(&mods, platform()), key: k };
-        let cmd = CommandRef::new(id.clone());
-        // a key another command had: say which, so the user knows it moved
-        let text = Binding::new(chord).text(&Scope::app());
-        self.taken = ids()
-            .find(|other| *other != id && self.map.bindings(&CommandRef::new(*other)).iter().any(|b| b.text(&Scope::app()) == text))
-            .map(|other| tlf!("{key} was taken from “{command}”", key = text, command = label(other)));
-        // The new key replaces the command's keys and is taken from any other command.
-        let mut o = self.map.overrides().clone();
-        o.insert(cmd.key(), Vec::new());
-        self.map.set_overrides(o);
-        let _ = self.map.assign(&cmd, Binding::new(chord), Policy::Steal);
-        self.persist();
-        true
+    /// The catalog again with the commands' names in the interface language of now (the language
+    /// can change after launch), keeping the user's changes: the shortcut dialog shows these names.
+    fn relabel(&mut self) {
+        let overrides = self.map.overrides().clone();
+        let mut map = Keymap::new(catalog(), Scopes::new(), platform());
+        map.set_overrides(overrides);
+        self.map = map;
     }
 
-    /// Whether the command matches the shortcut editor's search: its name or one of its keys.
-    pub fn matches(&self, id: &str) -> bool {
-        let q = self.filter.trim().to_lowercase();
-        if q.is_empty() {
-            return true;
-        }
-        let keys = self.text(id).to_lowercase();
-        label(id).to_lowercase().contains(&q) || keys.split(", ").any(|k| k == q || k.contains(&q))
-    }
-
-    pub fn reset(&mut self, id: &str) {
-        self.map.reset(&CommandRef::new(id));
-        self.persist();
-    }
-
-    pub fn reset_all(&mut self) {
-        self.map.reset_all();
-        self.persist();
-    }
-
+    /// Saves the user's changes next to the app's settings (not in tests and picture runs).
     fn persist(&self) {
         if !self.save {
             return;
@@ -222,5 +171,44 @@ impl Keys {
         {
             log::warn!("could not save shortcuts: {e}");
         }
+    }
+}
+
+/// Opens the suite's Keyboard Shortcuts dialog (Help ▸ Keyboard Shortcuts, `--open shortcuts`),
+/// at the command `select` when given (a tool's Shortcut… item).
+pub fn open(app: &mut ToonApp, select: Option<&str>) {
+    if app.shortcuts_state.is_none() {
+        app.keys.relabel();
+    }
+    let mut state = app.shortcuts_state.take().unwrap_or_default();
+    if let Some(id) = select {
+        state.select(&CommandRef::new(id));
+    }
+    app.shortcuts_state = Some(state);
+}
+
+/// The keys ToonCraft handles itself, listed read-only in the dialog under Fixed Keys.
+fn options() -> Options {
+    Options::default().with(|o| {
+        let group = tl!("Built-in keys").to_string();
+        o.fixed = crate::app::shortcut_table().into_iter().map(|(keys, what)| FixedRow::new(group.clone(), what, keys)).collect();
+        // ToonCraft has no use for a printed summary
+        o.summary = false;
+    })
+}
+
+/// The suite's Keyboard Shortcuts dialog (craft-menu) over ToonCraft's keymap, while it is open:
+/// it edits the keymap in place, Cancel puts it back, and OK saves the changes as the shortcuts
+/// file next to the app's settings.
+pub fn dialog(app: &mut ToonApp, ui: &mut egui::Ui) {
+    let Some(state) = &mut app.shortcuts_state else { return };
+    let options = options();
+    let outcome = ShortcutsDialog::new(&mut app.keys.map).options(&options).show(ui, state).outcome;
+    if !state.is_open() {
+        app.shortcuts_state = None;
+    }
+    if matches!(outcome, Some(Outcome::Ok)) {
+        app.keys.persist();
+        app.set_status(tl!("Shortcuts saved"));
     }
 }
