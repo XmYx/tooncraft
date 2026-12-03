@@ -568,7 +568,7 @@ pub static ALL: &[Cmd] = &[
     slot!(7, "Tool Script 7", "Alt+7"),
     slot!(8, "Tool Script 8", "Alt+8"),
     slot!(9, "Tool Script 9", "Alt+9"),
-    cmd("help.shortcuts", tlm!("Keyboard Shortcuts"), None, G::Help, NoKey, |a, _, _| a.show_shortcuts = true),
+    cmd("help.shortcuts", tlm!("Keyboard Shortcuts"), None, G::Help, NoKey, |a, _, _| crate::keys::open(a, None)),
     cmd("help.icons", tlm!("Icon Reference"), Some(Icon::Palettes), G::Help, NoKey, |a, _, _| a.show_icons = true),
     cmd("help.about", tlm!("About ToonCraft"), None, G::Help, NoKey, |a, _, _| a.show_about = true),
     // ── right-click menus (design §5); bodies in menu_commands / menu_actions ──

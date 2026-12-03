@@ -436,16 +436,21 @@ fn shapes_layer_properties_and_thumbnails() {
 #[test]
 fn shortcuts_can_be_remapped() {
     let mut h = harness(false);
-    h.state_mut().show_shortcuts = true;
+    // a tool's Shortcut… item opens the suite's dialog at the tool's command
+    crate::menu_actions::edit_tool_shortcut(h.state_mut(), Tool::Ink);
     h.run();
-    h.get_by_label("Change Ink pen").click();
+    h.get_by_label("Replace N for Ink pen").click();
     h.run();
-    assert_eq!(h.state().keys.recording.as_deref(), Some("tool.ink"));
     h.key_press(Key::K);
     h.run();
-    assert_eq!(h.state().keys.text("tool.ink"), "K");
-    h.state_mut().show_shortcuts = false;
+    // K is the smudge tool's: the dialog asks, and Take It moves it
+    h.get_by_label("Take It").click();
     h.run();
+    h.get_by_label("OK").click();
+    h.run();
+    assert!(h.state().shortcuts_state.is_none(), "OK closes the dialog");
+    assert_eq!(h.state().keys.text("tool.ink"), "K");
+    assert_eq!(h.state().keys.text("tool.smudge"), "none", "the key was taken from the smudge tool");
     h.key_press(Key::K);
     h.run();
     assert_eq!(h.state().tool, Tool::Ink);
@@ -454,7 +459,32 @@ fn shortcuts_can_be_remapped() {
     h.key_press(Key::N);
     h.run();
     assert_eq!(h.state().tool, Tool::Pencil, "N no longer picks the ink pen");
-    h.state_mut().keys.reset("tool.ink");
+    // back to the default, from the dialog
+    crate::menu_actions::edit_tool_shortcut(h.state_mut(), Tool::Ink);
+    h.run();
+    h.get_by_label("Restore the default for Ink pen").click();
+    h.run();
+    h.get_by_label("OK").click();
+    h.run();
+    h.key_press(Key::N);
+    h.run();
+    assert_eq!(h.state().tool, Tool::Ink);
+}
+
+#[test]
+fn cancel_puts_the_shortcuts_back() {
+    let mut h = harness(false);
+    crate::menu_actions::edit_tool_shortcut(h.state_mut(), Tool::Ink);
+    h.run();
+    h.get_by_label("Replace N for Ink pen").click();
+    h.run();
+    h.key_press(Key::F9);
+    h.run();
+    assert_eq!(h.state().keys.text("tool.ink"), "F9", "the dialog edits the keymap at once");
+    h.get_by_label("Cancel").click();
+    h.run();
+    assert!(h.state().shortcuts_state.is_none());
+    assert_eq!(h.state().keys.text("tool.ink"), "N");
     h.key_press(Key::N);
     h.run();
     assert_eq!(h.state().tool, Tool::Ink);

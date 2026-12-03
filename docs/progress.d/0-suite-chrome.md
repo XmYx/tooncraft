@@ -1,0 +1,1 @@
+- 2026-12-03: Help ▸ Keyboard Shortcuts is the suite's Keyboard Shortcuts dialog (search by name or by key, conflicts asked before a key moves, Cancel puts every change back, OK saves). Each panel's menu, from its menu button or a right click on its tab, is the dock's own: the panel's commands and Reset Panel, then Float, Move Panel To and Close.
