@@ -433,12 +433,13 @@ pub fn panel(app: &mut ToonApp, ui: &mut Ui) {
             };
             ui.push_id(i, |ui| {
                 ui.horizontal(|ui| {
-                    ui.add(egui::Label::new(text).extend());
+                    // the button first: a long message never pushes it out of view
                     if let Some(line) = l.line
                         && ui.small_button(tl!("Go to Line")).on_hover_text(tlf!("Put the cursor on line {n}", n = line)).clicked()
                     {
                         goto = Some(line);
                     }
+                    ui.add(egui::Label::new(text).extend());
                 });
             });
         }

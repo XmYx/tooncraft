@@ -44,13 +44,8 @@ craft-media = { git = "https://github.com/storytold/craft-libs", rev = "092a2c6b
 craft-psd = { git = "https://github.com/storytold/craft-libs", rev = "092a2c6be3e16c3fd9f34e5c8e1ab475d87bf16a", version = "=0.1.0" }
 # OpenTimelineIO reading, to check the scene export against a reader of the public format (tests)
 craft-timeline = { git = "https://github.com/storytold/craft-libs", rev = "092a2c6be3e16c3fd9f34e5c8e1ab475d87bf16a", version = "=0.1.0", default-features = false, features = ["otio"] }
-# craft-gpu alone at a newer craft-libs rev (its own dependencies are serde and thiserror): the
-# 0649a07 pin above predates it, and moving every craft crate to that rev is a migration of its
-# own (craft-ui's docking and craft-keymap changed API). This line folds back into the single pin
-# when that migration lands.
 craft-gpu = { git = "https://github.com/storytold/craft-libs", rev = "092a2c6be3e16c3fd9f34e5c8e1ab475d87bf16a", version = "=0.1.0" }
-# The suite theme model (craft.artcraft by default) at craft-libs main: no egui, no I/O, its only
-# egui-side dependency is ecolor, patched to the suite fork below.
+# The suite theme model (craft.artcraft by default) and its shared suite folder.
 craft-theme = { git = "https://github.com/storytold/craft-libs", rev = "092a2c6be3e16c3fd9f34e5c8e1ab475d87bf16a", version = "=0.1.0" }
 craft-theme-store = { git = "https://github.com/storytold/craft-libs", rev = "092a2c6be3e16c3fd9f34e5c8e1ab475d87bf16a", version = "=0.1.0" }
 craft-behavior = { git = "https://github.com/storytold/craft-libs", rev = "092a2c6be3e16c3fd9f34e5c8e1ab475d87bf16a", version = "=0.1.0" }

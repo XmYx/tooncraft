@@ -71,6 +71,9 @@ impl DockPanels<Pane> for Chrome<'_> {
             return None;
         }
         let GroupAt::Show(rect) = at else { return None };
+        // the dock leaves the room of a group it hands over unpainted: the canvas bar sits on the
+        // panel colour, as the other panels' bodies do
+        ui.painter().rect_filled(rect, 0.0, crate::theme::palette(self.app.light_theme).panel);
         (crate::panel_views::view(Pane::Canvas).ui)(self.app, ui);
         Some(rect.height())
     }

@@ -285,8 +285,16 @@ fn tool_button_extras_reset_the_brush_and_open_the_shortcut_editor() {
 #[test]
 fn panel_tab_menu_has_reset_panel() {
     let mut h = harness_with(None);
-    // the tab menu comes from the docking library (Float, Move To, Close) plus Reset Panel
+    // the tab's right-click menu is the suite dock's own (Float, Move Panel To, Close Panel)
     h.get(By::new().role(egui::Role::Tab).label("Onion Skin")).click_secondary();
+    h.run();
+    assert!(h.query_by_label("Float").is_some(), "the dock's own panel menu opens on the tab");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    // Reset Panel sits in the panel's ⋯ menu, with the panel's own commands, Float, Move To and Close
+    h.get(By::new().role(egui::Role::Tab).label("Onion Skin")).click();
+    h.run();
+    h.get_by_label("Onion Skin panel menu").click();
     h.run();
     assert!(!disabled(&h, "Reset Panel"));
     choose(&mut h, "Reset Panel");

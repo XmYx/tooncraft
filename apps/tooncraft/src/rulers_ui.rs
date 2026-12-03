@@ -133,10 +133,17 @@ pub fn menu(app: &mut ToonApp, ui: &mut egui::Ui) {
                 let changed = ui
                     .horizontal(|ui| {
                         let lx = ui.label(tlf!("Point {n} X", n = k + 1));
-                        let a = ui.add(egui::DragValue::new(&mut x).speed(1.0)).labelled_by(lx.id).changed();
+                        let a = ui.add(egui::DragValue::new(&mut x).speed(1.0)).labelled_by(lx.id);
                         let ly = ui.label(tl!("Y"));
-                        let b = ui.add(egui::DragValue::new(&mut y).speed(1.0)).labelled_by(ly.id).changed();
-                        a || b
+                        let b = ui.add(egui::DragValue::new(&mut y).speed(1.0)).labelled_by(ly.id);
+                        // Enter commits a typed value and keeps the keyboard on the field, so Tab
+                        // carries on through the menu (egui drops the focus on Enter)
+                        for r in [&a, &b] {
+                            if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                                crate::framework::request_focus(ui.ctx(), r.id);
+                            }
+                        }
+                        a.changed() || b.changed()
                     })
                     .inner;
                 if changed {
