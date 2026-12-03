@@ -31,8 +31,13 @@ log = { workspace = true }
 chrono = { workspace = true }
 craft-i18n = { workspace = true }
 craft-fonts-build = { workspace = true }
-craft-ui = { workspace = true, features = ["serde"] }
+craft-ui = { workspace = true }
 craft-theme = { workspace = true }
+craft-theme-store = { workspace = true }
+craft-behavior = { workspace = true }
+craft-host = { workspace = true }
+craft-window = { workspace = true }
+craft-menu = { workspace = true }
 serde = { workspace = true }
 craft-audio = { workspace = true }
 craft-keymap = { workspace = true }

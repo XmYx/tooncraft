@@ -546,6 +546,9 @@ pub fn skeleton_glb(sk: &Skeleton) -> Result<Vec<u8>> {
             mesh: None,
             skin: None,
             children: sk.joints.iter().enumerate().filter(|(_, c)| c.parent == Some(i)).map(|(k, _)| k).collect(),
+            morph_weights: Vec::new(),
+            extensions: Default::default(),
+            extras: None,
         });
     }
     let roots = sk.joints.iter().enumerate().filter(|(_, j)| j.parent.is_none()).map(|(k, _)| k).collect();
