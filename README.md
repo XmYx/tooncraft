@@ -37,7 +37,7 @@ Each release lists its files with their SHA-256 sums in `SHA256SUMS.txt`.
 | macOS | `.dmg`: drag ToonCraft to Applications |
 | FreeBSD (x86_64, aarch64) | `.tar.gz` (needs `pkg install libxkbcommon libX11 mesa-libs vulkan-loader alsa-lib`) |
 
-**macOS:** the DMG is new in 0.3.0 and the app is not notarized (it is ad-hoc signed), so the first
+**macOS:** the app is not notarized (it is ad-hoc signed), so the first
 time you open it macOS refuses. Right-click (or Control-click) ToonCraft in Applications, choose
 **Open**, then **Open** again in the dialog; after that it opens normally. On macOS versions that
 show no Open button there, open System Settings ▸ Privacy & Security and click **Open Anyway** next
@@ -47,6 +47,9 @@ to the message about ToonCraft.
 
 The [user guide](docs/guide.md) explains each of these by task.
 
+- **Look like the suite:** ToonCraft shares the ArtCraft apps' theme, dock and controls. It is
+  `craft.artcraft` in dark by default, and Preferences ▸ Appearance switches to any suite theme,
+  light mode or high contrast.
 - **Draw:** pencil, ink pen, airbrush, chalk, watercolour, smudge and eraser with pen pressure and
   tilt, a brush editor with response curves, grain, wet mixing, dual tips and thick paint;
   smoothing and a steady-line stabilizer; rulers, perspective and symmetry; selections, mesh warp,

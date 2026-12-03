@@ -1,7 +1,7 @@
 # ToonCraft user guide
 
 This guide walks through ToonCraft by task: what to click, where it lives and what to expect. It
-covers version 0.3.0. Where a feature has a limit, the guide says so; the full per-feature record,
+covers version 0.4.0. Where a feature has a limit, the guide says so; the full per-feature record,
 with every limit, is [target-app-parity.md](target-app-parity.md).
 
 Every command named here can also be found by name in **Find Command** (Ctrl+Shift+P), and every
@@ -49,7 +49,17 @@ tooncraft --demo
   symmetry and rulers. Right-click a toggle for its settings.
 - **Timeline** at the bottom, with the transport, loop and speed controls in its header.
 - **Panels** on the right, in tab stacks. Drag a tab onto another stack to tab it or onto a side to
-  split; float a stack from its `⋯` menu.
+  split. Right-click a tab for Float, Move Panel To and Close Panel. The `⋯` button at the start of
+  each stack holds the panel's own commands, Float, Move To, Close and Reset Panel. In a narrow
+  stack the tabs shrink to their first letters before the rest move into the overflow menu.
+
+### The look
+
+ToonCraft takes its look from the Craft suite theme, as the other ArtCraft apps do: `craft.artcraft`
+in dark by default. **Preferences ▸ Appearance** picks any suite theme, Dark or Light, and high
+contrast, which raises every colour to the higher minimums. Onion skins, the playhead, holds and
+cell marks take their colours from the theme, so they stay readable in every theme. `--theme`,
+`--light` and `--high-contrast` choose the look for one run.
 
 ### Workspaces
 
