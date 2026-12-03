@@ -231,7 +231,14 @@ fn activate(node: &mut Node<Pane>, pane: Pane) -> bool {
 
 pub fn show(app: &mut ToonApp, ui: &mut egui::Ui) {
     let layout = app.workspace.layout.clone();
-    let style = DockStyle::from_ui(ui);
+    // the suite's thin 1 px dividers: the seams between panes show the theme's divider colour
+    // (painted under the dock), and tab strips sit on the chrome behind the panels
+    let pal = crate::theme::palette(app.light_theme);
+    let mut style = DockStyle::from_ui(ui);
+    style.gap = 1.0;
+    style.tab_background = pal.workspace;
+    style.border = egui::Stroke::new(1.0, pal.line);
+    ui.painter().rect_filled(ui.max_rect(), 0.0, pal.line);
     let mut area = DockArea::new(crate::panel_chrome::dock_id());
     if let Some(p) = app.workspace.raise.take() {
         area = area.raise_panel(p);
