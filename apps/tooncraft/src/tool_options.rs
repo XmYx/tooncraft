@@ -92,7 +92,7 @@ fn tool_menu(app: &mut ToonApp, ui: &mut egui::Ui) {
     ui.painter().galley(egui::pos2(r.left() + 22.0, r.center().y - name.size().y * 0.5), name, pal.accent);
     caret(ui.painter(), egui::pos2(r.right() - 8.0, r.center().y), pal.weak);
     if resp.has_focus() {
-        ui.painter().rect_stroke(r, 4.0, Stroke::new(2.0, pal.playhead), egui::StrokeKind::Outside);
+        ui.painter().rect_stroke(r, 4.0, Stroke::new(2.0, pal.focus), egui::StrokeKind::Outside);
     }
     let label = tlf!("Tool: {tool}", tool = variant.label());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, label.clone()));

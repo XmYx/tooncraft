@@ -177,7 +177,7 @@ pub fn show(app: &mut ToonApp, ui: &mut egui::Ui) {
     });
     crate::mic::controls(app, ui);
     if !app.sound.error.is_empty() {
-        ui.colored_label(egui::Color32::from_rgb(220, 120, 90), &app.sound.error);
+        ui.colored_label(ui.visuals().error_fg_color, &app.sound.error);
     }
     if app.engine.project.sounds.is_empty() {
         ui.weak(tl!("No sound in this shot."));

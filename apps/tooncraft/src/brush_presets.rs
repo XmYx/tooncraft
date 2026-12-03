@@ -79,7 +79,7 @@ pub fn picker(app: &mut ToonApp, ui: &mut Ui, kind: BrushKind) {
     ui.painter().galley(pos2(img.right() + 6.0, rect.center().y - galley.size().y * 0.5), galley, pal.text);
     crate::tool_options::caret(ui.painter(), pos2(rect.right() - 9.0, rect.center().y), pal.weak);
     if resp.has_focus() {
-        ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(2.0, pal.playhead), egui::StrokeKind::Outside);
+        ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(2.0, pal.focus), egui::StrokeKind::Outside);
     }
     let label = tl!("Preset").to_string();
     resp.widget_info(|| WidgetInfo::labeled(egui::Role::ComboBox, true, label.clone()));

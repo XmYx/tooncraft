@@ -266,6 +266,8 @@ pub struct ToonApp {
     /// stroke follows that touch's own events, not the pointer (which may be following a palm).
     pub ink_touch: Option<u64>,
     pub light_theme: bool,
+    /// The suite theme, mode and contrast egui was last styled with (`sync_theme`).
+    pub theme_applied: Option<(String, bool, bool)>,
     pub renaming: Option<(usize, String)>,
     /// What the open right-click menu acts on, and a rename typed from a menu.
     pub menus: crate::menu_commands::State,
@@ -504,6 +506,7 @@ impl ToonApp {
             stroke_start: None,
             ink_touch: None,
             light_theme: cli.light,
+            theme_applied: None,
             renaming: None,
             menus: Default::default(),
             new_shot: None,
@@ -648,6 +651,13 @@ impl ToonApp {
         }
         crate::preferences::apply_live(&mut app);
         crate::preferences::apply_tool_defaults(&mut app);
+        // `--light`, `--theme` and `--high-contrast` choose the look for this run
+        app.light_theme |= cli.light;
+        if let Some(t) = &cli.theme {
+            app.preferences.prefs.theme = t.clone();
+        }
+        app.preferences.prefs.high_contrast |= cli.high_contrast;
+        app.sync_theme(ctx);
         app.thumbnails = cli.thumbnails || app.preferences.prefs.thumbnails;
         // launch options win over the preferences
         if let Some(kind) = cli.layout.as_deref().and_then(crate::workspaces::Kind::from_name) {
@@ -1750,9 +1760,21 @@ impl ToonApp {
         self.bench_latency = Some((secs, Some(started), fed + 1));
     }
 
+    /// Styles egui from the suite theme, mode and contrast the user picked, when they changed.
+    pub fn sync_theme(&mut self, ctx: &egui::Context) {
+        let p = &self.preferences.prefs;
+        let want = (p.theme.clone(), self.light_theme, p.high_contrast);
+        if self.theme_applied.as_ref() != Some(&want) {
+            crate::theme::set_theme(&want.0, want.2);
+            crate::theme::apply(ctx, want.1);
+            self.theme_applied = Some(want);
+        }
+    }
+
     pub fn draw(&mut self, ui: &mut egui::Ui) {
         let t0 = Instant::now();
         let ctx = ui.ctx().clone();
+        self.sync_theme(&ctx);
         crate::colour_manage::update_look(self);
         self.textures.begin_frame();
         self.shortcuts(&ctx);

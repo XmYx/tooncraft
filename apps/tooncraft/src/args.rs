@@ -44,7 +44,9 @@ Options:
   --dual-tip                 give the chalk a dual tip and open the brush editor's Dual tip section
   --impasto                  give the ink thick paint, draw three strokes with it and open its section
   --thumbnails               start with drawing thumbnails in the timeline
-  --light                    light theme
+  --light                    light mode
+  --theme ID                 suite theme for this run (craft.artcraft, craft.graphite, ...)
+  --high-contrast            high contrast for this run
   --fx <IDS>                 add effects to the current layer (comma-separated ids such as lens_flare,
                              drawn_mask, displace; see Effects ▸ Add effect)
   --comp <IDS>               build the compositing graph from the layers, then put these nodes before
@@ -68,6 +70,9 @@ pub struct Cli {
     /// `--bench-latency`: seconds, when it began, samples fed.
     pub bench_latency: Option<(f64, Option<std::time::Instant>, u64)>,
     pub light: bool,
+    /// The suite theme for this run (`--theme`), over the preferences.
+    pub theme: Option<String>,
+    pub high_contrast: bool,
     pub light_table: bool,
     pub ik: bool,
     pub rig: bool,
@@ -163,6 +168,8 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Launch, String> {
             "-V" | "--version" => return Ok(Launch::Print(version())),
             "--demo" => cli.demo = true,
             "--light" => cli.light = true,
+            "--theme" => cli.theme = Some(it.next().ok_or("--theme needs a theme id")?.chars().take(64).collect()),
+            "--high-contrast" => cli.high_contrast = true,
             "--light-table" => cli.light_table = true,
             "--ik" => cli.ik = true,
             "--rig" => cli.rig = true,

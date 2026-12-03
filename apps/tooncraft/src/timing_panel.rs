@@ -2,7 +2,7 @@
 //! the stretch around the current frame next to the chart an ease would give; add inbetweens with
 //! guides; re-time between keys; apply timing presets.
 
-use egui::{Color32, Stroke, pos2, vec2};
+use egui::{Stroke, pos2, vec2};
 use tooncraft_doc::{Ease, Mark, TimingPreset};
 use tooncraft_engine::Command;
 
@@ -195,7 +195,13 @@ fn chart(app: &ToonApp, ui: &mut egui::Ui) {
     for t in tooncraft_doc::timing::spacing(if n > 0 { n } else { app.timing_ui.count.min(32) }, app.timing_ui.ease) {
         painter.line_segment([pos2(x(t), y2 - 5.0), pos2(x(t), y2 + 5.0)], Stroke::new(1.5, accent));
     }
-    painter.text(pos2(x1, rect.top()), egui::Align2::RIGHT_TOP, tlf!("{n} frames", n = b - a), egui::FontId::proportional(10.0), Color32::from_gray(150));
+    painter.text(
+        pos2(x1, rect.top()),
+        egui::Align2::RIGHT_TOP,
+        tlf!("{n} frames", n = b - a),
+        egui::FontId::proportional(crate::theme::metrics::FONT_MIN),
+        crate::theme::palette(app.light_theme).weak,
+    );
 }
 
 /// Add Inbetweens (the Timing panel's count, spacing and guides) at the current frame; also the

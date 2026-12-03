@@ -1152,7 +1152,7 @@ impl Widget for IconButton {
             paint(ui.painter(), Rect::from_center_size(rect.center(), vec2(side, side)), self.icon, fg, self.active);
             // the keyboard focus ring
             if resp.has_focus() {
-                ui.painter().rect_stroke(rect, r, Stroke::new(2.0, pal.playhead), egui::StrokeKind::Inside);
+                ui.painter().rect_stroke(rect, r, Stroke::new(2.0, pal.focus), egui::StrokeKind::Inside);
             }
         }
         match self.disabled {

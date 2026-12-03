@@ -804,7 +804,7 @@ fn draw_selection(painter: &egui::Painter, app: &ToonApp, c: &Ctx, pal: &crate::
     }
     if let Some((cols, rows, pts)) = &app.sel.mesh {
         let at = |i: u32, j: u32| pts.get((j * (cols + 1) + i) as usize).copied().unwrap_or((0.0, 0.0));
-        let st = Stroke::new(1.0, pal.playhead);
+        let st = Stroke::new(1.0, pal.info);
         for j in 0..=*rows {
             let line: Vec<Pos2> = (0..=*cols).map(|i| to(&at(i, j))).collect();
             painter.add(Shape::line(line, st));
@@ -814,14 +814,14 @@ fn draw_selection(painter: &egui::Painter, app: &ToonApp, c: &Ctx, pal: &crate::
             painter.add(Shape::line(line, st));
         }
         for k in pts {
-            painter.circle(to(k), 4.5, pal.panel, Stroke::new(1.5, pal.playhead));
+            painter.circle(to(k), 4.5, pal.panel, Stroke::new(1.5, pal.info));
         }
         return;
     }
     if let Some(q) = app.sel.distort {
         ants(&q);
         for k in &q {
-            painter.circle(to(k), 5.0, pal.panel, Stroke::new(1.5, pal.playhead));
+            painter.circle(to(k), 5.0, pal.panel, Stroke::new(1.5, pal.info));
         }
         return;
     }
@@ -831,10 +831,10 @@ fn draw_selection(painter: &egui::Painter, app: &ToonApp, c: &Ctx, pal: &crate::
             let (corners, knob) = handles(poly, app.view.zoom);
             let top = to(&((corners[0].0 + corners[1].0) * 0.5, corners[0].1));
             let k = to(&knob);
-            painter.line_segment([top, k], Stroke::new(1.0, pal.playhead));
-            painter.circle(k, 5.0, pal.panel, Stroke::new(1.5, pal.playhead));
+            painter.line_segment([top, k], Stroke::new(1.0, pal.info));
+            painter.circle(k, 5.0, pal.panel, Stroke::new(1.5, pal.info));
             for q in &corners {
-                painter.rect(Rect::from_center_size(to(q), vec2(8.0, 8.0)), 1.0, pal.panel, Stroke::new(1.5, pal.playhead), egui::StrokeKind::Middle);
+                painter.rect(Rect::from_center_size(to(q), vec2(8.0, 8.0)), 1.0, pal.panel, Stroke::new(1.5, pal.info), egui::StrokeKind::Middle);
             }
         }
     }
@@ -1039,7 +1039,7 @@ pub fn show_as(app: &mut ToonApp, ui: &mut egui::Ui, id: egui::Id, main: bool, o
     // canvas edge
     painter.add(Shape::closed_line(corners.to_vec(), Stroke::new(1.0, Color32::from_black_alpha(120))));
     crate::quick_mask::overlay(&painter, app, &|x, y| c.screen(x, y));
-    draw_selection(&painter, app, &c, pal);
+    draw_selection(&painter, app, &c, &pal);
     crate::draw_aids::overlay(&painter, app, &|x, y| c.screen(x, y), pal.accent);
     crate::contour_tool::lines_overlay(&painter, app, &|x, y| c.screen(x, y), pal.accent);
     if app.tool == Tool::Contour {
@@ -1125,7 +1125,7 @@ pub fn show_as(app: &mut ToonApp, ui: &mut egui::Ui, id: egui::Id, main: bool, o
     // cursors
     if let Some(k) = app.keyboard_pen {
         let at = c.screen(k.x, k.y);
-        let col = if k.down { pal.accent } else { pal.playhead };
+        let col = if k.down { pal.accent } else { pal.info };
         painter.line_segment([at - vec2(9.0, 0.0), at + vec2(9.0, 0.0)], Stroke::new(1.5, col));
         painter.line_segment([at - vec2(0.0, 9.0), at + vec2(0.0, 9.0)], Stroke::new(1.5, col));
     }
@@ -1139,7 +1139,7 @@ pub fn show_as(app: &mut ToonApp, ui: &mut egui::Ui, id: egui::Id, main: bool, o
         ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
     }
     if resp.has_focus() {
-        painter.rect_stroke(rect.shrink(1.0), 0.0, Stroke::new(2.0, pal.playhead), egui::StrokeKind::Inside);
+        painter.rect_stroke(rect.shrink(1.0), 0.0, Stroke::new(2.0, pal.focus), egui::StrokeKind::Inside);
     }
     if app.engine.project.layers.get(app.layer).is_some_and(|l| app.engine.project.is_locked(l)) {
         painter.text(rect.left_top() + vec2(10.0, 8.0), egui::Align2::LEFT_TOP, tl!("Layer locked"), egui::FontId::proportional(13.0), pal.accent);

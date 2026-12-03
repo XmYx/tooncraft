@@ -12,6 +12,7 @@ use crate::app::ToonApp;
 pub enum Tab {
     #[default]
     General,
+    Appearance,
     Drawing,
     Pen,
     Onion,
@@ -35,6 +36,13 @@ pub struct Prefs {
     pub name: String,
     /// The asset library folder shared between shots (empty: the user's own `assets` folder).
     pub asset_folder: String,
+    // appearance
+    /// The suite theme's id (`craft.artcraft`, the suite default; an unknown id shows the default).
+    pub theme: String,
+    /// Light mode instead of dark (`--light` forces it for one run).
+    pub light: bool,
+    /// High contrast: every colour meets the higher minimums (7:1 for text).
+    pub high_contrast: bool,
     // drawing
     pub smoothing: f32,
     pub gap: u8,
@@ -89,6 +97,9 @@ impl Default for Prefs {
             allow_control: false,
             name: String::new(),
             asset_folder: String::new(),
+            theme: crate::theme::DEFAULT_THEME.to_string(),
+            light: false,
+            high_contrast: false,
             undo_megabytes: (tooncraft_engine::DEFAULT_UNDO_BUDGET >> 20) as u32,
             smoothing: 0.3,
             gap: 3,
@@ -146,6 +157,7 @@ impl Prefs {
             language: sanitized_language(&self.language),
             name: self.name.trim().chars().filter(|c| !c.is_control()).take(tooncraft_doc::review::MAX_AUTHOR).collect(),
             asset_folder: self.asset_folder.trim().chars().filter(|c| !c.is_control()).take(4096).collect(),
+            theme: crate::theme::theme_def(&self.theme).map(|t| t.id.as_str().to_string()).unwrap_or(d.theme),
             ..self
         }
     }
@@ -182,6 +194,11 @@ impl Prefs {
                 self.start_screen = d.start_screen;
                 self.language = d.language;
                 self.allow_control = d.allow_control;
+            }
+            Tab::Appearance => {
+                self.theme = d.theme;
+                self.light = d.light;
+                self.high_contrast = d.high_contrast;
             }
             Tab::Drawing => {
                 self.smoothing = d.smoothing;
@@ -272,6 +289,7 @@ pub fn apply_live(app: &mut ToonApp) {
     app.engine.undo_budget = (p.undo_megabytes as u64) << 20;
     app.tl.vertical = p.vertical_sheet;
     app.thumbnails = p.thumbnails;
+    app.light_theme = p.light;
 }
 
 /// Defaults for a shot just made or opened with no settings of its own yet.
@@ -321,9 +339,39 @@ fn language_picker(ui: &mut egui::Ui, code: &mut String) {
         .labelled_by(l.id);
 }
 
+/// The Appearance tab: the suite theme, light or dark, and high contrast. A theme picked here is
+/// ToonCraft's own choice; it takes effect at once.
+fn appearance_tab(ui: &mut egui::Ui, p: &mut Prefs) {
+    let l = ui.label(tl!("Theme"));
+    let themes = crate::theme::themes();
+    let shown = themes.iter().find(|(id, _)| *id == p.theme).map(|(_, n)| n.clone()).unwrap_or_else(|| p.theme.clone());
+    egui::ComboBox::from_id_salt("prefs-theme")
+        .selected_text(shown)
+        .show_ui(ui, |ui| {
+            for (id, name) in &themes {
+                let label = if id == crate::theme::DEFAULT_THEME { tlf!("{name} (suite default)", name = name) } else { name.clone() };
+                ui.selectable_value(&mut p.theme, id.clone(), label);
+            }
+        })
+        .response
+        .labelled_by(l.id);
+    ui.end_row();
+    let l = ui.label(tl!("Mode"));
+    ui.horizontal(|ui| {
+        ui.selectable_value(&mut p.light, false, tl!("Dark"));
+        ui.selectable_value(&mut p.light, true, tl!("Light"));
+    })
+    .response
+    .labelled_by(l.id);
+    ui.end_row();
+    ui.checkbox(&mut p.high_contrast, tl!("High contrast"));
+    ui.end_row();
+}
+
 fn tab_name(t: Tab) -> String {
     match t {
         Tab::General => tl!("General"),
+        Tab::Appearance => tl!("Appearance"),
         Tab::Drawing => tl!("Drawing"),
         Tab::Pen => tl!("Pen"),
         Tab::Onion => tl!("Onion skin"),
@@ -342,7 +390,7 @@ pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
     let before = app.preferences.prefs.clone();
     egui::Window::new(tl!("Preferences")).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
         ui.horizontal(|ui| {
-            for t in [Tab::General, Tab::Drawing, Tab::Pen, Tab::Onion, Tab::Timeline, Tab::Export] {
+            for t in [Tab::General, Tab::Appearance, Tab::Drawing, Tab::Pen, Tab::Onion, Tab::Timeline, Tab::Export] {
                 ui.selectable_value(&mut app.preferences.tab, t, tab_name(t));
             }
         });
@@ -375,6 +423,7 @@ pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
                     ui.add(egui::TextEdit::singleline(&mut p.asset_folder).hint_text(tl!("Your own folder")).desired_width(260.0)).labelled_by(l.id);
                     ui.end_row();
                 }
+                Tab::Appearance => appearance_tab(ui, p),
                 Tab::Drawing => {
                     let l = ui.label(tl!("Smoothing for new brushes"));
                     ui.add(egui::Slider::new(&mut p.smoothing, 0.0..=1.0)).labelled_by(l.id);

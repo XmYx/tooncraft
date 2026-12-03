@@ -541,7 +541,9 @@ pub static ALL: &[Cmd] = &[
     toggle(
         cmd("view.light_theme", tlm!("Light Theme"), Some(Icon::Theme), G::View, NoKey, |a, ctx, _| {
             a.light_theme = !a.light_theme;
-            crate::theme::apply(ctx, a.light_theme);
+            a.preferences.prefs.light = a.light_theme;
+            crate::preferences::save_now(a);
+            a.sync_theme(ctx);
         }),
         |a| a.light_theme,
     ),

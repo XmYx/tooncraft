@@ -109,7 +109,7 @@ mod mark_tests {
     fn each_mark_has_its_own_colour_in_both_themes() {
         for light in [false, true] {
             let pal = crate::theme::palette(light);
-            let c: Vec<Color32> = Mark::ALL.iter().map(|m| mark_colour(*m, pal)).collect();
+            let c: Vec<Color32> = Mark::ALL.iter().map(|m| mark_colour(*m, &pal)).collect();
             assert!(c[0] != c[1] && c[1] != c[2] && c[0] != c[2], "{c:?}");
         }
     }

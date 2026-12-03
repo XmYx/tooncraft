@@ -49,6 +49,9 @@ craft-timeline = { git = "https://github.com/storytold/craft-libs", rev = "0649a
 # own (craft-ui's docking and craft-keymap changed API). This line folds back into the single pin
 # when that migration lands.
 craft-gpu = { git = "https://github.com/storytold/craft-libs", rev = "9949e08d6f29b6c4462f14af1d5007acac163dbf", version = "=0.1.0" }
+# The suite theme model (craft.artcraft by default) at craft-libs main: no egui, no I/O, its only
+# egui-side dependency is ecolor, patched to the suite fork below.
+craft-theme = { git = "https://github.com/storytold/craft-libs", rev = "092a2c6be3e16c3fd9f34e5c8e1ab475d87bf16a", version = "=0.1.0" }
 craft-palette = { git = "https://github.com/storytold/craft-libs", rev = "0649a07aa11834fa5bd7052c8b97a861db532a22", version = "=0.1.0" }
 craft-cms = { git = "https://github.com/storytold/craft-libs", rev = "0649a07aa11834fa5bd7052c8b97a861db532a22", version = "=0.1.0" }
 craft-audio = { git = "https://github.com/storytold/craft-libs", rev = "0649a07aa11834fa5bd7052c8b97a861db532a22", version = "=0.1.0", default-features = false, features = ["decode-native", "peaks", "aac-encode", "pcm-encode"] }

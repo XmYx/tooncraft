@@ -157,6 +157,7 @@ tooncraft	Animated WebP…
 tooncraft	Animator	
 tooncraft	Antialiased edges keep their softness; one undo step	
 tooncraft	Any colour	
+tooncraft	Appearance	
 tooncraft	Apply	
 tooncraft	Apply Box	
 tooncraft	Apply Distort	
@@ -434,6 +435,7 @@ tooncraft	Cut out by the second tip
 tooncraft	Cut the clip in two at the current frame	
 tooncraft	Cut to “{name}” at frame {n}	
 tooncraft	Dabs per step	
+tooncraft	Dark	
 tooncraft	Dark colour	
 tooncraft	Darken	
 tooncraft	Default size	
@@ -821,6 +823,7 @@ tooncraft	Help
 tooncraft	Hex	
 tooncraft	Hide Layer	
 tooncraft	Hide the previous step	
+tooncraft	High contrast	
 tooncraft	Highlight (lighten)	
 tooncraft	Hips	
 tooncraft	History	
@@ -1010,6 +1013,7 @@ tooncraft	Levels
 tooncraft	Library	
 tooncraft	Licensed under the MIT License or the Apache License 2.0.	
 tooncraft	Life (frames)	
+tooncraft	Light	
 tooncraft	Light Table	
 tooncraft	Light Theme	
 tooncraft	Light X	
@@ -1109,6 +1113,7 @@ tooncraft	Mirror top and bottom
 tooncraft	Mirror view	
 tooncraft	Missing layer	
 tooncraft	Mix of the next frame	
+tooncraft	Mode	
 tooncraft	Model X	
 tooncraft	Model Y	
 tooncraft	Model depth	
@@ -2124,6 +2129,7 @@ tooncraft	The tool palette is full or has it already
 tooncraft	The wheel zooms (Shift: frames, Ctrl: values), the middle button or Alt pans	
 tooncraft	The whole picture in the second view	
 tooncraft	The working space, the display profile and soft proofing	
+tooncraft	Theme	
 tooncraft	There is no asset library folder on this system	
 tooncraft	There is no drawing here to rig	
 tooncraft	There is no folder to keep the recording in	
@@ -2383,6 +2389,7 @@ tooncraft	{layer}, frame {frame}: {cell}
 tooncraft	{look} look	
 tooncraft	{name} (changed)	
 tooncraft	{name} (missing)	
+tooncraft	{name} (suite default)	
 tooncraft	{name} ({n} frames)	
 tooncraft	{name} and {n} more	
 tooncraft	{name} bar	
