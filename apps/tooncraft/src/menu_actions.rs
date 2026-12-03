@@ -414,10 +414,9 @@ pub fn reset_tool(app: &mut ToonApp, tool: Tool) {
     app.set_status(tlf!("{tool} settings reset", tool = tool.label()));
 }
 
-/// Open the shortcut editor at the tool's command.
+/// Open the Keyboard Shortcuts dialog at the tool's command.
 pub fn edit_tool_shortcut(app: &mut ToonApp, tool: Tool) {
-    app.keys.filter = crate::keys::label(&format!("tool.{}", tool.id()));
-    app.show_shortcuts = true;
+    crate::keys::open(app, Some(&format!("tool.{}", tool.id())));
 }
 
 // ----- panel tab -----

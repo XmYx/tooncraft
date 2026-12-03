@@ -17,7 +17,7 @@ use craft_host::target::ShellInfo;
 use craft_host::{AppInfo, Host};
 use craft_keymap::Overrides;
 use craft_ui::fonts::{I18nScripts, SystemFonts, UiFonts};
-use craft_ui::runtime::commands::{CommandInput, CommandSet as _, NavCommand};
+use craft_ui::runtime::commands::{CommandInput, CommandSet as _, FirePhase, NavCommand};
 use craft_ui::runtime::env::{RootEnv, Scale};
 use craft_ui::runtime::frame::{FrameInput, FrameOutput};
 use craft_ui::runtime::keys::{Intent, with_window_intents};
@@ -65,6 +65,38 @@ pub fn kittest<State>() -> egui_kittest::HarnessBuilder<State> {
     egui_kittest::Harness::builder().with_context_setup(install_headless)
 }
 
+/// Runs the harness as the desktop window runs a frame: `App::raw_input_hook` first (the runtime's
+/// frame input and output, so the commands picked in its components run), then the passes. A
+/// kittest harness built on a `Ui` closure has no such hook of its own.
+#[cfg(test)]
+pub fn frame(h: &mut egui_kittest::Harness<'_, ToonApp>) {
+    let ctx = h.ctx.clone();
+    let mut raw = egui::RawInput::default();
+    h.state_mut().raw_input(&ctx, &mut raw);
+    for event in raw.events {
+        h.event(event);
+    }
+    h.run();
+}
+
+/// Opens the panel menu of the group showing `pane` from its menu button, by keyboard.
+#[cfg(test)]
+pub fn open_panel_menu(h: &mut egui_kittest::Harness<'_, ToonApp>, pane: crate::dock::Pane) {
+    let tab = crate::panel_chrome::tab_rect(h.state(), pane).expect("the panel has a tab");
+    {
+        use egui_kittest::kittest::{By, Queryable};
+        let button = h
+            .query_all(By::new().role(egui::Role::Button).label("Panel Menu"))
+            .filter(|n| n.rect().left() > tab.left() && (n.rect().center().y - tab.center().y).abs() < tab.height())
+            .min_by(|a, b| (a.rect().left() - tab.left()).total_cmp(&(b.rect().left() - tab.left())))
+            .expect("the group has a panel menu button");
+        button.focus();
+    }
+    frame(h);
+    h.key_press(egui::Key::Enter);
+    frame(h);
+}
+
 /// Who ToonCraft is to the framework: its id names its section of a suite theme
 /// (`apps.tooncraft`) and its name and icon show in the framework's dialogs.
 fn host() -> Arc<Host> {
@@ -95,22 +127,54 @@ fn command_overrides() -> Arc<Overrides> {
 }
 
 impl ToonApp {
+    /// `App::raw_input_hook`, once per frame before the first pass: the framework's part, then
+    /// the right click a `--context-menu tab` launch asks for.
+    pub fn raw_input(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        self.before_input(ctx);
+        self.launch_tab_menu(ctx, raw);
+    }
+
+    /// `--context-menu tab`: once the dock has drawn a panel tab, a right click on the first one, as
+    /// the user opens its panel menu (the dock's own menu, which nothing else opens).
+    fn launch_tab_menu(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        let tab = self.workspace.sources.iter().find(|s| matches!(s.kind, craft_ui::docking::SourceKind::Tab(_))).map(|s| s.rect.center());
+        let Some(at) = tab else { return };
+        if !crate::context_menus::launch_now(ctx, "tab") {
+            return;
+        }
+        let modifiers = egui::Modifiers::NONE;
+        raw.events.push(egui::Event::PointerMoved(at));
+        for pressed in [true, false] {
+            raw.events.push(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers });
+        }
+    }
+
     /// The framework's part of `App::raw_input_hook`, once per frame before the first pass.
     pub fn before_input(&mut self, ctx: &egui::Context) {
         let scale = ctx.zoom_factor();
-        embed::before_input(ctx, |output| self.frame_input(output, scale));
+        embed::before_input(ctx, |output| self.frame_input(ctx, output, scale));
     }
 
-    /// The root values of this frame: the theme and mode ToonCraft shows, so the framework's
-    /// components (the dock's menus and windows) match ToonCraft's own widgets.
-    fn frame_input(&mut self, _output: FrameOutput, scale: f32) -> FrameInput {
+    /// Runs the commands picked in the framework's components since the last frame (the panel
+    /// menus' own rows and Reset Panel), then gives the root values of this frame: the theme and
+    /// mode ToonCraft shows, so the framework's components (the dock's menus and windows) match
+    /// ToonCraft's own widgets, and ToonCraft's commands with their states.
+    fn frame_input(&mut self, ctx: &egui::Context, output: FrameOutput, scale: f32) -> FrameInput {
+        for fired in &output.fired {
+            if fired.phase == FirePhase::Press {
+                crate::panel_chrome::run(self, ctx, &fired.command);
+            }
+        }
         let mode = if self.light_theme { craft_theme::Mode::Light } else { craft_theme::Mode::Dark };
         let mut root = RootEnv::new().mode(mode).scale(Scale::new(scale));
         if let Some(def) = crate::theme::theme_def(&self.preferences.prefs.theme) {
             root = root.library_theme(Arc::new(def.clone()));
         }
         root.tab_toggles_chrome = false;
-        FrameInput::new(root).commands(CommandInput::new().overrides(command_overrides())).host(host())
+        // the Keyboard Shortcuts dialog is modal over the window
+        let modal = self.shortcuts_state.is_some().then_some(egui::ViewportId::ROOT);
+        let commands = crate::panel_chrome::RuntimeCommands::input(self, CommandInput::new().overrides(command_overrides()));
+        FrameInput::new(root).commands(commands).host(host()).app_modal(modal)
     }
 
     /// The framework's part of `App::logic`, after ToonCraft's own: the root window's close path.

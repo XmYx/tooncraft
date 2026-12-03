@@ -314,14 +314,13 @@ pub fn show(app: &mut ToonApp, ui: &mut egui::Ui) {
         }
         std::mem::take(&mut *s)
     });
-    let (output, queued) = {
+    let output = {
         let mut chrome = crate::panel_chrome::Chrome::new(app);
         let mut area = DockArea::new("tooncraft-dock", Bind::given(Arc::clone(&shown)), &specs, &mut chrome, DockConfig::default());
         if let Some(p) = raise {
             area = area.raise(p);
         }
-        let output = area.show(ui);
-        (output, std::mem::take(&mut chrome.queued))
+        area.show(ui)
     };
     SPECS.with(|s| *s.borrow_mut() = specs);
     app.workspace.sources = output.sources;
@@ -331,10 +330,9 @@ pub fn show(app: &mut ToonApp, ui: &mut egui::Ui) {
         app.workspace.layout = default_layout();
         return;
     }
-    // A panel body that changed the layout this pass wins over the dock's gestures; the `⋯`
-    // menus' picks still apply.
-    let dock = if app.workspace.layout == *shown.layout() { output.actions.into_iter().chain(output.requested).collect() } else { Vec::new() };
-    for action in dock.into_iter().chain(queued) {
+    // A panel body that changed the layout this pass wins over the dock's gestures.
+    let dock: Vec<_> = if app.workspace.layout == *shown.layout() { output.actions.into_iter().chain(output.requested).collect() } else { Vec::new() };
+    for action in dock {
         app.workspace.apply(action);
     }
 }

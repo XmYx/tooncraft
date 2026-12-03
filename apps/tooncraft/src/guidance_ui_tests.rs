@@ -148,23 +148,39 @@ fn tool_groups_fill_modes_and_presets() {
 #[test]
 fn shortcut_search_and_the_conflict_warning() {
     let mut h = harness();
-    h.state_mut().show_shortcuts = true;
+    // Help ▸ Keyboard Shortcuts
+    let ctx = h.ctx.clone();
+    assert!(crate::commands::run(h.state_mut(), &ctx, "help.shortcuts"));
     h.run();
-    h.state_mut().keys.filter = "hand".into();
+    let rows = |h: &Harness<'static, ToonApp>, part: &str| {
+        h.query_all(By::new().role(egui::Role::Row))
+            .filter(|n| egui_kittest::kittest::NodeT::accesskit_node(n).label().is_some_and(|l| l.contains(part)))
+            .count()
+    };
+    // search by name
+    h.get_by_label("Search:").click();
     h.run();
-    h.get_by_label("Change Hand");
-    assert!(h.query_by_label("Change Pencil").is_none(), "the search hides the rest");
-    h.state_mut().keys.filter = "ctrl+left".into();
+    h.get_by_label("Search:").type_text("hand");
     h.run();
-    h.get_by_label("Change Previous drawing");
-    h.state_mut().keys.filter.clear();
     h.run();
-    h.get_by_label("Change Hand").click();
+    assert!(rows(&h, "Hand") > 0, "the search finds the hand tool");
+    assert_eq!(rows(&h, "Pencil"), 0, "the search hides the rest");
+    // search by key: the chord pressed replaces the query
+    h.get_by_label("Search by key").click();
+    h.run();
+    h.key_press_modifiers(Modifiers::COMMAND, Key::ArrowLeft);
+    h.run();
+    h.run();
+    assert!(rows(&h, "Previous drawing") > 0, "Ctrl+Left finds Previous drawing");
+    assert_eq!(rows(&h, "Hand"), 0, "the key search replaced the name search");
+    // a key another command has: the dialog says which before it moves it
+    crate::keys::open(h.state_mut(), Some("tool.hand"));
+    h.run();
+    h.get_by_label("Replace H for Hand").click();
     h.run();
     h.key_press(Key::P);
     h.run();
-    let taken = h.state().keys.taken.clone().unwrap_or_default();
-    assert!(taken.contains("Pencil"), "{taken}");
+    h.get_by_label_contains("is used by Pencil");
 }
 
 #[test]

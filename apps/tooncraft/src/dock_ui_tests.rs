@@ -92,11 +92,8 @@ fn dragging_a_tab_to_the_side_of_a_panel_splits_a_new_stack_there() {
 #[test]
 fn a_panel_floats_from_its_stack_menu_and_its_window_moves_by_the_title_bar() {
     let mut h = harness();
-    h.get(By::new().role(egui::Role::Button).label("Layers panel menu")).focus();
-    h.run();
-    h.key_press(Key::Enter);
-    h.run();
-    h.get(By::new().role(egui::Role::Button).label("Float")).focus();
+    crate::framework::open_panel_menu(&mut h, Pane::Layers);
+    h.get(By::new().label("Float")).focus();
     h.run();
     h.key_press(Key::Enter);
     h.run();
@@ -117,15 +114,15 @@ fn a_panel_floats_from_its_stack_menu_and_its_window_moves_by_the_title_bar() {
 #[test]
 fn move_to_puts_a_panel_beside_another_from_the_keyboard() {
     let mut h = harness();
-    h.get(By::new().role(egui::Role::Button).label("Timeline panel menu")).focus();
-    h.run();
-    h.key_press(Key::Enter);
-    h.run();
-    h.get(By::new().role(egui::Role::Button).label("Move To")).focus();
+    crate::framework::open_panel_menu(&mut h, Pane::Timeline);
+    h.get(By::new().label("Move Panel To")).focus();
     h.run();
     h.key_press(Key::ArrowRight);
     h.run();
-    h.get(By::new().role(egui::Role::Button).label("Beside Brush")).focus();
+    h.query_all(By::new().label("Brush"))
+        .find(|n| egui_kittest::kittest::NodeT::accesskit_node(n).role() != egui::accesskit::Role::Tab)
+        .expect("Brush in Move Panel To")
+        .focus();
     h.run();
     h.key_press(Key::Enter);
     h.run();

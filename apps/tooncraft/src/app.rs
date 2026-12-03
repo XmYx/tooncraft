@@ -306,7 +306,10 @@ pub struct ToonApp {
     pub pointer: Option<(i64, i64)>,
     /// Frames chosen for flipping (in order of the shot, at most [`MAX_FLIP`]).
     pub flip: Vec<u32>,
-    pub show_shortcuts: bool,
+    /// The suite's Keyboard Shortcuts dialog while it is open (`keys::open`).
+    pub shortcuts_state: Option<craft_menu::shortcuts::DialogState>,
+    /// ToonCraft's commands in the craft-ui runtime: the panel menus' own rows and Reset Panel.
+    pub runtime_commands: crate::panel_chrome::RuntimeCommands,
     pub show_about: bool,
     /// Help ▸ Icon Reference: every glyph, off and on.
     pub show_icons: bool,
@@ -535,7 +538,8 @@ impl ToonApp {
             scene_presets: crate::scene_presets::State::new(!cfg!(test) && cli.screenshot.is_none()),
             flip: Vec::new(),
             pointer: None,
-            show_shortcuts: false,
+            shortcuts_state: None,
+            runtime_commands: Default::default(),
             show_about: false,
             show_icons: false,
             confirm_close: false,
@@ -628,7 +632,7 @@ impl ToonApp {
                 app.workspace.raise(Pane::Script);
                 app.plugins.open_at_start = true;
             }
-            Some("shortcuts") => app.show_shortcuts = true,
+            Some("shortcuts") => crate::keys::open(&mut app, None),
             Some("find") => app.find.open = true,
             Some("new-shot") => app.new_shot = Some(app.new_shot_defaults()),
             Some("scene") => crate::scene_menus::open_settings(&mut app),
@@ -1782,7 +1786,10 @@ impl ToonApp {
         crate::colour_manage::update_look(self);
         self.textures.begin_frame();
         crate::framework::return_window_escape(&ctx);
-        self.shortcuts(&ctx);
+        // the Keyboard Shortcuts dialog is modal: its recorder takes the keys, and none runs a command
+        if self.shortcuts_state.is_none() {
+            self.shortcuts(&ctx);
+        }
         crate::context_menus::frame(self, &ctx);
         egui::Panel::top("top-bar").exact_size(crate::top_bar::HEIGHT).show(ui, |ui| crate::top_bar::show(self, ui));
         egui::Panel::top("tool-options").min_size(crate::tool_options::HEIGHT).show(ui, |ui| crate::tool_options::show(self, ui));
@@ -1790,6 +1797,7 @@ impl ToonApp {
         egui::Panel::left("tools").exact_size(crate::tool_rail::WIDTH).resizable(false).show(ui, |ui| crate::tool_rail::show(self, ui));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| crate::dock::show(self, ui));
         self.dialogs(&ctx);
+        crate::keys::dialog(self, ui);
         self.textures.end_frame();
         self.screenshot_step(&ctx);
         let ms = t0.elapsed().as_secs_f64() * 1000.0;
@@ -2163,17 +2171,13 @@ impl ToonApp {
         // while a polyline is being placed, Enter finishes it and Backspace removes a point
         let placing = !self.aids.path.is_empty();
         crate::draw_aids::path_keys(self, ctx);
-        let hits: Vec<String> = if self.keys.recording.is_some() {
-            Vec::new()
-        } else {
-            self.keys.dispatch_filtered(ctx, |id| {
-                !(placing && id == "frame.play")
-                    && !(view_keys && (id == "frame.hold_more" || id == "frame.hold_less"))
-                    && !(pen_keys && (id == "frame.play" || (id == "frame.clear" && self.keyboard_pen.is_some_and(|p| p.down))))
-                    // the Transform tool turns the peg with [ and ] on the focused canvas
-                    && !(canvas_focused && self.tool == Tool::Transform && (id == "brush.smaller" || id == "brush.bigger"))
-            })
-        };
+        let hits: Vec<String> = self.keys.dispatch_filtered(ctx, |id| {
+            !(placing && id == "frame.play")
+                && !(view_keys && (id == "frame.hold_more" || id == "frame.hold_less"))
+                && !(pen_keys && (id == "frame.play" || (id == "frame.clear" && self.keyboard_pen.is_some_and(|p| p.down))))
+                // the Transform tool turns the peg with [ and ] on the focused canvas
+                && !(canvas_focused && self.tool == Tool::Transform && (id == "brush.smaller" || id == "brush.bigger"))
+        });
         let arrows = ctx.input(|i| {
             [
                 plain(i, Key::ArrowLeft) && !own_focus,
@@ -2293,57 +2297,6 @@ impl ToonApp {
             }
         }
         crate::start_screen::window(self, ctx);
-        if self.show_shortcuts {
-            let mut open = true;
-            if self.keys.record(ctx) {
-                let msg = self.keys.taken.clone().unwrap_or_else(|| tl!("Shortcut changed").to_string());
-                self.set_status(msg);
-            }
-            egui::Window::new(tl!("Keyboard shortcuts")).open(&mut open).collapsible(false).default_height(520.0).show(ctx, |ui| {
-                ui.label(tl!("Choose Change, then press the new key. Escape cancels."));
-                ui.horizontal(|ui| {
-                    let l = ui.label(tl!("Find"));
-                    ui.add(egui::TextEdit::singleline(&mut self.keys.filter).hint_text(tl!("a command or a key, like Ctrl+Z")).desired_width(220.0))
-                        .labelled_by(l.id);
-                });
-                if let Some(t) = &self.keys.taken {
-                    ui.colored_label(ui.visuals().warn_fg_color, t);
-                }
-                egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
-                    egui::Grid::new("keys").num_columns(4).striped(true).show(ui, |ui| {
-                        let shown: Vec<&str> = crate::keys::ids().filter(|id| self.keys.matches(id)).collect();
-                        for id in shown {
-                            let id = &id;
-                            ui.label(crate::keys::label(id));
-                            let recording = self.keys.recording.as_deref() == Some(*id);
-                            ui.label(if recording { tl!("Press a key…").to_string() } else { self.keys.text(id) });
-                            if ui.button(tlf!("Change {what}", what = crate::keys::label(id))).clicked() {
-                                self.keys.recording = Some(id.to_string());
-                            }
-                            if ui.button(tlf!("Reset {what}", what = crate::keys::label(id))).clicked() {
-                                self.keys.reset(id);
-                            }
-                            ui.end_row();
-                        }
-                    });
-                    ui.separator();
-                    egui::Grid::new("fixed-keys").num_columns(2).striped(true).show(ui, |ui| {
-                        for (k, what) in shortcut_table() {
-                            ui.label(k);
-                            ui.label(what);
-                            ui.end_row();
-                        }
-                    });
-                });
-                if ui.button(tl!("Reset All Shortcuts")).clicked() {
-                    self.keys.reset_all();
-                }
-            });
-            if !open || (self.keys.recording.is_none() && ctx.input(|i| i.key_pressed(egui::Key::Escape))) {
-                self.show_shortcuts = false;
-                self.keys.recording = None;
-            }
-        }
         if self.show_about {
             let mut open = true;
             egui::Window::new(tl!("About ToonCraft")).open(&mut open).collapsible(false).show(ctx, |ui| {
@@ -2500,8 +2453,8 @@ impl eframe::App for ToonApp {
         self.close_path(ctx);
     }
 
-    fn raw_input_hook(&mut self, ctx: &egui::Context, _raw_input: &mut egui::RawInput) {
-        self.before_input(ctx);
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.raw_input(ctx, raw_input);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
