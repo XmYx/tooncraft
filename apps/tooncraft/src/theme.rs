@@ -308,7 +308,9 @@ fn visuals(t: &Tokens, p: &Palette, light: bool) -> Visuals {
     v.widgets.noninteractive.bg_fill = p.panel;
     v.widgets.noninteractive.weak_bg_fill = p.panel;
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, p.line);
-    v.widgets.inactive.bg_fill = c32(c.surface.control);
+    // egui draws slider rails and check boxes from `bg_fill` and buttons from `weak_bg_fill`:
+    // the rail takes the pressed step so it shows on the panel in both modes
+    v.widgets.inactive.bg_fill = c32(c.state.pressed);
     v.widgets.inactive.weak_bg_fill = c32(c.surface.control);
     v.widgets.inactive.bg_stroke = edge;
     v.widgets.hovered.bg_fill = p.hover;

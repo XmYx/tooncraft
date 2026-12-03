@@ -198,6 +198,25 @@ impl FrameCache {
         }
     }
 
+    /// Blocks until the worker has delivered `frame` for the current version (tests): it waits on
+    /// the worker's channel, frame by frame, instead of sleeping and polling, so a slow machine
+    /// only makes it slower. False when there is no worker, or when nothing arrives within
+    /// `limit` (a guard against a hang, not a timing assumption).
+    #[cfg(test)]
+    fn wait_for(&mut self, frame: u32, limit: std::time::Duration) -> bool {
+        let deadline = std::time::Instant::now() + limit;
+        while !self.frames.contains_key(&frame) {
+            let Some(w) = &self.worker else { return false };
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            let Ok((g, f, s)) = w.done.recv_timeout(left) else { return false };
+            if g == self.generation && !self.frames.contains_key(&f) {
+                self.rendered_ahead += 1;
+                self.insert(f, s);
+            }
+        }
+        true
+    }
+
     /// Ask the worker for the frames after `frame` that are not cached yet (wrapping at the end
     /// of the shot, as playback loops).
     pub fn prefetch(&mut self, p: &Project, generation: u64, frame: u32) {
@@ -286,10 +305,11 @@ mod tests {
         assert!(c.get(&p, 1, 0).is_some());
         assert_eq!(c.rendered_here, 1, "the second look is cached");
         c.prefetch(&p, 1, 0);
-        let start = std::time::Instant::now();
-        while c.rendered_ahead < 3 && start.elapsed().as_secs() < 20 {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-            c.collect();
+        // wait for the frames themselves, not for a count: several threads share the frames, so
+        // three others can arrive while frame 2 (index 1) is still being rendered
+        let limit = std::time::Duration::from_secs(120);
+        for f in 1..=3 {
+            assert!(c.wait_for(f, limit), "the worker rendered frame index {f} after the playhead");
         }
         assert!(c.rendered_ahead >= 3, "the worker rendered frames after the playhead");
         let before = c.rendered_here;
