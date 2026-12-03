@@ -51,7 +51,7 @@ fn harness(scripts: std::path::PathBuf, plugins: std::path::PathBuf) -> Harness<
     let mut app = ToonApp::with_context(&ctx, Cli::default()).without_autosave();
     app.plugins.folders = Some((scripts, plugins));
     app.plugins.reload();
-    let mut h = Harness::builder().with_size(egui::vec2(1500.0, 1300.0)).with_accessibility_check(true).build_ui_state(
+    let mut h = crate::framework::kittest().with_size(egui::vec2(1500.0, 1300.0)).with_accessibility_check(true).build_ui_state(
         |ui, app: &mut ToonApp| {
             let ctx = ui.ctx().clone();
             app.tick(&ctx);

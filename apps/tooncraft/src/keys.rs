@@ -1,10 +1,15 @@
 //! Remappable shortcuts through craft-keymap: ToonCraft's command catalog with default keys, the
 //! user's changes saved as JSON next to the app's settings, dispatch of a frame's key presses, and
 //! the model behind the shortcut editor (Help ▸ Keyboard Shortcuts).
+//!
+//! The craft-ui runtime (`framework.rs`) owns Tab, F10 and the window's Escape while nothing of
+//! ToonCraft's has the keyboard; everything else stays in egui's input for [`Dispatcher`].
 
 use std::path::PathBuf;
 
-use craft_keymap::{Bindable, Binding, Chord, CommandRef, Keymap, Overrides, Platform, Policy, Scope, Scopes};
+use craft_keymap::{
+    Active, Binding, Chord, CommandDef, CommandRef, Hit, KeyInput, Keymap, Layout, Matcher, Mods, Overrides, Platform, Policy, Press, Scope, Scopes,
+};
 
 /// The remappable command ids, in the shortcut editor's order (from the command registry).
 pub fn ids() -> impl Iterator<Item = &'static str> {
@@ -33,10 +38,10 @@ fn platform() -> Platform {
     }
 }
 
-fn catalog() -> Vec<Bindable> {
+fn catalog() -> Vec<CommandDef> {
     crate::commands::remappable()
         .map(|(id, label, key)| {
-            let b = Bindable::new(CommandRef::new(id), label, Scope::app());
+            let b = CommandDef::new(CommandRef::new(id), label, Scope::app());
             match Chord::parse(key) {
                 Ok(c) => b.with_default(Binding::new(c)),
                 Err(_) => b,
@@ -50,9 +55,67 @@ pub fn overrides_path() -> Option<PathBuf> {
     tooncraft_interop::control::config_dir().map(|d| d.join("shortcuts.json"))
 }
 
+/// The frame's key presses as the shortcuts they run: egui's key events (and its Copy, Cut and
+/// Paste events, as their plain chords) matched one at a time in press order. A press that runs a
+/// command is taken out of egui's input with the text it typed; one that runs nothing, or that
+/// `accept` declines, stays.
+#[derive(Default)]
+pub struct Dispatcher {
+    matcher: Matcher,
+    layout: Layout,
+}
+
+impl Dispatcher {
+    pub fn dispatch_filtered(&mut self, input: &mut egui::InputState, keymap: &Keymap, active: &Active<'_>, mut accept: impl FnMut(&Hit) -> bool) -> Vec<Hit> {
+        let platform = keymap.platform();
+        let now = input.time;
+        let held = Mods::from_egui(&input.modifiers, platform);
+        if let Some(latin) = input.keyboard_layout_is_latin() {
+            self.layout.set_latin(Some(latin));
+        }
+        let events = std::mem::take(&mut input.events);
+        let mut kept = Vec::with_capacity(events.len());
+        let mut hits = Vec::new();
+        // A press that ran a command also drops the Text event it typed (the next event, when it
+        // is text and no command key was held).
+        let mut drop_text = false;
+        for event in events {
+            if drop_text && matches!(event, egui::Event::Text(_)) {
+                drop_text = false;
+                continue;
+            }
+            drop_text = false;
+            let input_key = match &event {
+                egui::Event::Key { pressed: true, .. } => KeyInput::from_egui(&event, platform).map(|mut k| {
+                    if let egui::Event::Key { physical_key: Some(physical), .. } = &event {
+                        k.latin = input.latin_layout_char(*physical);
+                    }
+                    k
+                }),
+                egui::Event::Copy => Some(KeyInput::new(Mods { shift: false, ..Mods::CMD }).with_typed(craft_keymap::Key::C)),
+                egui::Event::Cut => Some(KeyInput::new(Mods { shift: false, ..Mods::CMD }).with_typed(craft_keymap::Key::X)),
+                egui::Event::Paste(_) => Some(KeyInput::new(Mods { shift: held.shift, ..Mods::CMD }).with_typed(craft_keymap::Key::V)),
+                _ => None,
+            };
+            if let Some(key) = input_key {
+                let repeat = matches!(event, egui::Event::Key { repeat: true, .. });
+                let press = Press { input: &key, repeat, now, active, outer: &[] };
+                if let Some(hit) = self.matcher.press(&self.layout, keymap, &press).filter(&mut accept) {
+                    drop_text = !(key.mods.cmd || key.mods.ctrl);
+                    hits.push(hit);
+                    continue;
+                }
+            }
+            kept.push(event);
+        }
+        input.events = kept;
+        hits
+    }
+}
+
 pub struct Keys {
     pub map: Keymap,
-    dispatcher: craft_keymap::egui::Dispatcher,
+    dispatcher: Dispatcher,
     /// The command waiting for a new key in the editor.
     pub recording: Option<String>,
     save: bool,
@@ -74,7 +137,7 @@ impl Keys {
         {
             map.set_overrides(o);
         }
-        Self { map, dispatcher: craft_keymap::egui::Dispatcher::new(), recording: None, save: load, filter: String::new(), taken: None }
+        Self { map, dispatcher: Dispatcher::default(), recording: None, save: load, filter: String::new(), taken: None }
     }
 
     /// The commands whose keys were pressed this frame and that `accept` lets through (those are
@@ -82,7 +145,7 @@ impl Keys {
     pub fn dispatch_filtered(&mut self, ctx: &egui::Context, accept: impl Fn(&str) -> bool) -> Vec<String> {
         let map = &self.map;
         let d = &mut self.dispatcher;
-        ctx.input_mut(|i| d.dispatch_filtered(i, map, &craft_keymap::Active::NONE, |h| accept(&h.command.key()))).into_iter().map(|h| h.command.key()).collect()
+        ctx.input_mut(|i| d.dispatch_filtered(i, map, &Active::NONE, |h| accept(&h.command.key()))).into_iter().map(|h| h.command.key()).collect()
     }
 
     /// The keys bound to a command, as shown to the user.

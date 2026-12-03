@@ -33,7 +33,7 @@ fn harness(dir: &std::path::Path) -> Harness<'static, ToonApp> {
     let mut app = ToonApp::with_context(&ctx, Cli::default()).without_autosave();
     // captures go beside this (never written) shot file, inside the test's folder
     app.path = Some(dir.join("stop.toon"));
-    let mut h = Harness::builder().with_size(vec2(1700.0, 940.0)).with_accessibility_check(true).build_ui_state(
+    let mut h = crate::framework::kittest().with_size(vec2(1700.0, 940.0)).with_accessibility_check(true).build_ui_state(
         |ui, app: &mut ToonApp| {
             let ctx = ui.ctx().clone();
             app.tick(&ctx);

@@ -3,7 +3,6 @@
 //! undo step. The accessibility check is on.
 
 use egui::{Key, Modifiers};
-use egui_kittest::Harness;
 use egui_kittest::kittest::{By, Queryable};
 use tooncraft_engine::Command;
 use tooncraft_vector::VPoint;
@@ -15,7 +14,7 @@ use crate::args::Cli;
 fn the_morph_tool_previews_and_generates_inbetweens_from_the_keyboard() {
     let ctx = egui::Context::default();
     let app = ToonApp::with_context(&ctx, Cli::default()).without_autosave();
-    let mut h = Harness::builder().with_size(egui::vec2(1700.0, 940.0)).with_accessibility_check(true).build_ui_state(
+    let mut h = crate::framework::kittest().with_size(egui::vec2(1700.0, 940.0)).with_accessibility_check(true).build_ui_state(
         |ui, app: &mut ToonApp| {
             let ctx = ui.ctx().clone();
             app.tick(&ctx);

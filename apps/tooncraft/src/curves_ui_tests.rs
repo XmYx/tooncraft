@@ -13,7 +13,7 @@ use crate::dock::Pane;
 fn harness() -> Harness<'static, ToonApp> {
     let ctx = egui::Context::default();
     let app = ToonApp::with_context(&ctx, Cli::default()).without_autosave();
-    let mut h = Harness::builder().with_size(egui::vec2(1500.0, 1100.0)).with_accessibility_check(true).build_ui_state(
+    let mut h = crate::framework::kittest().with_size(egui::vec2(1500.0, 1100.0)).with_accessibility_check(true).build_ui_state(
         |ui, app: &mut ToonApp| {
             let ctx = ui.ctx().clone();
             app.tick(&ctx);
@@ -158,7 +158,7 @@ fn one_ease_goes_on_every_chosen_key_and_typed_handles_are_clamped() {
 fn the_panel_without_pegs_says_what_to_do() {
     let ctx = egui::Context::default();
     let app = ToonApp::with_context(&ctx, Cli::default()).without_autosave();
-    let mut h = Harness::builder().with_size(egui::vec2(1500.0, 1100.0)).with_accessibility_check(true).build_ui_state(
+    let mut h = crate::framework::kittest().with_size(egui::vec2(1500.0, 1100.0)).with_accessibility_check(true).build_ui_state(
         |ui, app: &mut ToonApp| {
             let ctx = ui.ctx().clone();
             app.tick(&ctx);

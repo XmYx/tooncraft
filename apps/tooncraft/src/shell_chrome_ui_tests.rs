@@ -15,7 +15,7 @@ use crate::workspaces::Kind;
 fn harness() -> Harness<'static, ToonApp> {
     let ctx = egui::Context::default();
     let app = ToonApp::with_context(&ctx, Cli::default()).without_autosave();
-    let mut h = Harness::builder().with_size(vec2(1700.0, 1050.0)).with_accessibility_check(true).with_max_steps(8).build_ui_state(
+    let mut h = crate::framework::kittest().with_size(vec2(1700.0, 1050.0)).with_accessibility_check(true).with_max_steps(8).build_ui_state(
         |ui, app: &mut ToonApp| {
             let ctx = ui.ctx().clone();
             app.tick(&ctx);
@@ -332,10 +332,11 @@ fn workspace_changes_made_before_quitting_are_kept() {
 #[test]
 fn every_shown_tab_has_room_for_its_glyph() {
     let h = harness();
-    // the glyph is painted over the tab craft-ui laid out; its id has to match
+    // the dock paints the panel's glyph in its tab, beside the name
     // (the canvas stands alone, with no tab strip)
+    assert!(crate::panel_chrome::tab_rect(h.state(), Pane::Canvas).is_none());
     for pane in [Pane::Timeline, Pane::Colour, Pane::Layers] {
-        let r = crate::panel_chrome::tab_rect(&h.ctx, pane).unwrap_or_else(|| panic!("{pane:?} has a tab"));
+        let r = crate::panel_chrome::tab_rect(h.state(), pane).unwrap_or_else(|| panic!("{pane:?} has a tab"));
         assert!(r.width() > 20.0 + crate::theme::metrics::ICON, "{pane:?}: {r:?}");
     }
     // the tab's accessible name is still the panel's name

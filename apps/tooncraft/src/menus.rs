@@ -90,7 +90,7 @@ mod tests {
     fn harness() -> Harness<'static, ToonApp> {
         let ctx = egui::Context::default();
         let app = ToonApp::with_context(&ctx, Cli::default()).without_autosave();
-        let mut h = Harness::builder().with_size(egui::vec2(500.0, 400.0)).with_accessibility_check(true).build_ui_state(
+        let mut h = crate::framework::kittest().with_size(egui::vec2(500.0, 400.0)).with_accessibility_check(true).build_ui_state(
             |ui, app: &mut ToonApp| {
                 let r = ui.button("Menu");
                 egui::Popup::context_menu(&r).show(|ui| {
