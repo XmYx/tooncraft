@@ -49,9 +49,9 @@ tooncraft --demo
   symmetry and rulers. Right-click a toggle for its settings.
 - **Timeline** at the bottom, with the transport, loop and speed controls in its header.
 - **Panels** on the right, in tab stacks. Drag a tab onto another stack to tab it or onto a side to
-  split. Right-click a tab for Float, Move Panel To and Close Panel. The `⋯` button at the start of
-  each stack holds the panel's own commands, Float, Move To, Close and Reset Panel. In a narrow
-  stack the tabs shrink to their first letters before the rest move into the overflow menu.
+  split. The panel menu, from the button at the end of each tab strip or a right-click on a tab,
+  holds the shown panel's own commands and Reset Panel, then Float, Move Panel To and Close. In a
+  narrow stack the tabs shrink to their first letters before the rest move into the overflow menu.
 
 ### The look
 
