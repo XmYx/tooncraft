@@ -788,6 +788,9 @@ fn guides_canvas_size_onion_outlines_and_workspaces() {
     h.run();
     h.get_by_label("View").click();
     h.run();
+    // the guides are in the View menu's Overlays part
+    h.get_by_label("Overlays").click();
+    h.run();
     h.get(By::new().role(egui::Role::CheckBox).label("Field Guide")).click();
     h.run();
     assert!(h.state().canvas_ui.field_guide);

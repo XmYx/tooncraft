@@ -1,7 +1,9 @@
-//! One Export dialog for every format: Format, Range (whole shot, selected frames, current frame,
-//! or from–to), Size (full, half, a quarter), the paper, and the format's own options (GIF loop,
-//! frame-number digits for sequences). The choices are remembered per shot for the session. The
-//! File ▸ Export entries open it with their format chosen.
+//! One Export dialog for every format: Format (grouped by kind), Range (whole shot, the loop
+//! range, selected frames, current frame, or from–to), Size (full down to an eighth), whether the
+//! camera films it, the paper, and the format's own options (GIF loop, frame-number digits for
+//! sequences, quality for JPEG and lossy WebP). The choices are remembered per shot for the
+//! session. The File ▸ Export entries open it with their format chosen; Export Again repeats the
+//! last export without the dialog (`render.rs`).
 
 use std::collections::HashMap;
 
@@ -41,6 +43,48 @@ pub fn formats() -> Vec<(&'static str, String)> {
     ]
 }
 
+/// The kinds the Format list groups the formats by, in its order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    Video,
+    Animated,
+    Sequence,
+    Layers,
+    Frame,
+    Print,
+}
+
+impl Group {
+    pub const ALL: [Group; 6] = [Group::Video, Group::Animated, Group::Sequence, Group::Layers, Group::Frame, Group::Print];
+
+    pub fn label(self) -> String {
+        match self {
+            Group::Video => tl!("Video"),
+            Group::Animated => tl!("Animated picture"),
+            Group::Sequence => tl!("Picture sequence"),
+            Group::Layers => tl!("Layers and other apps"),
+            Group::Frame => tl!("This frame"),
+            Group::Print => tl!("Print"),
+        }
+        .to_string()
+    }
+}
+
+/// The group of the format `kind`.
+pub fn group(kind: &str) -> Group {
+    match kind {
+        "mp4" | "mp4-hevc" | "mp4-av1" | "mov" | "prores4444" | "prores422" => Group::Video,
+        "gif" | "apng" | "webp" | "webp-lossy" => Group::Animated,
+        "png" | "tga" | "tiff" | "jpeg" | "exr" | "exr-layers" => Group::Sequence,
+        "layers" | "scene" | "psd-frames" | "psb-frames" | "levels" => Group::Layers,
+        "sheet-pdf" | "frames-pdf" => Group::Print,
+        _ => Group::Frame,
+    }
+}
+
+/// The output sizes offered: the canvas size divided by each.
+pub const SCALES: [u32; 5] = [1, 2, 3, 4, 8];
+
 /// What a format can take.
 pub struct Caps {
     /// A range of frames (otherwise the current frame or the whole sheet).
@@ -51,6 +95,8 @@ pub struct Caps {
     pub digits: bool,
     /// Printed on paper: a paper size (and, for frames, how many to a page).
     pub print: bool,
+    /// A quality for its lossy pictures.
+    pub quality: bool,
 }
 
 pub fn caps(kind: &str) -> Caps {
@@ -64,12 +110,15 @@ pub fn caps(kind: &str) -> Caps {
         gif_loop: kind == "gif",
         digits: matches!(kind, "png" | "tga" | "tiff" | "jpeg" | "exr" | "exr-layers"),
         print: matches!(kind, "sheet-pdf" | "frames-pdf"),
+        quality: matches!(kind, "jpeg" | "webp-lossy"),
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Range {
     Whole,
+    /// The timeline's loop range (in to out); the whole shot when there is none.
+    Loop,
     Selection,
     Current,
     Custom,
@@ -87,6 +136,8 @@ pub struct Dialog {
     pub loop_forever: bool,
     pub digits: u8,
     pub burn_in: bool,
+    /// Quality of lossy pictures, 1 … 100.
+    pub quality: u8,
     /// Paper size for printed sheets and frames.
     pub print_paper: Paper,
     /// Printed frames per page (one of [`PER_PAGE`]).
@@ -105,7 +156,9 @@ pub fn paper_name(p: Paper) -> String {
 pub fn scale_name(s: u32) -> String {
     match s {
         2 => tl!("Half size").to_string(),
+        3 => tl!("A third of the size").to_string(),
         4 => tl!("Quarter size").to_string(),
+        8 => tl!("An eighth of the size").to_string(),
         _ => tl!("Full size").to_string(),
     }
 }
@@ -124,6 +177,7 @@ impl Dialog {
             loop_forever: true,
             digits: 0,
             burn_in: false,
+            quality: app.render.quality(),
             print_paper: Paper::A4,
             per_page: 4,
         }
@@ -134,6 +188,10 @@ impl Dialog {
         let len = app.engine.project.length().max(1);
         let (start, end) = match self.range {
             Range::Whole => (0, len),
+            Range::Loop => match app.tl.range {
+                Some((a, b)) => (a.min(len - 1), b.saturating_add(1).min(len)),
+                None => (0, len),
+            },
             Range::Current => (app.frame.min(len - 1), app.frame.min(len - 1) + 1),
             Range::Selection => {
                 let (_, _, a, b) = app.selection();
@@ -181,8 +239,11 @@ pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
                 .selected_text(current)
                 .width(260.0)
                 .show_ui(ui, |ui| {
-                    for (k, n) in &list {
-                        ui.selectable_value(&mut d.kind, *k, n);
+                    for g in Group::ALL {
+                        ui.weak(g.label());
+                        for (k, n) in list.iter().filter(|(k, _)| group(k) == g) {
+                            ui.selectable_value(&mut d.kind, *k, n);
+                        }
                     }
                 })
                 .response
@@ -193,6 +254,13 @@ pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
             ui.add_enabled_ui(c.range, |ui| {
                 ui.vertical(|ui| {
                     ui.radio_value(&mut d.range, Range::Whole, tlf!("Whole shot (1 to {n})", n = len));
+                    let loop_text = match app.tl.range {
+                        Some((a, b)) => tlf!("Loop range ({a} to {b})", a = a + 1, b = b + 1),
+                        None => tl!("Loop range").to_string(),
+                    };
+                    ui.add_enabled_ui(app.tl.range.is_some(), |ui| {
+                        ui.radio_value(&mut d.range, Range::Loop, loop_text).on_disabled_hover_text(tl!("Set a loop in and out on the timeline's ruler first"))
+                    });
                     ui.add_enabled_ui(app.has_range(), |ui| ui.radio_value(&mut d.range, Range::Selection, tl!("Selected frames")));
                     ui.radio_value(&mut d.range, Range::Current, tl!("This frame"));
                     ui.horizontal(|ui| {
@@ -210,7 +278,7 @@ pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
                 egui::ComboBox::from_id_salt("export-scale")
                     .selected_text(scale_name(d.scale))
                     .show_ui(ui, |ui| {
-                        for s in [1, 2, 4] {
+                        for s in SCALES {
                             ui.selectable_value(&mut d.scale, s, scale_name(s));
                         }
                     })
@@ -218,6 +286,17 @@ pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
                     .labelled_by(l.id);
             });
             ui.end_row();
+            if c.scale {
+                // these formats film the shot as the camera sees it, when the camera is on
+                ui.label("");
+                let index = app.engine.project.camera_index_at(app.frame);
+                let mut through = app.engine.project.camera_by_index(index).is_some_and(|cam| cam.enabled);
+                let tip = tl!("On: the frames are filmed through the camera. Off: the whole canvas, whatever the camera does");
+                if ui.checkbox(&mut through, tl!("Film through the camera")).on_hover_text(tip).changed() {
+                    app.run(tooncraft_engine::Command::SetCamera { enabled: through, camera: index });
+                }
+                ui.end_row();
+            }
             if c.print {
                 let l = ui.label(tl!("Paper"));
                 egui::ComboBox::from_id_salt("export-print-paper")
@@ -259,6 +338,13 @@ pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
                 ui.checkbox(&mut d.loop_forever, tl!("Loop"));
                 ui.end_row();
             }
+            if c.quality {
+                let l = ui.label(tl!("Quality"));
+                ui.add(egui::DragValue::new(&mut d.quality).range(1..=100))
+                    .labelled_by(l.id)
+                    .on_hover_text(tl!("Higher keeps more detail and makes larger files"));
+                ui.end_row();
+            }
             if c.digits {
                 let l = ui.label(tl!("Digits in frame numbers"));
                 ui.add(egui::DragValue::new(&mut d.digits).range(0..=9)).labelled_by(l.id).on_hover_text(tl!("0: four, or more for a long shot"));
@@ -283,6 +369,7 @@ pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
     if go {
         let o = d.options(app);
         app.print = (d.print_paper, d.per_page);
+        app.render.quality = Some(d.quality.clamp(1, 100));
         app.export_with(d.kind, o);
         keep = false;
     }

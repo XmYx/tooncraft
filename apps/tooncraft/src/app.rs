@@ -294,6 +294,8 @@ pub struct ToonApp {
     /// Paper and frames per page for the next printed sheet or frames.
     pub print: (tooncraft_interop::sheet_pdf::Paper, u32),
     pub export_memory: crate::export_dialog::Memory,
+    /// The export under way, with its progress window, and the last one for Export Again.
+    pub render: crate::render::Render,
     /// Find Command.
     pub find: crate::command_search::State,
     /// Shot size and rate presets (built-in and the user's own).
@@ -526,6 +528,7 @@ impl ToonApp {
             export_dialog: None,
             print: (tooncraft_interop::sheet_pdf::Paper::A4, 4),
             export_memory: Default::default(),
+            render: Default::default(),
             find: Default::default(),
             script: Default::default(),
             control: None,
@@ -1446,138 +1449,11 @@ impl ToonApp {
         tooncraft_interop::sheet_pdf::frames(&self.engine.project, paper, start, end, per_page, face.data(), &Self::print_labels()).map_err(|e| e.to_string())
     }
 
-    pub fn export_with(&mut self, kind: &str, o: tooncraft_engine::export::ExportOptions) {
-        use tooncraft_engine::export;
-        let name = self.engine.project.name.clone();
-        let result = match kind {
-            "png" => rfd::FileDialog::new().set_title(tl!("Folder for the PNG frames")).pick_folder().map(|d| {
-                export::png_sequence(&self.engine.project, &d, &name, o, |_| {})
-                    .map(|f| tlf!("Exported {count} frames to {folder}", count = f.len(), folder = d.display()))
-                    .map_err(|e| e.to_string())
-            }),
-            "mp4" => rfd::FileDialog::new()
-                .add_filter("MP4", &["mp4"])
-                .set_file_name(format!("{name}.mp4"))
-                .save_file()
-                .map(|f| export::mp4(&self.engine.project, &f, o, |_| {}).map(|_| tlf!("Exported {file}", file = f.display())).map_err(|e| e.to_string())),
-            "mp4-hevc" | "mp4-av1" | "mov" => {
-                use export::{Container, VideoCodec};
-                let (codec, container, ext) = match kind {
-                    "mp4-hevc" => (VideoCodec::Hevc, Container::Mp4, "mp4"),
-                    "mp4-av1" => (VideoCodec::Av1, Container::Mp4, "mp4"),
-                    _ => (VideoCodec::H264, Container::Mov, "mov"),
-                };
-                rfd::FileDialog::new().add_filter(ext.to_uppercase(), &[ext]).set_file_name(format!("{name}.{ext}")).save_file().map(|f| {
-                    export::video(&self.engine.project, &f, o, codec, container, |_| {})
-                        .map(|_| tlf!("Exported {file}", file = f.display()))
-                        .map_err(|e| e.to_string())
-                })
-            }
-            "apng" => rfd::FileDialog::new()
-                .add_filter("PNG", &["png"])
-                .set_file_name(format!("{name}.png"))
-                .save_file()
-                .map(|f| export::apng(&self.engine.project, &f, o, |_| {}).map(|_| tlf!("Exported {file}", file = f.display())).map_err(|e| e.to_string())),
-            "webp" | "webp-lossy" => rfd::FileDialog::new().add_filter("WebP", &["webp"]).set_file_name(format!("{name}.webp")).save_file().map(|f| {
-                let opt = export::WebpOptions { lossless: kind == "webp", quality: 80 };
-                export::webp_animated(&self.engine.project, &f, o, opt, |_| {}).map(|_| tlf!("Exported {file}", file = f.display())).map_err(|e| e.to_string())
-            }),
-            "webp-frame" => {
-                rfd::FileDialog::new().add_filter("WebP", &["webp"]).set_file_name(format!("{name}-{}.webp", self.frame + 1)).save_file().map(|f| {
-                    export::webp_frame(&self.engine.project, self.frame, &f, export::WebpOptions::default(), o.paper)
-                        .map(|_| tlf!("Exported {file}", file = f.display()))
-                        .map_err(|e| e.to_string())
-                })
-            }
-            "tga" => rfd::FileDialog::new().set_title(tl!("Folder for the TGA frames")).pick_folder().map(|d| {
-                export::tga_sequence(&self.engine.project, &d, &name, o, |_| {})
-                    .map(|f| tlf!("Exported {count} frames to {folder}", count = f.len(), folder = d.display()))
-                    .map_err(|e| e.to_string())
-            }),
-            "otio" => rfd::FileDialog::new().add_filter("OpenTimelineIO", &["otio"]).set_file_name(format!("{name}.otio")).save_file().map(|f| {
-                craft_atomic::atomic_write(&f, tooncraft_interop::otio::to_json(&self.engine.project).as_bytes())
-                    .map(|_| tlf!("Exported {file}", file = f.display()))
-                    .map_err(|e| e.to_string())
-            }),
-            "sheet-pdf" => rfd::FileDialog::new().add_filter("PDF", &["pdf"]).set_file_name(format!("{name} sheet.pdf")).save_file().map(|f| {
-                self.sheet_pdf(self.print.0)
-                    .and_then(|bytes| craft_atomic::atomic_write(&f, &bytes).map_err(|e| e.to_string()))
-                    .map(|_| tlf!("Exported {file}", file = f.display()))
-            }),
-            "frames-pdf" => rfd::FileDialog::new().add_filter("PDF", &["pdf"]).set_file_name(format!("{name} frames.pdf")).save_file().map(|f| {
-                self.frames_pdf(o.start, o.end)
-                    .and_then(|bytes| craft_atomic::atomic_write(&f, &bytes).map_err(|e| e.to_string()))
-                    .map(|_| tlf!("Exported {file}", file = f.display()))
-            }),
-            "jpeg" => rfd::FileDialog::new().set_title(tl!("Folder for the JPEG frames")).pick_folder().map(|d| {
-                export::jpeg_sequence(&self.engine.project, &d, &name, o, 90, |_| {})
-                    .map(|f| tlf!("Exported {count} frames to {folder}", count = f.len(), folder = d.display()))
-                    .map_err(|e| e.to_string())
-            }),
-            "exr" => rfd::FileDialog::new().set_title(tl!("Folder for the OpenEXR frames")).pick_folder().map(|d| {
-                export::exr_sequence(&self.engine.project, &d, &name, o, |_| {})
-                    .map(|f| tlf!("Exported {count} frames to {folder}", count = f.len(), folder = d.display()))
-                    .map_err(|e| e.to_string())
-            }),
-            "exr-layers" => rfd::FileDialog::new().set_title(tl!("Folder for the layered OpenEXR frames")).pick_folder().map(|d| {
-                export::exr_layered_sequence(&self.engine.project, &d, &name, o, |_| {})
-                    .map(|f| tlf!("Exported {count} frames to {folder}", count = f.len(), folder = d.display()))
-                    .map_err(|e| e.to_string())
-            }),
-            "tiff" => rfd::FileDialog::new().set_title(tl!("Folder for the TIFF frames")).pick_folder().map(|d| {
-                export::tiff_sequence(&self.engine.project, &d, &name, o, |_| {})
-                    .map(|f| tlf!("Exported {count} frames to {folder}", count = f.len(), folder = d.display()))
-                    .map_err(|e| e.to_string())
-            }),
-            "psd-frames" | "psb-frames" => {
-                let ext = if kind == "psb-frames" { "psb" } else { "psd" };
-                rfd::FileDialog::new().add_filter("PSD", &[ext]).set_file_name(format!("{name}.{ext}")).save_file().map(|f| {
-                    tooncraft_interop::psd::export_frames(&self.engine.project, o.start, o.end, kind == "psb-frames")
-                        .map_err(|e| e.to_string())
-                        .and_then(|b| std::fs::write(&f, b).map_err(|e| e.to_string()))
-                        .map(|_| tlf!("Exported {file}", file = f.display()))
-                })
-            }
-            "prores4444" | "prores422" => rfd::FileDialog::new().add_filter("MOV", &["mov"]).set_file_name(format!("{name}.mov")).save_file().map(|f| {
-                tooncraft_interop::prores::export_mov(&self.engine.project, &f, o.start, o.end, kind == "prores4444")
-                    .map(|_| tlf!("Exported {file}", file = f.display()))
-                    .map_err(|e| e.to_string())
-            }),
-            "layers" => rfd::FileDialog::new().set_title(tl!("Folder for the layer sequences")).pick_folder().map(|d| {
-                tooncraft_interop::layer_sequences::export(&self.engine.project, &d, o.start, o.end, |_| {})
-                    .map(|f| tlf!("Exported {count} files to {folder}", count = f.len(), folder = d.display()))
-                    .map_err(|e| e.to_string())
-            }),
-            "scene" => rfd::FileDialog::new().set_title(tl!("Folder for the scene")).pick_folder().map(|d| {
-                tooncraft_interop::scene::export(&self.engine.project, &d, o.start, o.end, |_| {})
-                    .map(|f| tlf!("Exported the scene, {count} files, to {folder}", count = f.len(), folder = d.display()))
-                    .map_err(|e| e.to_string())
-            }),
-            "levels" => rfd::FileDialog::new().set_title(tl!("Folder for the exposure sheet and drawings")).pick_folder().map(|d| {
-                tooncraft_interop::levels::export(&self.engine.project, &d)
-                    .map(|f| tlf!("Exported {count} files to {folder}", count = f.len(), folder = d.display()))
-                    .map_err(|e| e.to_string())
-            }),
-            "psd" => rfd::FileDialog::new().add_filter("PSD", &["psd"]).set_file_name(format!("{name}-{}.psd", self.frame + 1)).save_file().map(|f| {
-                tooncraft_interop::psd::export_frame(&self.engine.project, self.frame)
-                    .map_err(|e| e.to_string())
-                    .and_then(|b| std::fs::write(&f, b).map_err(|e| e.to_string()))
-                    .map(|_| tlf!("Exported {file}", file = f.display()))
-            }),
-            "gif" => rfd::FileDialog::new()
-                .add_filter("GIF", &["gif"])
-                .set_file_name(format!("{name}.gif"))
-                .save_file()
-                .map(|f| export::gif(&self.engine.project, &f, o, |_| {}).map(|_| tlf!("Exported {file}", file = f.display())).map_err(|e| e.to_string())),
-            _ => rfd::FileDialog::new().add_filter("OpenRaster", &["ora"]).set_file_name(format!("{name}-{}.ora", self.frame + 1)).save_file().map(|f| {
-                export::ora_frame(&self.engine.project, self.frame, &f).map(|_| tlf!("Exported {file}", file = f.display())).map_err(|e| e.to_string())
-            }),
-        };
-        match result {
-            Some(Ok(s)) => self.set_status(s),
-            Some(Err(e)) => self.set_status(tlf!("Export failed: {error}", error = e)),
-            None => {}
-        }
+    /// Export `kind` (an id of `export_dialog::formats`, or "otio") with `o`: ask where to
+    /// write, then write, off the UI thread for anything that renders a range of frames
+    /// (`render.rs`).
+    pub fn export_with(&mut self, kind: &'static str, o: tooncraft_engine::export::ExportOptions) {
+        crate::render::export(self, kind, o);
     }
 
     fn autosave_tick(&mut self) {
@@ -1787,15 +1663,23 @@ impl ToonApp {
         self.textures.begin_frame();
         crate::framework::return_window_escape(&ctx);
         // the Keyboard Shortcuts dialog is modal: its recorder takes the keys, and none runs a command
-        if self.shortcuts_state.is_none() {
+        // and while an export runs the shot is not edited: its window has the keyboard
+        if self.shortcuts_state.is_none() && !self.render.busy() {
             self.shortcuts(&ctx);
         }
         crate::context_menus::frame(self, &ctx);
-        egui::Panel::top("top-bar").exact_size(crate::top_bar::HEIGHT).show(ui, |ui| crate::top_bar::show(self, ui));
-        egui::Panel::top("tool-options").min_size(crate::tool_options::HEIGHT).show(ui, |ui| crate::tool_options::show(self, ui));
-        egui::Panel::bottom("status").show(ui, |ui| crate::status_strip::show(self, ui));
-        egui::Panel::left("tools").exact_size(crate::tool_rail::WIDTH).resizable(false).show(ui, |ui| crate::tool_rail::show(self, ui));
-        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| crate::dock::show(self, ui));
+        if self.canvas_ui.canvas_only {
+            // View ▸ Canvas Only: the canvas and its header alone; its key, the header's button and
+            // Find Command bring the rest back
+            let fill = crate::theme::palette(self.light_theme).panel;
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(fill)).show(ui, |ui| (crate::panel_views::view(Pane::Canvas).ui)(self, ui));
+        } else {
+            egui::Panel::top("top-bar").exact_size(crate::top_bar::HEIGHT).show(ui, |ui| crate::top_bar::show(self, ui));
+            egui::Panel::top("tool-options").min_size(crate::tool_options::HEIGHT).show(ui, |ui| crate::tool_options::show(self, ui));
+            egui::Panel::bottom("status").show(ui, |ui| crate::status_strip::show(self, ui));
+            egui::Panel::left("tools").exact_size(crate::tool_rail::WIDTH).resizable(false).show(ui, |ui| crate::tool_rail::show(self, ui));
+            egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| crate::dock::show(self, ui));
+        }
         self.dialogs(&ctx);
         crate::keys::dialog(self, ui);
         self.textures.end_frame();
@@ -1844,7 +1728,7 @@ impl ToonApp {
                     }
                     crate::pipeline::import_items(self, ui);
                 });
-                crate::menus::context(ui, self, &["file.import_sound", "file.remove_sound", "file.export"]);
+                crate::menus::context(ui, self, &["file.import_sound", "file.remove_sound", "file.export", "file.export_again"]);
                 ui.menu_button(tl!("Export"), |ui| {
                     crate::menus::item(ui, self, "rig.export_3d");
                     if ui.button(tl!("Video (MP4, H.264)…")).clicked() {
@@ -1995,9 +1879,30 @@ impl ToonApp {
                         "view.vector_lines",
                         "view.soft_proof",
                         crate::menus::SEP,
+                        "view.canvas_only",
+                        "view.full_screen",
                         "view.light_theme",
                     ],
                 );
+                ui.menu_button(tl!("Overlays"), |ui| {
+                    crate::menus::context(
+                        ui,
+                        self,
+                        &[
+                            "view.overlays",
+                            crate::menus::SEP,
+                            "view.camera_frame",
+                            "view.camera_mask",
+                            "view.thirds",
+                            "view.centre_mark",
+                            "view.safe_areas",
+                            "view.field_guide",
+                            crate::menus::SEP,
+                            "view.pixel_grid",
+                            "view.checker",
+                        ],
+                    );
+                });
                 crate::canvas_tools::view_menu(self, ui);
                 crate::menus::item(ui, self, "view.reset_panels");
             });
@@ -2227,6 +2132,7 @@ impl ToonApp {
         crate::import_dialog::window(self, ctx);
         crate::video_dialog::window(self, ctx);
         crate::export_dialog::window(self, ctx);
+        crate::render::window(self, ctx);
         crate::colour_tools::picker_window(self, ctx);
         crate::reference_viewer::window(self, ctx);
         crate::preferences::window(self, ctx);

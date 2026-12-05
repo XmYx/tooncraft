@@ -19,6 +19,11 @@ const MAX_WORKSPACES: usize = 64;
 pub struct CanvasUi {
     pub field_guide: bool,
     pub safe_areas: bool,
+    /// Canvas Only: the canvas and its header fill the window (the bars, the tool rail and the
+    /// other panels are hidden) until it is switched off. For the session.
+    pub canvas_only: bool,
+    /// Full Screen, as last asked of the window. For the session.
+    pub full_screen: bool,
     /// The Canvas Size dialog: width, height, anchor (column, row: 0 … 2).
     pub resize: Option<(u32, u32, (u8, u8))>,
     /// Saved workspaces by name.
@@ -32,7 +37,7 @@ impl CanvasUi {
     pub fn new(persist: bool) -> Self {
         let store = if persist { crate::keys::overrides_path().and_then(|p| p.parent().map(|d| d.join("workspaces.json"))) } else { None };
         let workspaces = store.as_ref().and_then(|p| std::fs::read(p).ok()).map(|b| parse(&b)).unwrap_or_default();
-        Self { field_guide: false, safe_areas: false, resize: None, workspaces, store }
+        Self { field_guide: false, safe_areas: false, canvas_only: false, full_screen: false, resize: None, workspaces, store }
     }
 
     fn save(&self) -> Result<(), String> {
@@ -130,10 +135,9 @@ pub fn layout_by_name(name: &str) -> Option<Layout<Pane>> {
     })
 }
 
-/// View menu entries (guides, canvas size). Workspaces are in Window ▸ Workspace.
+/// View menu entry: the canvas size (the guides are registry commands in the menu's Overlays
+/// part). Workspaces are in Window ▸ Workspace.
 pub fn view_menu(app: &mut ToonApp, ui: &mut egui::Ui) {
-    ui.checkbox(&mut app.canvas_ui.field_guide, tl!("Field Guide"));
-    ui.checkbox(&mut app.canvas_ui.safe_areas, tl!("Safe Areas"));
     if ui.button(tl!("Canvas Size…")).clicked() {
         app.canvas_ui.resize = Some((app.engine.project.width(), app.engine.project.height(), (1, 1)));
     }
@@ -245,9 +249,12 @@ pub fn draw_guides(app: &ToonApp, painter: &egui::Painter, screen: impl Fn(f32, 
         painter.line_segment([screen(cx, cy - arm), screen(cx, cy + arm)], Stroke::new(1.5, strong));
     }
     if app.canvas_ui.safe_areas {
+        // inside the frame the camera films (the whole canvas when exports do not go through it)
+        let frame = crate::view_options::frame_quad(app);
+        let inset = |share: f32| crate::view_options::quad_inset(&frame, share).map(|(x, y)| screen(x, y)).to_vec();
         let c = Color32::from_rgba_unmultiplied(220, 120, 40, 170);
-        painter.add(egui::Shape::closed_line(rect(guides::centred(w, h, guides::ACTION_SAFE)), Stroke::new(1.0, c)));
-        let mut title = rect(guides::centred(w, h, guides::TITLE_SAFE));
+        painter.add(egui::Shape::closed_line(inset(guides::ACTION_SAFE), Stroke::new(1.0, c)));
+        let mut title = inset(guides::TITLE_SAFE);
         if let Some(first) = title.first().copied() {
             title.push(first);
         }
