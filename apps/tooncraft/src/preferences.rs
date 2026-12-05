@@ -83,6 +83,8 @@ pub struct Prefs {
     pub plugins_enabled: Vec<String>,
     /// The tool script in each command slot (`script.slot_1`…), by key; "" for an empty slot.
     pub script_slots: Vec<String>,
+    /// What the canvas shows around and over the picture (View ▸ Overlays, the canvas header).
+    pub view: crate::view_options::ViewOptions,
 }
 
 pub const AUTOSAVE_RANGE: (u32, u32) = (10, 900);
@@ -124,6 +126,7 @@ impl Default for Prefs {
             display_profile_file: String::new(),
             plugins_enabled: Vec::new(),
             script_slots: Vec::new(),
+            view: Default::default(),
         }
     }
 }
@@ -158,6 +161,7 @@ impl Prefs {
             name: self.name.trim().chars().filter(|c| !c.is_control()).take(tooncraft_doc::review::MAX_AUTHOR).collect(),
             asset_folder: self.asset_folder.trim().chars().filter(|c| !c.is_control()).take(4096).collect(),
             theme: crate::theme::theme_def(&self.theme).map(|t| t.id.as_str().to_string()).unwrap_or(d.theme),
+            view: self.view.sanitized(),
             ..self
         }
     }

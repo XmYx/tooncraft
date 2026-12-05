@@ -53,7 +53,8 @@ Options:
                              its output and view the last (comma-separated catalogue ids such as
                              effect:glow, transform, mask-luma; see Compositing ▸ Add node)
   --context-menu <TARGET>    open a right-click menu (for screenshots): canvas, selection, cell, ruler,
-                             layer, tool, tab, swatch, brush, library, onion
+                             layer, tool, tab, swatch, brush, library, onion, view (the canvas header's
+                             View Options)
   -h, --help                 print this help
   -V, --version              print the version
 ";
@@ -135,7 +136,7 @@ pub const OPEN_NAMES: [&str; 19] = [
     "script-tools",
 ];
 /// The right-click menus `--context-menu` knows.
-pub const CONTEXT_MENU_NAMES: [&str; 11] = ["canvas", "selection", "cell", "ruler", "layer", "tool", "tab", "swatch", "brush", "library", "onion"];
+pub const CONTEXT_MENU_NAMES: [&str; 12] = ["canvas", "selection", "cell", "ruler", "layer", "tool", "tab", "swatch", "brush", "library", "onion", "view"];
 /// The layouts `--layout` knows.
 pub const LAYOUT_NAMES: [&str; 6] = ["drawing", "timing", "ink-paint", "sheet", "scripting", "compositing"];
 

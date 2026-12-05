@@ -159,6 +159,7 @@ mod quick_mask_ui_tests;
 mod reference_viewer;
 #[cfg(test)]
 mod reference_viewer_ui_tests;
+mod render;
 mod review_ui;
 #[cfg(test)]
 mod review_ui_tests;
@@ -205,6 +206,10 @@ mod tablet;
 #[cfg(test)]
 mod tc3_anim_ui_tests;
 #[cfg(test)]
+mod tcqol_render_ui_tests;
+#[cfg(test)]
+mod tcqol_view_ui_tests;
+#[cfg(test)]
 mod tcui_time_ui_tests;
 mod text_tool;
 #[cfg(test)]
@@ -244,6 +249,7 @@ mod vector_layers_ui_tests;
 mod vector_ui_tests;
 mod video_dialog;
 mod view;
+mod view_options;
 mod views;
 #[cfg(test)]
 mod views_ui_tests;

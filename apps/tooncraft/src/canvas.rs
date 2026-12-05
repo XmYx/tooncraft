@@ -1034,8 +1034,10 @@ pub fn show_as(app: &mut ToonApp, ui: &mut egui::Ui, id: egui::Id, main: bool, o
     // ----- drawing -----
     let pal = crate::theme::palette(app.light_theme);
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 0.0, pal.workspace);
+    painter.rect_filled(rect, 0.0, crate::view_options::backdrop(app, pal.workspace));
     let c = Ctx { painter: &painter, view: app.view, rect, size };
+    // View ▸ Show Overlays: off leaves the picture alone (the tools' own handles stay)
+    let overlays = crate::view_options::options(app).overlays;
     let corners = paint_layers(app, &ui.ctx().clone(), &c, only_current.then_some(app.layer), true);
     // canvas edge
     painter.add(Shape::closed_line(corners.to_vec(), Stroke::new(1.0, Color32::from_black_alpha(120))));
@@ -1076,7 +1078,10 @@ pub fn show_as(app: &mut ToonApp, ui: &mut egui::Ui, id: egui::Id, main: bool, o
         let line: Vec<Pos2> = pts.iter().step_by(2).map(|s| c.screen(s.x, s.y)).collect();
         painter.add(Shape::line(line, Stroke::new(1.5, pal.accent)));
     }
-    crate::canvas_tools::draw_guides(app, &painter, |x, y| c.screen(x, y));
+    if overlays {
+        crate::view_options::overlay(app, &painter, rect, &|x, y| c.screen(x, y));
+        crate::canvas_tools::draw_guides(app, &painter, |x, y| c.screen(x, y));
+    }
     crate::pegs::draw_path(app, &painter, |x, y| c.screen(x, y), pal.accent);
     if app.tool == Tool::Transform {
         crate::peg_transform::overlay(app, &painter, &|x, y| c.screen(x, y), pal.accent, pal.panel);
@@ -1098,7 +1103,7 @@ pub fn show_as(app: &mut ToonApp, ui: &mut egui::Ui, id: egui::Id, main: bool, o
             (Some(p), Some(d)) if d.camera == index => p,
             _ => own,
         };
-        if !app.show_camera || (cam.keys.is_empty() && cam.shakes.is_empty() && cam.turns.is_empty()) {
+        if !overlays || !app.show_camera || (cam.keys.is_empty() && cam.shakes.is_empty() && cam.turns.is_empty()) {
             continue;
         }
         let (w, h) = (app.engine.project.width(), app.engine.project.height());
@@ -1166,10 +1171,16 @@ fn paint_layers(app: &mut ToonApp, ctx: &egui::Context, c: &Ctx, only: Option<us
     let corners = [c.screen(0.0, 0.0), c.screen(size.x, 0.0), c.screen(size.x, size.y), c.screen(0.0, size.y)];
     let shadow: Vec<Pos2> = corners.iter().map(|p| *p + vec2(3.0, 4.0)).collect();
     c.painter.add(Shape::convex_polygon(shadow, Color32::from_black_alpha(90), Stroke::NONE));
-    let pc = crate::colour_manage::shown_rgb(app, app.engine.project.paper.color);
-    c.painter.add(Shape::convex_polygon(corners.to_vec(), Color32::from_rgb(pc[0], pc[1], pc[2]), Stroke::NONE));
+    // View ▸ Transparency Checker: squares in place of the paper, so what is not painted shows
+    let checker = crate::view_options::options(app).checker;
+    if checker {
+        crate::view_options::checker(c.painter, &corners, size);
+    } else {
+        let pc = crate::colour_manage::shown_rgb(app, app.engine.project.paper.color);
+        c.painter.add(Shape::convex_polygon(corners.to_vec(), Color32::from_rgb(pc[0], pc[1], pc[2]), Stroke::NONE));
+    }
     // the paper's texture, one repeating tile stretched over the paper with wrapping UVs
-    if let Some(tex) = app.textures.paper(ctx, &app.engine.project) {
+    if !checker && let Some(tex) = app.textures.paper(ctx, &app.engine.project) {
         let n = tooncraft_doc::PAPER_TILE as f32;
         let uv = [pos2(0.0, 0.0), pos2(size.x / n, 0.0), pos2(size.x / n, size.y / n), pos2(0.0, size.y / n)];
         let mut mesh = egui::Mesh::with_texture(tex);

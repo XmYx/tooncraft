@@ -14,6 +14,36 @@ pub enum ExportError {
     Encode(String),
     #[error("the frame range {0}…{1} is empty or outside the shot")]
     Range(u32, u32),
+    #[error("the export was cancelled")]
+    Cancelled,
+}
+
+/// A cooperative cancel for long exports. An export checks the cancel request of the thread it
+/// runs on before it renders each frame and stops with [`ExportError::Cancelled`]; what it wrote
+/// until then stays (the frames of a sequence), and a file written in one piece is not written.
+pub mod cancel {
+    use std::cell::RefCell;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    thread_local! {
+        static REQUEST: RefCell<Option<Arc<AtomicBool>>> = const { RefCell::new(None) };
+    }
+
+    /// Run `f` with `flag` as this thread's cancel request: an export inside `f` stops before its
+    /// next frame once `flag` is set (from any thread). The thread's earlier request, if it had
+    /// one, is back when `f` returns.
+    pub fn scope<T>(flag: Arc<AtomicBool>, f: impl FnOnce() -> T) -> T {
+        let before = REQUEST.replace(Some(flag));
+        let out = f();
+        REQUEST.set(before);
+        out
+    }
+
+    /// Whether this thread's export has been asked to stop.
+    pub fn requested() -> bool {
+        REQUEST.with_borrow(|r| r.as_ref().is_some_and(|flag| flag.load(Ordering::Relaxed)))
+    }
 }
 
 pub type Result<T> = std::result::Result<T, ExportError>;
@@ -65,19 +95,23 @@ impl ExportOptions {
         (p.width().div_ceil(s).max(1), p.height().div_ceil(s).max(1))
     }
 
-    /// Frame `f` through the camera, at the output size.
-    fn render(&self, p: &Project, f: u32, paper: bool) -> tooncraft_raster::RgbaImage {
+    /// Frame `f` through the camera, at the output size; [`ExportError::Cancelled`] when this
+    /// thread's export has been asked to stop ([`cancel`]).
+    fn render(&self, p: &Project, f: u32, paper: bool) -> Result<tooncraft_raster::RgbaImage> {
         self.render_at(p, f, paper, false)
     }
 
     /// [`Self::render`], with 16 bits per channel when `deep` (and the shot has them, at full size).
-    fn render_at(&self, p: &Project, f: u32, paper: bool, deep: bool) -> tooncraft_raster::RgbaImage {
+    fn render_at(&self, p: &Project, f: u32, paper: bool, deep: bool) -> Result<tooncraft_raster::RgbaImage> {
+        if cancel::requested() {
+            return Err(ExportError::Cancelled);
+        }
         let deep = deep && p.is_deep() && self.scale <= 1;
         let mut img = tooncraft_doc::render_camera(p, f, RenderOptions { paper, deep, ..Default::default() }).reduced(self.scale.clamp(1, MAX_SCALE));
         if self.burn_in {
             crate::burnin::stamp(&mut img, &crate::burnin::text_for(p, f));
         }
-        img
+        Ok(img)
     }
 
     /// Digits for the frame numbers of a sequence.
@@ -95,7 +129,7 @@ pub fn png_sequence(p: &Project, dir: &Path, prefix: &str, o: ExportOptions, mut
     let digits = o.digit_count();
     let mut out = Vec::new();
     for f in o.start..o.end {
-        let img = o.render_at(p, f, o.paper, true);
+        let img = o.render_at(p, f, o.paper, true)?;
         let png = if img.is_deep() {
             craft_image_codecs::encode(&deep_image(p, &img, true)?, craft_image_codecs::Format::Png, &Default::default()).map_err(codec_err)?
         } else {
@@ -125,7 +159,7 @@ pub fn gif(p: &Project, path: &Path, o: ExportOptions, mut progress: impl FnMut(
     let (ow, oh) = o.size(p);
     let mut w = craft_gif::write::AnimationWriter::new(Vec::new(), ow, oh, opts).map_err(|e| ExportError::Encode(e.to_string()))?;
     for (i, f) in (o.start..o.end).enumerate() {
-        let img = o.render(p, f, o.paper);
+        let img = o.render(p, f, o.paper)?;
         let straight = img.to_straight();
         let delay_cs = delays.get(i).copied().unwrap_or(4);
         w.write_frame(craft_gif::write::RgbaFrame { pixels: &straight, delay_cs }).map_err(|e| ExportError::Encode(e.to_string()))?;
@@ -363,7 +397,7 @@ pub fn video(p: &Project, path: &Path, o: ExportOptions, codec: VideoCodec, cont
             Ok(())
         };
         for (i, f) in (o.start..o.end).enumerate() {
-            let img = o.render(p, f, true);
+            let img = o.render(p, f, true).map_err(io)?;
             let (y, u, v) = to_yuv420(&img, w, h);
             let coded = enc.encode(&y, &u, &v, w, i as i64).map_err(io)?;
             write(&mut mux, coded)?;
@@ -422,7 +456,7 @@ pub fn apng(p: &Project, path: &Path, o: ExportOptions, mut progress: impl FnMut
     let delays = gif_delays(p.fps(), o.end - o.start);
     let mut payloads = Vec::new();
     for f in o.start..o.end {
-        let img = o.render(p, f, o.paper);
+        let img = o.render(p, f, o.paper)?;
         let png = tooncraft_format::encode_png(&img).map_err(|e| ExportError::Encode(e.to_string()))?;
         payloads.push(idat(&png).ok_or_else(|| ExportError::Encode("PNG without image data".into()))?);
         progress(f);
@@ -455,6 +489,41 @@ mod tests {
         assert_eq!(d.iter().map(|v| *v as u32).sum::<u32>(), 100);
         assert_eq!(gif_delays(24, 24).iter().map(|v| *v as u32).sum::<u32>(), 100);
         assert!(gif_delays(100, 5).iter().all(|d| *d >= 2), "browsers slow down delays under 2 cs");
+    }
+
+    #[test]
+    fn a_cancel_request_stops_an_export_before_its_next_frame() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let e = crate::demo::demo(64, 36).unwrap();
+        let (dir, _gone) = crate::tests::scratch_dir("export-cancel");
+        let o = ExportOptions { start: 0, end: 4, ..ExportOptions::whole(&e.project) };
+        // asked before it starts: nothing is written
+        let flag = Arc::new(AtomicBool::new(true));
+        let out = cancel::scope(flag.clone(), || png_sequence(&e.project, &dir, "stop", o, |_| {}));
+        assert!(matches!(out, Err(ExportError::Cancelled)), "{out:?}");
+        assert!(!dir.join("stop_0001.png").exists());
+        // asked after the second frame: two frames stay, the third is not rendered
+        flag.store(false, Ordering::Relaxed);
+        let mut seen = Vec::new();
+        let out = cancel::scope(flag.clone(), || {
+            png_sequence(&e.project, &dir, "part", o, |f| {
+                seen.push(f);
+                if f == 1 {
+                    flag.store(true, Ordering::Relaxed);
+                }
+            })
+        });
+        assert!(matches!(out, Err(ExportError::Cancelled)));
+        assert_eq!(seen, [0, 1]);
+        assert!(dir.join("part_0002.png").exists() && !dir.join("part_0003.png").exists());
+        // the request ends with its scope: the same thread exports again
+        assert!(!cancel::requested());
+        assert_eq!(png_sequence(&e.project, &dir, "all", o, |_| {}).unwrap().len(), 4);
+        // and an export elsewhere is not stopped by this thread's request
+        flag.store(true, Ordering::Relaxed);
+        let other = cancel::scope(flag, || std::thread::scope(|s| s.spawn(cancel::requested).join().unwrap()));
+        assert!(!other, "the request is per thread");
     }
 }
 
@@ -585,7 +654,7 @@ pub fn webp_animated(p: &Project, path: &Path, o: ExportOptions, opt: WebpOption
     let mut bytes = 0usize;
     let mut any_alpha = false;
     for (i, f) in (o.start..o.end).enumerate() {
-        let img = o.render(p, f, o.paper);
+        let img = o.render(p, f, o.paper)?;
         let rgba = img.to_straight();
         let ms = delays.get(i).copied().unwrap_or(42);
         if last.as_deref() == Some(rgba.as_slice())
@@ -673,7 +742,7 @@ fn frame_files_at(
     let digits = o.digit_count();
     let mut out = Vec::new();
     for f in o.start..o.end {
-        let img = o.render_at(p, f, o.paper, deep);
+        let img = o.render_at(p, f, o.paper, deep)?;
         let bytes = encode(&img, !o.paper)?;
         let path = dir.join(format!("{prefix}_{:0digits$}.{ext}", f + 1));
         craft_atomic::atomic_write(&path, &bytes).map_err(|e| ExportError::Io(path.display().to_string(), e))?;
@@ -738,7 +807,7 @@ pub fn exr_layered_sequence(p: &Project, dir: &Path, prefix: &str, o: ExportOpti
     let linear = srgb_to_linear_table();
     let mut out = Vec::new();
     for f in o.start..o.end {
-        let mut channels = exr_channels("", &o.render(p, f, o.paper), &linear);
+        let mut channels = exr_channels("", &o.render(p, f, o.paper)?, &linear);
         for (i, name) in names.iter().enumerate() {
             let Some(name) = name else { continue };
             let img = tooncraft_doc::render_camera(p, f, RenderOptions { paper: false, only_layer: Some(i), ..Default::default() })
