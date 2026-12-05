@@ -1,7 +1,7 @@
 # ToonCraft user guide
 
 This guide walks through ToonCraft by task: what to click, where it lives and what to expect. It
-covers version 0.4.0. Where a feature has a limit, the guide says so; the full per-feature record,
+covers version 0.5.0. Where a feature has a limit, the guide says so; the full per-feature record,
 with every limit, is [target-app-parity.md](target-app-parity.md).
 
 Every command named here can also be found by name in **Find Command** (Ctrl+Shift+P), and every
@@ -39,16 +39,24 @@ tooncraft --demo
 
 ![The Draw workspace with the demo shot](images/tooncraft-draw.png)
 
-- **Top bar:** the menus (File, Edit, Frame, Layer, Drawing, Play, Scene, View, Window, Help), the
-  workspace picker, Find Command and undo / redo.
+- **Top bar:** the menus (File, Edit, Frame, Layer, Drawing, Play, Scene, View, Window, Help), Save
+  and Export buttons, the workspace picker, Find Command and undo / redo.
 - **Tool rail** on the left. Tools come in groups; hold or right-click a tool to open its flyout,
   which shows each variant with its key and remembers the last one used.
 - **Tool options bar** above the canvas, with stroke-preview presets and fields you drag or type.
   The same settings are in the **Tool Properties** panel.
 - **Canvas header:** icon toggles for onion skin, light table, field guide, safe areas, mirror,
-  symmetry and rulers. Right-click a toggle for its settings.
+  symmetry, rulers and the camera frame. Right-click a toggle for its settings. **View Options**
+  beside them holds the overlays: Show Overlays (Shift+O) for all of them at once, Dim Outside the
+  Camera, Thirds, Centre Mark, Pixel Grid (from 800 % zoom), Transparency Checker in place of the
+  paper, and the backdrop behind it. On the right are Fit, 100 %, zoom out and in, the zoom (a menu
+  with steps and a typed value), the view's rotation, and **Canvas Only** (Shift+F11), which hides
+  everything but the canvas and this header. Full Screen is F11. The same switches are in
+  **View ▸ Overlays**.
 - **Timeline** at the bottom, with the transport, loop and speed controls in its header.
-- **Panels** on the right, in tab stacks. Drag a tab onto another stack to tab it or onto a side to
+- **Panels** on the right, in tab stacks. A new window shows Colour, Brush and Brush Library above
+  Layers, Onion Skin and Camera; every other panel opens from the **Window** menu or Find Command,
+  in its own place. Drag a tab onto another stack to tab it or onto a side to
   split. The panel menu, from the button at the end of each tab strip or a right-click on a tab,
   holds the shown panel's own commands and Reset Panel, then Float, Move Panel To and Close. In a
   narrow stack the tabs shrink to their first letters before the rest move into the overflow menu.
@@ -295,8 +303,14 @@ without skins or animation; the exported GLB has no animation.
 ## Camera, 3D camera and depth of field
 
 The **Camera** panel keys the camera's pan, zoom and rotation with easing, adds a repeatable shake,
-and shows the camera frame on the canvas. With the Transform tool, the camera's path is drawn on
-the canvas and its keys drag there. Exports always render through the camera.
+and shows the camera frame on the canvas. It is in sections that fold: Cameras and cuts, Position
+and zoom, Shake, 3D turn, Depth of field, Keys and Output. **Previous** and **Next Camera Key** step
+through the camera's keys of every kind, and Keys lists each keyed frame with the kinds on it.
+Output states the shot's size, frame rate and length, with a button to **Scene Settings**, where
+they are changed. With the Transform tool, the camera's path is drawn on the canvas and its keys
+drag there. Exports render through the camera while **Export through the camera** is on (the Export
+dialog has the same switch); off, they show the whole canvas. Safe areas, thirds and the centre
+mark follow the camera frame.
 
 - **Several cameras:** add cameras in the Camera panel and use **Cut Here** to film the shot through
   another camera from the current frame. Cuts show on the timeline ruler.
@@ -383,8 +397,13 @@ not used yet.
 
 ## Export
 
-**File ▸ Export…** opens one dialog for every format, with the frame range (whole shot, selected
-frames, this frame or from–to) and size (full, half or quarter):
+**File ▸ Export…** (or the Export button on the top bar) opens one dialog for every format, grouped
+by kind, with the frame range (whole shot, the loop range, selected frames, this frame or from–to),
+the size (full down to an eighth), whether the camera films it, and a quality for JPEG and lossy
+WebP. An export that renders a range of frames runs behind a progress window that counts the
+frames; **Cancel Export** stops it before the next frame (PSD, PSB and ProRes are written in one
+piece and cannot be stopped part way). The shot is not edited while an export runs. **File ▸ Export
+Again** (Ctrl+Shift+E) repeats the last export to the same place. The formats:
 
 - **Video:** MP4 (H.264 with AAC sound), H.265, AV1 and QuickTime MOV, ProRes 4444 with alpha and
   ProRes 422 HQ.
