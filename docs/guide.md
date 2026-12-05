@@ -1,7 +1,7 @@
 # ToonCraft user guide
 
 This guide walks through ToonCraft by task: what to click, where it lives and what to expect. It
-covers version 0.5.0. Where a feature has a limit, the guide says so; the full per-feature record,
+covers version 0.4.1. Where a feature has a limit, the guide says so; the full per-feature record,
 with every limit, is [target-app-parity.md](target-app-parity.md).
 
 Every command named here can also be found by name in **Find Command** (Ctrl+Shift+P), and every
