@@ -439,7 +439,7 @@ pub(crate) fn params(ui: &mut egui::Ui, id: usize, k: &mut EffectKind, cx: &Para
 fn one_effect(app: &mut ToonApp, ui: &mut egui::Ui, li: usize, i: usize, fx: &Effect, count: usize, cx: &ParamContext) {
     let frame = app.frame;
     let name = effect_name(&fx.kind);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let mut on = fx.enabled;
         if ui.checkbox(&mut on, &name).changed() {
             app.run(Command::EnableEffect { layer: li, index: i, enabled: on });
@@ -482,7 +482,7 @@ fn one_effect(app: &mut ToonApp, ui: &mut egui::Ui, li: usize, i: usize, fx: &Ef
         app.run(Command::SetEffect { layer: li, index: i, effect: new });
     }
     let key_here = fx.keys.iter().any(|key| key.frame == frame);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.button(tlf!("Key {name} here", name = name)).clicked() {
             app.run(Command::SetEffectKey { layer: li, index: i, frame, value: None });
         }
