@@ -72,7 +72,7 @@ fn panel_body(app: &mut ToonApp, ui: &mut egui::Ui) {
         None => tlf!("Frame {n} has no drawing", n = frame + 1),
     });
     ui.add_enabled_ui(current.is_some(), |ui| {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             for m in [Some(Mark::Key), Some(Mark::Breakdown), Some(Mark::Inbetween), None] {
                 if ui.selectable_label(mark == m, mark_label(m)).clicked() && mark != m {
                     app.run(Command::SetMark { layer: li, frame, mark: m });
@@ -102,7 +102,7 @@ fn panel_body(app: &mut ToonApp, ui: &mut egui::Ui) {
     });
     chart(app, ui);
     ui.checkbox(&mut app.timing_ui.guides, tl!("Guides on a layer above"));
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.button(tl!("Add Inbetweens")).on_hover_text(tl!("New drawings between this drawing and the next, placed along the spacing")).clicked() {
             add_inbetweens(app);
         }
@@ -124,7 +124,7 @@ fn panel_body(app: &mut ToonApp, ui: &mut egui::Ui) {
     });
     ui.separator();
     let list = presets();
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let l = ui.label(tl!("Timing preset"));
         let mut i = app.timing_ui.preset.min(list.len().saturating_sub(1));
         egui::ComboBox::from_id_salt("timing-preset")

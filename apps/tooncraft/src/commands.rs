@@ -407,12 +407,12 @@ pub static ALL: &[Cmd] = &[
     cmd("review.prev_comment", tlm!("Previous open comment"), None, G::Timeline, NoKey, |a, _, _| crate::review_ui::jump(a, false)),
     cmd("marker.next", tlm!("Next marker"), None, G::Timeline, Remap("Alt+."), |a, _, _| crate::timeline_extras::jump(a, true)),
     cmd("marker.prev", tlm!("Previous marker"), None, G::Timeline, Remap("Alt+,"), |a, _, _| crate::timeline_extras::jump(a, false)),
-    cmd("timeline.zoom_in", tlm!("Zoom the timeline in"), None, G::Timeline, Remap("Alt+="), |a, _, _| a.tl.zoom_by(1.25)),
-    cmd("timeline.zoom_out", tlm!("Zoom the timeline out"), None, G::Timeline, Remap("Alt+-"), |a, _, _| a.tl.zoom_by(0.8)),
+    cmd("timeline.zoom_in", tlm!("Zoom the timeline in"), Some(Icon::ZoomIn), G::Timeline, Remap("Alt+="), |a, _, _| a.tl.zoom_by(1.25)),
+    cmd("timeline.zoom_out", tlm!("Zoom the timeline out"), Some(Icon::ZoomOut), G::Timeline, Remap("Alt+-"), |a, _, _| a.tl.zoom_by(0.8)),
     // ── file ──
     cmd("file.new", tlm!("New Shot…"), Some(Icon::Add), G::File, Fixed("Ctrl+N"), |a, _, _| crate::unsaved::request(a, crate::unsaved::Replace::NewShot)),
     cmd("file.open", tlm!("Open…"), Some(Icon::Folder), G::File, Fixed("Ctrl+O"), |a, _, _| crate::unsaved::request(a, crate::unsaved::Replace::Browse)),
-    cmd("file.save", tlm!("Save"), None, G::File, Fixed("Ctrl+S"), |a, _, _| {
+    cmd("file.save", tlm!("Save"), Some(Icon::Save), G::File, Fixed("Ctrl+S"), |a, _, _| {
         a.save();
     }),
     cmd("file.save_as", tlm!("Save As…"), None, G::File, Fixed("Ctrl+Shift+S"), |a, _, _| {
@@ -435,10 +435,17 @@ pub static ALL: &[Cmd] = &[
         }),
         has_sound,
     ),
-    cmd("file.export", tlm!("Export…"), None, G::File, NoKey, |a, _, _| {
+    cmd("file.export", tlm!("Export…"), Some(Icon::Export), G::File, NoKey, |a, _, _| {
         let kind = a.export_memory.get(&a.engine.project.name).map(|d| d.kind).unwrap_or("mp4");
         crate::export_dialog::open(a, kind);
     }),
+    named(
+        when(
+            cmd("file.export_again", tlm!("Export Again"), None, G::File, Remap("Ctrl+Shift+E"), |a, _, _| crate::render::repeat(a)),
+            crate::render::can_repeat,
+        ),
+        crate::render::repeat_label,
+    ),
     cmd("file.quit", tlm!("Quit"), Some(Icon::Close), G::File, NoKey, |_, ctx, _| ctx.send_viewport_cmd(egui::ViewportCommand::Close)),
     // ── edit ──
     cmd("edit.preferences", tlm!("Preferences…"), Some(Icon::Settings), G::Edit, NoKey, |a, _, _| a.preferences.open = true),
@@ -516,19 +523,19 @@ pub static ALL: &[Cmd] = &[
         }
     }),
     // ── view ──
-    cmd("view.zoom_in", tlm!("Zoom In"), Some(Icon::Search), G::View, Fixed("Ctrl+="), |a, _, _| {
+    cmd("view.zoom_in", tlm!("Zoom In"), Some(Icon::ZoomIn), G::View, Fixed("Ctrl+="), |a, _, _| {
         let (vp, canvas) = view_rects(a);
         a.view.zoom_at(vp, canvas, vp.center(), 1.25);
     }),
-    cmd("view.zoom_out", tlm!("Zoom Out"), None, G::View, Fixed("Ctrl+-"), |a, _, _| {
+    cmd("view.zoom_out", tlm!("Zoom Out"), Some(Icon::ZoomOut), G::View, Fixed("Ctrl+-"), |a, _, _| {
         let (vp, canvas) = view_rects(a);
         a.view.zoom_at(vp, canvas, vp.center(), 0.8);
     }),
-    cmd("view.fit", tlm!("Fit to Window"), None, G::View, Fixed("Ctrl+0"), |a, _, _| {
+    cmd("view.fit", tlm!("Fit to Window"), Some(Icon::Fit), G::View, Fixed("Ctrl+0"), |a, _, _| {
         let (vp, canvas) = view_rects(a);
         a.view = View::fit(vp, canvas);
     }),
-    cmd("view.actual_size", tlm!("Actual Size"), None, G::View, Fixed("Ctrl+1"), |a, _, _| a.view.zoom = 1.0),
+    cmd("view.actual_size", tlm!("Actual Size"), Some(Icon::ActualSize), G::View, Fixed("Ctrl+1"), |a, _, _| crate::view_options::set_zoom(a, 1.0)),
     cmd("view.rotate_left", tlm!("Rotate Left"), None, G::View, Fixed("Ctrl+["), |a, _, _| a.view.rotate(-15f32.to_radians())),
     cmd("view.rotate_right", tlm!("Rotate Right"), None, G::View, Fixed("Ctrl+]"), |a, _, _| a.view.rotate(15f32.to_radians())),
     cmd("view.reset_rotation", tlm!("Reset Rotation"), None, G::View, NoKey, |a, _, _| a.view.rotation = 0.0),
@@ -548,6 +555,22 @@ pub static ALL: &[Cmd] = &[
         |a| a.light_theme,
     ),
     cmd("view.reset_panels", tlm!("Reset Panels"), None, G::View, NoKey, |a, _, _| a.workspace = crate::dock::Workspace::default()),
+    // ── what the canvas shows over and around the picture (view_options.rs) ──
+    toggle(cmd("view.overlays", tlm!("Show Overlays"), Some(Icon::Overlays), G::View, Remap("Shift+O"), crate::view_options::run), |a| {
+        crate::view_options::options(a).overlays
+    }),
+    toggle(cmd("view.camera_frame", tlm!("Camera Frame"), Some(Icon::CameraFrame), G::View, NoKey, crate::view_options::run), |a| a.show_camera),
+    toggle(cmd("view.camera_mask", tlm!("Dim Outside the Camera"), None, G::View, NoKey, crate::view_options::run), |a| {
+        crate::view_options::options(a).camera_mask
+    }),
+    toggle(cmd("view.thirds", tlm!("Thirds"), None, G::View, NoKey, crate::view_options::run), |a| crate::view_options::options(a).thirds),
+    toggle(cmd("view.centre_mark", tlm!("Centre Mark"), None, G::View, NoKey, crate::view_options::run), |a| crate::view_options::options(a).centre),
+    toggle(cmd("view.checker", tlm!("Transparency Checker"), None, G::View, NoKey, crate::view_options::run), |a| crate::view_options::options(a).checker),
+    toggle(cmd("view.pixel_grid", tlm!("Pixel Grid"), None, G::View, NoKey, crate::view_options::run), |a| crate::view_options::options(a).pixel_grid),
+    toggle(cmd("view.canvas_only", tlm!("Canvas Only"), Some(Icon::CanvasOnly), G::View, Remap("Shift+F11"), crate::view_options::run), |a| {
+        a.canvas_ui.canvas_only
+    }),
+    toggle(cmd("view.full_screen", tlm!("Full Screen"), Some(Icon::FullScreen), G::View, Remap("F11"), crate::view_options::run), |a| a.canvas_ui.full_screen),
     // ── help ──
     // ── scripts (the Script panel) ──
     cmd("script.run", tlm!("Run Script"), Some(Icon::Script), G::Edit, Remap("F5"), |a, _, _| {
@@ -613,6 +636,17 @@ pub static ALL: &[Cmd] = &[
     toggle(cmd("onion.range_3", tlm!("3 Each Side"), Some(Icon::Onion), G::View, NoKey, mc::run_onion_range), mc::range_3),
     toggle(cmd("onion.range_5", tlm!("5 Each Side"), Some(Icon::Onion), G::View, NoKey, mc::run_onion_range), mc::range_5),
     toggle(cmd("onion.keys_only", tlm!("Keys Only"), Some(Icon::MarkKey), G::View, NoKey, mc::run_keys_only), mc::keys_only),
+    // ── the menus on an effect row and on a sound clip ──
+    toggle(when(cmd("effect.enabled", tlm!("Effect On"), None, G::Layer, NoKey, mc::run_effect), mc::can_effect), mc::effect_on),
+    when(cmd("effect.move_up", tlm!("Move Effect Up"), Some(Icon::MoveUp), G::Layer, NoKey, mc::run_effect), mc::can_effect_up),
+    when(cmd("effect.move_down", tlm!("Move Effect Down"), Some(Icon::MoveDown), G::Layer, NoKey, mc::run_effect), mc::can_effect_down),
+    when(cmd("effect.key_here", tlm!("Key Effect Here"), Some(Icon::MarkKey), G::Layer, NoKey, mc::run_effect), mc::can_effect),
+    when(cmd("effect.remove_key", tlm!("Remove Effect Key"), None, G::Layer, NoKey, mc::run_effect), mc::can_effect_unkey),
+    when(cmd("effect.remove", tlm!("Remove Effect"), Some(Icon::Delete), G::Layer, NoKey, mc::run_effect), mc::can_effect),
+    toggle(when(cmd("sound.mute", tlm!("Mute Clip"), None, G::Timeline, NoKey, mc::run_sound), mc::can_sound), mc::sound_muted),
+    when(cmd("sound.split_here", tlm!("Split Clip Here"), Some(Icon::Cut), G::Timeline, NoKey, mc::run_sound), mc::can_sound),
+    when(cmd("sound.duplicate_here", tlm!("Duplicate Clip Here"), Some(Icon::Duplicate), G::Timeline, NoKey, mc::run_sound), mc::can_sound),
+    when(cmd("sound.remove", tlm!("Remove Clip"), Some(Icon::Delete), G::Timeline, NoKey, mc::run_sound), mc::can_sound),
     toggle(cmd("layer.visible", tlm!("Show Layer"), Some(Icon::Eye), G::Layer, NoKey, mc::run_layer_flag), mc::is_visible),
     toggle(cmd("layer.lock", tlm!("Lock Layer"), Some(Icon::Lock), G::Layer, NoKey, mc::run_layer_flag), mc::is_locked),
     toggle(cmd("layer.lock_alpha", tlm!("Lock Transparency"), Some(Icon::LockAlpha), G::Layer, NoKey, mc::run_layer_flag), mc::is_alpha_locked),
@@ -633,8 +667,8 @@ pub static ALL: &[Cmd] = &[
     when(cmd("layer.add_peg", tlm!("Add Peg"), Some(Icon::Peg), G::Layer, NoKey, mc::run_layer), mc::can_add_peg),
     when(cmd("layer.move_up", tlm!("Move Layer Up"), None, G::Layer, NoKey, mc::run_layer), mc::not_top),
     when(cmd("layer.move_down", tlm!("Move Layer Down"), None, G::Layer, NoKey, mc::run_layer), mc::not_bottom),
-    cmd("shot.new", tlm!("New Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::new_shot(a)),
-    cmd("shot.duplicate", tlm!("Duplicate Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::duplicate_shot(a)),
+    cmd("shot.new", tlm!("New Shot"), Some(Icon::Add), G::Timeline, NoKey, |a, _, _| crate::shots_panel::new_shot(a)),
+    cmd("shot.duplicate", tlm!("Duplicate Shot"), Some(Icon::Duplicate), G::Timeline, NoKey, |a, _, _| crate::shots_panel::duplicate_shot(a)),
     when(cmd("shot.previous", tlm!("Previous Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::step(a, -1)), crate::shots_panel::has_previous),
     when(cmd("shot.next", tlm!("Next Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::step(a, 1)), crate::shots_panel::has_next),
     when(
@@ -652,9 +686,18 @@ pub static ALL: &[Cmd] = &[
         ),
         crate::shots_panel::is_looped,
     ),
-    when(cmd("shot.move_up", tlm!("Move Shot Up"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::move_shot(a, -1)), crate::shots_panel::has_previous),
-    when(cmd("shot.move_down", tlm!("Move Shot Down"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::move_shot(a, 1)), crate::shots_panel::has_next),
-    when(cmd("shot.remove", tlm!("Remove Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::remove_shot(a)), crate::shots_panel::has_others),
+    when(
+        cmd("shot.move_up", tlm!("Move Shot Up"), Some(Icon::MoveUp), G::Timeline, NoKey, |a, _, _| crate::shots_panel::move_shot(a, -1)),
+        crate::shots_panel::has_previous,
+    ),
+    when(
+        cmd("shot.move_down", tlm!("Move Shot Down"), Some(Icon::MoveDown), G::Timeline, NoKey, |a, _, _| crate::shots_panel::move_shot(a, 1)),
+        crate::shots_panel::has_next,
+    ),
+    when(
+        cmd("shot.remove", tlm!("Remove Shot"), Some(Icon::Delete), G::Timeline, NoKey, |a, _, _| crate::shots_panel::remove_shot(a)),
+        crate::shots_panel::has_others,
+    ),
     toggle(cmd("layer.reference", tlm!("Reference Layer"), None, G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::is_reference),
     toggle(cmd("layer.guide", tlm!("Guide Layer"), None, G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::is_guide),
     toggle(cmd("layer.adjustment", tlm!("Adjustment Layer"), Some(Icon::Effects), G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::is_adjustment),
@@ -863,7 +906,8 @@ mod tests {
             assert!(get(id).is_some_and(|c| matches!(c.key, Key::Remap(_))), "{id}");
         }
         // 51, then the zoom and rotate-view tools, then the radial menu, then the clone stamp, then quick mask, then liquify, then the contour tool, then Run Script, then the nine tool script slots, then rigging, then morph
-        assert_eq!(remappable().count(), 70);
+        // then Show Overlays, Canvas Only and Full Screen, then Export Again
+        assert_eq!(remappable().count(), 74);
     }
 
     #[test]

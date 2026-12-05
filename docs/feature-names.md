@@ -19,6 +19,9 @@ are due in the pull request that proposes ToonCraft. Until then every label is p
 | Depth of field, Focus depth, Focus on Current Layer | Plain photography words | Use (common) |
 | 3D Reference, Add Posable Figure, Add 3D Model…, Shaded, Lines, Silhouette, Bend, Twist, Swing | Plain words for a 3D model used as a drawing guide and for turning its joints; avoids the reference apps' names for their 3D figures | Use (descriptive) |
 | Navigator | Used descriptively by many drawing and image apps for a small overview of the picture | Use (common) |
+| View Options; Show Overlays, Camera Frame, Dim Outside the Camera, Thirds, Centre Mark, Pixel Grid, Transparency Checker, Backdrop | Plain words for what is drawn over and around the picture; photography and image-editing words used descriptively by many apps | Use (descriptive) |
+| Output; Cameras and cuts; Position and zoom; Shake; Keys (Camera panel sections), Previous / Next Camera Key | Plain words for the parts of the camera's settings | Use (descriptive) |
+| Canvas Only, Full Screen | Plain words for the canvas alone in the window and the window over the whole screen | Use (descriptive) |
 | Tool Properties | Plain words for a panel of the current tool's settings; used descriptively by many drawing apps | Use (common) |
 | Re-time layer, "each drawing on Ns" | Industry phrase "on twos / threes" | Use |
 | Steady line | Our name for the pulled-string stabilizer; avoids vendor names for it | Use |

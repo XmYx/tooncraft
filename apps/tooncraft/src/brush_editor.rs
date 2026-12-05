@@ -173,6 +173,10 @@ fn shape(app: &mut ToonApp, ui: &mut Ui, kind: BrushKind) {
     });
 }
 
+/// The room a dynamics row needs beside its slider's rail: the longest source name, the slider's
+/// number box, the Curve button and the gaps between them.
+const DYNAMICS_ROW_REST: f32 = 232.0;
+
 fn dynamics(app: &mut ToonApp, ui: &mut Ui, kind: BrushKind) {
     let ctx = ui.ctx().clone();
     let mut st = state(&ctx);
@@ -190,7 +194,11 @@ fn dynamics(app: &mut ToonApp, ui: &mut Ui, kind: BrushKind) {
         }
     });
     let b = app.brush_mut(kind);
+    // the row is a name, a slider with its number and the Curve button: in a narrow panel the
+    // slider gives way, so the button stays inside the panel
+    let slider_width = (ui.available_width() - DYNAMICS_ROW_REST).clamp(36.0, ui.spacing().slider_width);
     egui::Grid::new("brush-dynamics-grid").num_columns(3).spacing(vec2(8.0, 5.0)).show(ui, |ui| {
+        ui.spacing_mut().slider_width = slider_width;
         for s in Source::ALL {
             let l = ui.label(source_label(s));
             let m = b.dynamics.response.get_mut(st.target, s);

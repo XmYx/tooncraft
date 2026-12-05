@@ -53,7 +53,7 @@ pub fn view(pane: Pane) -> PanelView {
         Pane::Onion => panel("onion", &[], Icon::Onion, tlm!("Onion Skin"), crate::panels::onion),
         Pane::Camera => panel("camera", &[], Icon::Camera, tlm!("Camera"), crate::panels::camera),
         Pane::Pegs => panel("pegs", &[], Icon::Peg, tlm!("Pegs"), crate::pegs::panel),
-        Pane::Library => panel("library", &["brushes"], Icon::Library, tlm!("Brushes"), crate::brush_library::panel),
+        Pane::Library => panel("library", &["brushes"], Icon::Library, tlm!("Brush Library"), crate::brush_library::panel),
         Pane::Effects => panel("effects", &[], Icon::Effects, tlm!("Effects"), crate::effects_panel::show),
         Pane::Sound => panel("sound", &[], Icon::Sound, tlm!("Sound"), crate::sound_panel::show),
         Pane::LipSync => panel("lipsync", &["lip-sync"], Icon::LipSync, tlm!("Lip Sync"), crate::lipsync_panel::show),

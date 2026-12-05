@@ -118,6 +118,21 @@ pub enum Icon {
     ToolPalette,
     Radial,
     Script,
+    // the canvas view
+    ZoomIn,
+    ZoomOut,
+    Fit,
+    ActualSize,
+    Overlays,
+    CameraFrame,
+    FullScreen,
+    CanvasOnly,
+    // the shot's file
+    Save,
+    Export,
+    // order in a list
+    MoveUp,
+    MoveDown,
     // cell marks
     MarkKey,
     MarkBreakdown,
@@ -126,7 +141,7 @@ pub enum Icon {
 
 #[allow(dead_code, reason = "the shared icon family: the UI-pass shell, canvas and menu code draws from all of it; the tests paint every glyph")]
 impl Icon {
-    pub const ALL: [Icon; 100] = [
+    pub const ALL: [Icon; 112] = [
         Icon::Pencil,
         Icon::Ink,
         Icon::Airbrush,
@@ -224,6 +239,18 @@ impl Icon {
         Icon::ToolPalette,
         Icon::Radial,
         Icon::Script,
+        Icon::ZoomIn,
+        Icon::ZoomOut,
+        Icon::Fit,
+        Icon::ActualSize,
+        Icon::Overlays,
+        Icon::CameraFrame,
+        Icon::FullScreen,
+        Icon::CanvasOnly,
+        Icon::Save,
+        Icon::Export,
+        Icon::MoveUp,
+        Icon::MoveDown,
         Icon::MarkKey,
         Icon::MarkBreakdown,
         Icon::MarkInbetween,
@@ -330,6 +357,18 @@ impl Icon {
             Icon::ToolPalette => tl!("Tool palette"),
             Icon::Radial => tl!("Radial menu"),
             Icon::Script => tl!("Script"),
+            Icon::ZoomIn => tl!("Zoom in"),
+            Icon::ZoomOut => tl!("Zoom out"),
+            Icon::Fit => tl!("Fit to window"),
+            Icon::ActualSize => tl!("Actual size"),
+            Icon::Overlays => tl!("Overlays"),
+            Icon::CameraFrame => tl!("Camera frame"),
+            Icon::FullScreen => tl!("Full screen"),
+            Icon::CanvasOnly => tl!("Canvas only"),
+            Icon::Save => tl!("Save"),
+            Icon::Export => tl!("Export"),
+            Icon::MoveUp => tl!("Move up"),
+            Icon::MoveDown => tl!("Move down"),
             Icon::MarkKey => tl!("Key"),
             Icon::MarkBreakdown => tl!("Breakdown"),
             Icon::MarkInbetween => tl!("In-between"),
@@ -1048,6 +1087,89 @@ impl Glyph {
                 } else {
                     self.dot((0.0, 0.0), 0.1);
                 }
+            }
+            // ── the canvas view ──
+            Icon::ZoomIn | Icon::ZoomOut => {
+                // a lens with a plus or a minus in it
+                self.ring((-0.2, -0.2), 0.7);
+                self.line((0.32, 0.32), (0.9, 0.9));
+                self.line((-0.5, -0.2), (0.1, -0.2));
+                if icon == Icon::ZoomIn {
+                    self.line((-0.2, -0.5), (-0.2, 0.1));
+                }
+            }
+            Icon::Fit => {
+                // the picture inside the corners of the window
+                for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                    self.polyline(&[(0.95 * sx, 0.4 * sy), (0.95 * sx, 0.85 * sy), (0.5 * sx, 0.85 * sy)]);
+                }
+                self.rect((-0.45, -0.35), (0.45, 0.35));
+            }
+            Icon::ActualSize => {
+                // "1:1"
+                for x in [-0.6, 0.75] {
+                    self.polyline(&[(x - 0.3, -0.4), (x, -0.7), (x, 0.7)]);
+                }
+                self.dot((0.05, -0.3), 0.14);
+                self.dot((0.05, 0.35), 0.14);
+            }
+            Icon::Overlays => {
+                // a frame with a centre mark and corner ticks: what is drawn over the picture
+                self.rect_outline((-0.95, -0.8), (0.95, 0.8));
+                self.line((-0.35, 0.0), (0.35, 0.0));
+                self.line((0.0, -0.35), (0.0, 0.35));
+                if self.filled {
+                    self.dashed(&[(-0.6, -0.45), (0.6, -0.45), (0.6, 0.45), (-0.6, 0.45)], 2);
+                }
+            }
+            Icon::CameraFrame => {
+                // a viewfinder: the frame, its corner marks and the recording dot
+                self.rect_outline((-0.95, -0.75), (0.95, 0.75));
+                self.polyline(&[(-0.6, -0.1), (-0.6, -0.4), (-0.3, -0.4)]);
+                self.polyline(&[(0.6, 0.1), (0.6, 0.4), (0.3, 0.4)]);
+                self.circle((0.45, -0.3), 0.2);
+            }
+            Icon::FullScreen => {
+                for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                    self.polyline(&[(0.9 * sx, 0.3 * sy), (0.9 * sx, 0.9 * sy), (0.3 * sx, 0.9 * sy)]);
+                }
+                if self.filled {
+                    self.dot((0.0, 0.0), 0.22);
+                }
+            }
+            Icon::CanvasOnly => {
+                // the canvas alone in the window: the bars around it are gone
+                self.rect((-0.95, -0.8), (0.95, 0.8));
+                if !self.filled {
+                    self.line((-0.95, -0.4), (0.95, -0.4));
+                    self.line((-0.5, -0.4), (-0.5, 0.8));
+                }
+            }
+            // ── the shot's file ──
+            Icon::Save => {
+                // a disk: the body with its cut corner, the shutter and the label
+                self.body(&[(-0.9, -0.9), (0.5, -0.9), (0.9, -0.5), (0.9, 0.9), (-0.9, 0.9)]);
+                if !self.filled {
+                    self.polyline(&[(-0.4, -0.9), (-0.4, -0.35), (0.3, -0.35), (0.3, -0.9)]);
+                    self.rect_outline((-0.45, 0.15), (0.45, 0.9));
+                }
+            }
+            Icon::Export => {
+                // out of the tray: an arrow up from an open box
+                self.polyline(&[(-0.9, 0.15), (-0.9, 0.9), (0.9, 0.9), (0.9, 0.15)]);
+                self.line((0.0, 0.45), (0.0, -0.85));
+                self.head((0.0, -0.85), -FRAC_PI_2);
+                if self.filled {
+                    self.dot((0.0, 0.45), 0.16);
+                }
+            }
+            // ── order in a list ──
+            Icon::MoveUp | Icon::MoveDown => {
+                // an arrow from its row to the next: up or down
+                let s = if icon == Icon::MoveUp { 1.0 } else { -1.0 };
+                self.line((0.0, 0.8 * s), (0.0, -0.75 * s));
+                self.polyline(&[(-0.55, -0.2 * s), (0.0, -0.8 * s), (0.55, -0.2 * s)]);
+                self.line((-0.7, 0.85 * s), (0.7, 0.85 * s));
             }
             // ── cell marks ──
             Icon::MarkKey => self.circle((0.0, 0.0), 0.7),

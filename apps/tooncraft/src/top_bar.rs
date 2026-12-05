@@ -24,6 +24,8 @@ pub fn show(app: &mut ToonApp, ui: &mut egui::Ui) {
             search(app, ui);
             segments(app, ui);
             ui.separator();
+            file_buttons(app, ui);
+            ui.separator();
             ui.min_rect()
         })
         .inner;
@@ -89,7 +91,8 @@ fn segments(app: &mut ToonApp, ui: &mut egui::Ui) {
         if resp.clicked() {
             picked = Some(kind);
         }
-        resp.context_menu(|ui| {
+        // right-click, or Shift+F10 / the Menu key on the focused segment
+        crate::context_menus::attach(ui, &resp, "", |ui| {
             if ui.button(tl!("Reset Workspace")).on_hover_text(tl!("Back to its first layout")).clicked() {
                 if app.workspaces.active != Some(kind) {
                     crate::workspaces::switch(app, kind);
@@ -141,6 +144,24 @@ fn search(app: &mut ToonApp, ui: &mut egui::Ui) {
 }
 
 /// Undo and redo (laid out right to left: redo first).
+/// Save and Export, one click away (they stay in the File menu and on their keys). Laid out
+/// from the right: Export, then Save to its left.
+fn file_buttons(app: &mut ToonApp, ui: &mut egui::Ui) {
+    use crate::icons::{Icon, IconButton};
+    let side = 24.0;
+    let ctx = ui.ctx().clone();
+    let key = |app: &ToonApp, id: &str| crate::commands::get(id).map(|c| c.key_text(app)).unwrap_or_default();
+    let busy = app.render.busy().then(|| tl!("An export is already running").to_string());
+    let export = IconButton::new(Icon::Export, tl!("Export the Shot")).shortcut(key(app, "file.export")).size(side).disabled(busy);
+    if ui.add(export).clicked() {
+        crate::commands::run(app, &ctx, "file.export");
+    }
+    let save = IconButton::new(Icon::Save, tl!("Save the Shot")).shortcut(key(app, "file.save")).size(side);
+    if ui.add(save).clicked() {
+        crate::commands::run(app, &ctx, "file.save");
+    }
+}
+
 fn undo_redo(app: &mut ToonApp, ui: &mut egui::Ui) {
     use crate::icons::{Icon, IconButton};
     let side = 24.0;

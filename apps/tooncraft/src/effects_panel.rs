@@ -439,18 +439,25 @@ pub(crate) fn params(ui: &mut egui::Ui, id: usize, k: &mut EffectKind, cx: &Para
 fn one_effect(app: &mut ToonApp, ui: &mut egui::Ui, li: usize, i: usize, fx: &Effect, count: usize, cx: &ParamContext) {
     let frame = app.frame;
     let name = effect_name(&fx.kind);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let mut on = fx.enabled;
-        if ui.checkbox(&mut on, &name).changed() {
+        let row = ui.checkbox(&mut on, &name);
+        if row.changed() {
             app.run(Command::EnableEffect { layer: li, index: i, enabled: on });
         }
-        if ui.add_enabled(i > 0, egui::Button::new(tlf!("Move {name} up", name = name)).small()).clicked() {
+        // right-click the effect's name (Shift+F10 or the Menu key on it) for its menu
+        crate::context_menus::attach(ui, &row, "", |ui| crate::context_menus::effect(app, ui, i));
+        // the row's actions as glyphs; their names say which effect they act on
+        use crate::icons::{Icon, IconButton};
+        let first = (i == 0).then(|| tl!("It is the first effect").to_string());
+        if ui.add(IconButton::new(Icon::MoveUp, tlf!("Move {name} up", name = name)).disabled(first)).clicked() {
             app.run(Command::MoveEffect { layer: li, from: i, to: i - 1 });
         }
-        if ui.add_enabled(i + 1 < count, egui::Button::new(tlf!("Move {name} down", name = name)).small()).clicked() {
+        let last = (i + 1 >= count).then(|| tl!("It is the last effect").to_string());
+        if ui.add(IconButton::new(Icon::MoveDown, tlf!("Move {name} down", name = name)).disabled(last)).clicked() {
             app.run(Command::MoveEffect { layer: li, from: i, to: i + 1 });
         }
-        if ui.small_button(tlf!("Remove {name}", name = name)).clicked() {
+        if ui.add(IconButton::new(Icon::Delete, tlf!("Remove {name}", name = name))).clicked() {
             app.run(Command::RemoveEffect { layer: li, index: i });
         }
     });
@@ -482,7 +489,7 @@ fn one_effect(app: &mut ToonApp, ui: &mut egui::Ui, li: usize, i: usize, fx: &Ef
         app.run(Command::SetEffect { layer: li, index: i, effect: new });
     }
     let key_here = fx.keys.iter().any(|key| key.frame == frame);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.button(tlf!("Key {name} here", name = name)).clicked() {
             app.run(Command::SetEffectKey { layer: li, index: i, frame, value: None });
         }

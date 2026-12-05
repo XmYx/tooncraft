@@ -387,6 +387,9 @@ fn camera_panel_sets_keys_from_the_keyboard() {
     let mut h = harness(false);
     h.state_mut().workspace.raise(crate::dock::Pane::Camera);
     h.run();
+    // the panel is in sections now: bring the button into the panel before clicking it
+    h.get_by_label("Set Key").scroll_to_me();
+    h.run();
     h.get_by_label("Set Key").click();
     h.run();
     assert_eq!(h.state().engine.project.camera.keys.len(), 1);
@@ -534,6 +537,8 @@ fn pegs_panel_keys_a_move_and_draws_on_the_moved_layer() {
     assert!(s.pixel(local_x + 2, y)[3] > 0, "ink at the un-moved position in the drawing");
     // the camera panel's shake list
     h.state_mut().workspace.raise(crate::dock::Pane::Camera);
+    h.run();
+    h.get_by_label("Add Shake Here").scroll_to_me();
     h.run();
     h.get_by_label("Add Shake Here").click();
     h.run();
@@ -787,6 +792,9 @@ fn guides_canvas_size_onion_outlines_and_workspaces() {
     let mut h = harness(true);
     h.run();
     h.get_by_label("View").click();
+    h.run();
+    // the guides are in the View menu's Overlays part
+    h.get_by_label("Overlays").click();
     h.run();
     h.get(By::new().role(egui::Role::CheckBox).label("Field Guide")).click();
     h.run();

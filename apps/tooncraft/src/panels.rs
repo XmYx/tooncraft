@@ -25,7 +25,7 @@ fn colour_chips(app: &mut ToonApp, ui: &mut egui::Ui) {
     {
         prev = Some(s);
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let (rect, resp) = ui.allocate_exact_size(vec2(40.0, 26.0), Sense::hover());
         ui.painter().rect(
             rect,
@@ -73,7 +73,7 @@ fn colour_chips(app: &mut ToonApp, ui: &mut egui::Ui) {
 pub fn colour(app: &mut ToonApp, ui: &mut egui::Ui) {
     egui::ScrollArea::vertical().id_salt("colour-scroll").show(ui, |ui| {
         colour_chips(app, ui);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut app.colour.wheel, tl!("Hue wheel"));
             ui.toggle_value(&mut app.colour.window, tl!("Picker Window")).on_hover_text(tl!("The picker in a window of its own"));
             ui.toggle_value(&mut app.colour.viewer.open, tl!("Reference Viewer")).on_hover_text(tl!("A picture to draw from, with an eyedropper"));
@@ -86,7 +86,7 @@ pub fn colour(app: &mut ToonApp, ui: &mut egui::Ui) {
             crate::colour_tools::set_rgb(app, rgb);
         }
         crate::colour_tools::opacity(app, ui);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             for (i, name) in [tl!("Red"), tl!("Green"), tl!("Blue")].iter().enumerate() {
                 let l = ui.label(*name);
                 ui.add(egui::DragValue::new(&mut app.color[i]).range(0..=255)).labelled_by(l.id);
@@ -110,7 +110,7 @@ pub fn colour(app: &mut ToonApp, ui: &mut egui::Ui) {
         ui.separator();
         crate::colour_tools::recolour(app, ui);
         ui.separator();
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(tl!("Paper"));
             let mut pc = app.engine.project.paper.color;
             if crate::color::swatch_edit(ui, "paper", tl!("Paper colour"), &mut pc) {
@@ -732,39 +732,115 @@ fn shift_row(ui: &mut egui::Ui, i: usize, cur: PinShift, pin: &str) -> Option<Pi
 /// The Camera panel: which camera to edit (the main one or another), cuts between cameras, and
 /// keys for pan, zoom and rotation, typed (keyboard) rather than dragged.
 pub fn camera(app: &mut ToonApp, ui: &mut egui::Ui) {
+    // the whole panel scrolls: a short panel still reaches the turn and focus fields
+    egui::ScrollArea::vertical().id_salt("camera-scroll").auto_shrink([false, false]).show(ui, |ui| camera_body(app, ui));
+}
+
+/// A titled part of a panel that folds away; open at first.
+fn section(ui: &mut egui::Ui, salt: &str, title: &str, add: impl FnOnce(&mut egui::Ui)) {
+    egui::CollapsingHeader::new(title).id_salt(salt).default_open(true).show(ui, add);
+}
+
+fn camera_body(app: &mut ToonApp, ui: &mut egui::Ui) {
+    section(ui, "camera-cameras", tl!("Cameras and cuts"), |ui| {
+        cameras(app, ui);
+        let index = crate::camera_path::edited_index(app);
+        let mut enabled = crate::camera_path::edited(app).enabled;
+        if ui.checkbox(&mut enabled, tl!("Export through the camera")).changed() {
+            app.run(Command::SetCamera { enabled, camera: index });
+        }
+        ui.checkbox(&mut app.show_camera, tl!("Show the camera frame"));
+    });
+    let index = crate::camera_path::edited_index(app);
+    section(ui, "camera-position", tl!("Position and zoom"), |ui| camera_position(app, ui, index));
+    section(ui, "camera-shake", tl!("Shake"), |ui| crate::pegs::shakes(app, ui));
+    section(ui, "camera-turn", tl!("3D turn"), |ui| turn(app, ui, index));
+    section(ui, "camera-focus", tl!("Depth of field"), |ui| focus(app, ui, index));
+    section(ui, "camera-keys", tl!("Keys"), |ui| camera_keys(app, ui));
+    // last: it is read more than it is used
+    section(ui, "camera-output", tl!("Output"), |ui| camera_output(app, ui));
+}
+
+/// What an export of the shot is: its size, rate and length, and whether the camera films it.
+/// They are the shot's settings, changed in Scene Settings.
+fn camera_output(app: &mut ToonApp, ui: &mut egui::Ui) {
+    let p = &app.engine.project;
+    ui.label(tlf!("{w} × {h} pixels, {fps} frames a second, {frames} frames", w = p.width(), h = p.height(), fps = p.fps(), frames = p.length()));
+    let filming = p.camera_by_index(p.camera_index_at(app.frame)).is_some_and(|c| c.enabled);
+    ui.weak(if filming { tl!("Exports are filmed through the camera") } else { tl!("Exports show the whole canvas: the camera is off") });
+    if ui.button(tl!("Change in Scene Settings…")).on_hover_text(tl!("The shot's size, frame rate and length")).clicked() {
+        crate::scene_menus::open_settings(app);
+    }
+}
+
+/// The frames the edited camera has a key on, of any kind, in order: (frame, position key, turn
+/// key, focus key).
+pub fn camera_key_frames(app: &ToonApp) -> Vec<(u32, bool, bool, bool)> {
+    let cam = crate::camera_path::edited(app);
+    let mut frames: std::collections::BTreeMap<u32, (bool, bool, bool)> = std::collections::BTreeMap::new();
+    for k in &cam.keys {
+        frames.entry(k.frame).or_default().0 = true;
+    }
+    for k in &cam.turns {
+        frames.entry(k.frame).or_default().1 = true;
+    }
+    for k in &cam.focus {
+        frames.entry(k.frame).or_default().2 = true;
+    }
+    frames.into_iter().map(|(f, (position, turn, focus))| (f, position, turn, focus)).collect()
+}
+
+/// The edited camera's centre, zoom and rotation at the current frame, typed; Set Key and Remove
+/// Key; and steps to the camera's previous and next key of any kind.
+fn camera_position(app: &mut ToonApp, ui: &mut egui::Ui, index: usize) {
     let (w, h) = (app.engine.project.width(), app.engine.project.height());
     let frame = app.frame;
-    cameras(app, ui);
-    let index = crate::camera_path::edited_index(app);
-    let mut enabled = crate::camera_path::edited(app).enabled;
-    if ui.checkbox(&mut enabled, tl!("Export through the camera")).changed() {
-        app.run(Command::SetCamera { enabled, camera: index });
-    }
-    ui.checkbox(&mut app.show_camera, tl!("Show the camera frame"));
-    ui.separator();
     let cam = crate::camera_path::edited(app);
     let key_here = cam.keys.iter().any(|k| k.frame == frame);
     ui.label(if key_here { tlf!("Key at frame {n}", n = frame + 1) } else { tlf!("Frame {n} (between keys)", n = frame + 1) });
     let mut k = cam.at(frame, w, h);
     let mut changed = false;
+    // each field keeps its edit until the drag ends or the box loses focus: one key and one undo
+    // step per edit, as the turn and focus fields below
     egui::Grid::new("camera-grid").num_columns(2).spacing(vec2(8.0, 5.0)).show(ui, |ui| {
-        let l = ui.label(tl!("Centre X"));
-        changed |= ui.add(egui::DragValue::new(&mut k.x).speed(1.0).max_decimals(1)).labelled_by(l.id).changed();
-        ui.end_row();
-        let l = ui.label(tl!("Centre Y"));
-        changed |= ui.add(egui::DragValue::new(&mut k.y).speed(1.0).max_decimals(1)).labelled_by(l.id).changed();
-        ui.end_row();
-        let l = ui.label(tl!("Zoom"));
-        changed |= ui.add(egui::DragValue::new(&mut k.zoom).speed(0.01).range(0.05..=50.0).max_decimals(2)).labelled_by(l.id).changed();
-        ui.end_row();
-        let l = ui.label(tl!("Rotation"));
-        changed |= ui.add(egui::DragValue::new(&mut k.angle).speed(0.5).range(-3600.0..=3600.0).suffix("°").max_decimals(1)).labelled_by(l.id).changed();
-        ui.end_row();
+        for (name, v, speed, range, suffix, decimals) in [
+            (tl!("Centre X"), &mut k.x, 1.0, f32::NEG_INFINITY..=f32::INFINITY, "", 1),
+            (tl!("Centre Y"), &mut k.y, 1.0, f32::NEG_INFINITY..=f32::INFINITY, "", 1),
+            (tl!("Zoom"), &mut k.zoom, 0.01, 0.05..=50.0, "", 2),
+            (tl!("Rotation"), &mut k.angle, 0.5, -3600.0..=3600.0, "°", 1),
+        ] {
+            let l = ui.label(name);
+            let id = ui.make_persistent_id(("camera-key", name));
+            let mut held = held_value(ui, id, *v);
+            let r = ui.add(egui::DragValue::new(&mut held).speed(speed).range(range).suffix(suffix).max_decimals(decimals)).labelled_by(l.id);
+            if let Some(nv) = held_commit(ui, id, &r, held, *v) {
+                *v = nv;
+                changed = true;
+            }
+            ui.end_row();
+        }
     });
     if changed {
         app.run(Command::SetCameraKey { frame, x: k.x, y: k.y, zoom: k.zoom, angle: k.angle, camera: index });
     }
-    ui.horizontal(|ui| {
+    let frames = camera_key_frames(app);
+    let previous = frames.iter().map(|k| k.0).rfind(|f| *f < frame);
+    let next = frames.iter().map(|k| k.0).find(|f| *f > frame);
+    ui.horizontal_wrapped(|ui| {
+        use crate::icons::{Icon, IconButton};
+        let none = |found: Option<u32>, why: &str| found.is_none().then(|| why.to_string());
+        let back = IconButton::new(Icon::PrevDrawing, tl!("Previous Camera Key")).disabled(none(previous, tl!("No camera key before this frame")));
+        if ui.add(back).clicked()
+            && let Some(f) = previous
+        {
+            app.frame = f;
+        }
+        let forward = IconButton::new(Icon::NextDrawing, tl!("Next Camera Key")).disabled(none(next, tl!("No camera key after this frame")));
+        if ui.add(forward).clicked()
+            && let Some(f) = next
+        {
+            app.frame = f;
+        }
         if ui.button(tl!("Set Key")).clicked() {
             app.run(Command::SetCameraKey { frame, x: k.x, y: k.y, zoom: k.zoom, angle: k.angle, camera: index });
         }
@@ -772,18 +848,24 @@ pub fn camera(app: &mut ToonApp, ui: &mut egui::Ui) {
             app.run(Command::RemoveCameraKey { frame, camera: index });
         }
     });
-    crate::pegs::shakes(app, ui);
-    turn(app, ui, index);
-    focus(app, ui, index);
-    ui.separator();
-    let keys: Vec<u32> = crate::camera_path::edited(app).keys.iter().map(|k| k.frame).collect();
-    egui::ScrollArea::vertical().id_salt("camera-keys").show(ui, |ui| {
-        for f in keys {
-            if ui.selectable_label(f == frame, tlf!("Key at frame {n}", n = f + 1)).clicked() {
-                app.frame = f;
-            }
+}
+
+/// Every frame the edited camera has a key on, with the kinds of key there; a click goes to it.
+fn camera_keys(app: &mut ToonApp, ui: &mut egui::Ui) {
+    let frames = camera_key_frames(app);
+    if frames.is_empty() {
+        ui.weak(tl!("No keys yet: the camera stays where it is"));
+        return;
+    }
+    let frame = app.frame;
+    for (f, position, turn, focus) in frames {
+        let kinds: Vec<&str> =
+            [(position, tl!("position")), (turn, tl!("turn")), (focus, tl!("focus"))].into_iter().filter(|(on, _)| *on).map(|(_, name)| name).collect();
+        let label = tlf!("Frame {n}: {kinds}", n = f + 1, kinds = kinds.join(", "));
+        if ui.selectable_label(f == frame, label).clicked() {
+            app.frame = f;
         }
-    });
+    }
 }
 
 /// The value a held field shows: what is being dragged or typed in it, or `current`.
@@ -812,9 +894,7 @@ fn turn(app: &mut ToonApp, ui: &mut egui::Ui, index: usize) {
     let cam = crate::camera_path::edited(app);
     let here = cam.turns.iter().any(|k| k.frame == frame);
     let mut k = cam.turn_at(frame);
-    ui.add_space(4.0);
-    let tip = tl!("Turn the camera in 3D: the layers stand as cards at their depth, so a pan or tilt shows them from an angle");
-    ui.label(egui::RichText::new(tl!("3D turn")).strong()).on_hover_text(tip);
+    ui.weak(tl!("The layers stand as cards at their depth, so a pan or tilt shows them from an angle"));
     let mut changed = false;
     egui::Grid::new("camera-turn-grid").num_columns(2).spacing(vec2(8.0, 5.0)).show(ui, |ui| {
         for (name, tip, v, speed, range) in [
@@ -836,7 +916,7 @@ fn turn(app: &mut ToonApp, ui: &mut egui::Ui, index: usize) {
     if changed {
         app.run(Command::SetCameraTurn { frame, pan: k.pan, tilt: k.tilt, fov: k.fov, camera: index });
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.button(tl!("Set Turn Key")).on_hover_text(tl!("Key the camera's pan, tilt and lens at this frame")).clicked() {
             app.run(Command::SetCameraTurn { frame, pan: k.pan, tilt: k.tilt, fov: k.fov, camera: index });
         }
@@ -854,9 +934,7 @@ fn focus(app: &mut ToonApp, ui: &mut egui::Ui, index: usize) {
     let cam = crate::camera_path::edited(app);
     let here = cam.focus.iter().any(|k| k.frame == frame);
     let mut k = cam.focus_at(frame).unwrap_or(tooncraft_doc::FocusKey { frame, depth: 0.0, blur: 0.0 });
-    ui.add_space(4.0);
-    let tip = tl!("Layers at the focus depth stay sharp; the farther a layer is from it, the softer the camera films it");
-    ui.label(egui::RichText::new(tl!("Depth of field")).strong()).on_hover_text(tip);
+    ui.weak(tl!("Layers at the focus depth stay sharp; the farther a layer is from it, the softer the camera films it"));
     let mut changed = false;
     egui::Grid::new("camera-focus-grid").num_columns(2).spacing(vec2(8.0, 5.0)).show(ui, |ui| {
         for (name, tip, v, speed, range, suffix) in [
@@ -898,7 +976,7 @@ fn cameras(app: &mut ToonApp, ui: &mut egui::Ui) {
     let count = p.camera_count();
     let names: Vec<String> = (0..count).map(|i| p.camera_name(i, main).to_owned()).collect();
     let mut index = crate::camera_path::edited_index(app);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let l = ui.label(tl!("Editing"));
         egui::ComboBox::from_id_salt("camera-pick")
             .selected_text(names.get(index).cloned().unwrap_or_default())
@@ -915,7 +993,7 @@ fn cameras(app: &mut ToonApp, ui: &mut egui::Ui) {
         app.camera_drag = None;
     }
     let renaming_id = ui.scope_id().with("camera-renaming");
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.button(tl!("Add Camera")).on_hover_text(tl!("A new camera, starting as a copy of the one being edited")).clicked() {
             let n = count + 1;
             if app.run(Command::AddCamera { name: tlf!("Camera {n}", n = n), from: Some(index) }) {
@@ -929,7 +1007,7 @@ fn cameras(app: &mut ToonApp, ui: &mut egui::Ui) {
     });
     if index > 0 {
         let mut name = ui.data_mut(|d| d.get_temp::<String>(renaming_id)).unwrap_or_else(|| names.get(index).cloned().unwrap_or_default());
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let l = ui.label(tl!("Camera name"));
             let r = ui.add(egui::TextEdit::singleline(&mut name).desired_width(140.0)).labelled_by(l.id);
             if r.changed() {
@@ -946,7 +1024,7 @@ fn cameras(app: &mut ToonApp, ui: &mut egui::Ui) {
     // cuts
     let frame = app.frame;
     let cut_here = app.engine.project.camera_cuts.iter().find(|c| c.frame == frame).copied();
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let edited_name = names.get(index).cloned().unwrap_or_default();
         if ui.button(tl!("Cut Here")).on_hover_text(tlf!("From this frame on, film through “{name}”", name = edited_name)).clicked()
             && app.run(Command::SetCameraCut { frame, camera: index })
@@ -972,5 +1050,4 @@ fn cameras(app: &mut ToonApp, ui: &mut egui::Ui) {
             }
         });
     }
-    ui.separator();
 }

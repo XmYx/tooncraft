@@ -1,0 +1,1 @@
+- 2026-12-05: More right-click menus, all from registry commands and all opened from the keyboard too (Shift+F10 or the Menu key): an effect's row (on or off, move up or down, key here, remove key, remove), a sound clip (mute, split here, duplicate here, remove), every shot of the Shots list (not only the one being edited), and the workspace buttons' Reset and Save As.
