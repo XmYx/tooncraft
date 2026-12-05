@@ -447,13 +447,17 @@ fn one_effect(app: &mut ToonApp, ui: &mut egui::Ui, li: usize, i: usize, fx: &Ef
         }
         // right-click the effect's name (Shift+F10 or the Menu key on it) for its menu
         crate::context_menus::attach(ui, &row, "", |ui| crate::context_menus::effect(app, ui, i));
-        if ui.add_enabled(i > 0, egui::Button::new(tlf!("Move {name} up", name = name)).small()).clicked() {
+        // the row's actions as glyphs; their names say which effect they act on
+        use crate::icons::{Icon, IconButton};
+        let first = (i == 0).then(|| tl!("It is the first effect").to_string());
+        if ui.add(IconButton::new(Icon::MoveUp, tlf!("Move {name} up", name = name)).disabled(first)).clicked() {
             app.run(Command::MoveEffect { layer: li, from: i, to: i - 1 });
         }
-        if ui.add_enabled(i + 1 < count, egui::Button::new(tlf!("Move {name} down", name = name)).small()).clicked() {
+        let last = (i + 1 >= count).then(|| tl!("It is the last effect").to_string());
+        if ui.add(IconButton::new(Icon::MoveDown, tlf!("Move {name} down", name = name)).disabled(last)).clicked() {
             app.run(Command::MoveEffect { layer: li, from: i, to: i + 1 });
         }
-        if ui.small_button(tlf!("Remove {name}", name = name)).clicked() {
+        if ui.add(IconButton::new(Icon::Delete, tlf!("Remove {name}", name = name))).clicked() {
             app.run(Command::RemoveEffect { layer: li, index: i });
         }
     });

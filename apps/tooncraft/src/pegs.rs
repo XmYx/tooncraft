@@ -90,14 +90,16 @@ fn pegs(app: &mut ToonApp, ui: &mut egui::Ui) {
         app.peg_ui.selected = app.engine.project.pegs.first().map(|p| p.id);
     }
     ui.horizontal(|ui| {
-        if ui.button(tl!("Add Peg")).on_hover_text(tl!("A new peg; with a peg selected, the new one hangs from it")).clicked() {
+        use crate::icons::{Icon, IconButton};
+        if ui.add(IconButton::new(Icon::Add, tl!("Add Peg"))).on_hover_text(tl!("With a peg selected, the new one hangs from it")).clicked() {
             let n = app.engine.project.pegs.len() + 1;
             let parent = app.peg_ui.selected;
             if app.run(Command::AddPeg { name: tlf!("Peg {n}", n = n), parent }) {
                 app.peg_ui.selected = app.engine.project.pegs.last().map(|p| p.id);
             }
         }
-        if ui.add_enabled(app.peg_ui.selected.is_some(), egui::Button::new(tl!("Delete Peg"))).clicked()
+        let none = app.peg_ui.selected.is_none().then(|| tl!("Select a peg first").to_string());
+        if ui.add(IconButton::new(Icon::Delete, tl!("Delete Peg")).disabled(none)).clicked()
             && let Some(peg) = app.peg_ui.selected
         {
             app.run(Command::DeletePeg { peg });

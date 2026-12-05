@@ -33,7 +33,6 @@ tooncraft	75 %
 tooncraft	8 bits per channel	
 tooncraft	8 frames	
 tooncraft	A button for it in the tool palette shown	
-tooncraft	A copy of the clip starting at the current frame	
 tooncraft	A copy of this shot right after it	
 tooncraft	A cut-out swap: the layer's next drawing shows from this frame on	
 tooncraft	A deformer could not bend this drawing (its points are too far out): it is shown straight	
@@ -42,8 +41,6 @@ tooncraft	A layer below for colour that follows this layer's drawings and timing
 tooncraft	A line with no partner in the other key shrinks away or grows in	
 tooncraft	A new camera, starting as a copy of the one being edited	
 tooncraft	A new layer	
-tooncraft	A new peg; with a peg selected, the new one hangs from it	
-tooncraft	A new shot after this one, with the same canvas and frame rate	
 tooncraft	A palette holds up to {n} commands	
 tooncraft	A picture to draw from, with an eyedropper	
 tooncraft	A plugin adds tools (sandboxed scripts) and effect stacks; it cannot read files, use the network or run programs. It does nothing until you enable it.	
@@ -127,6 +124,7 @@ tooncraft	Adjustment
 tooncraft	Adjustment Layer	
 tooncraft	Adjustment layer	
 tooncraft	After	
+tooncraft	After this one, with the same canvas and frame rate	
 tooncraft	After, step {n}	
 tooncraft	Airbrush	
 tooncraft	Airbrushes	
@@ -336,7 +334,6 @@ tooncraft	Clear frame
 tooncraft	Clear frame / erase selection	
 tooncraft	Clear {mouth}	
 tooncraft	Click a node in the Compositing panel first	
-tooncraft	Click an area to select the pixels like it	
 tooncraft	Click or drag to move the view there; the arrow keys move it too.	
 tooncraft	Click the Point on the Canvas…	
 tooncraft	Click the canvas to pick a colour (Alt+click with any brush)	
@@ -444,7 +441,6 @@ tooncraft	Cut Frames
 tooncraft	Cut Here	
 tooncraft	Cut Pixels	
 tooncraft	Cut out by the second tip	
-tooncraft	Cut the clip in two at the current frame	
 tooncraft	Cut to “{name}” at frame {n}	
 tooncraft	Dabs per step	
 tooncraft	Dark	
@@ -587,6 +583,7 @@ tooncraft	Edit the curve of {source}
 tooncraft	Edit this shot	
 tooncraft	Editing	
 tooncraft	Editing shot “{name}”	
+tooncraft	Edits the next one; Undo brings it back	
 tooncraft	Effect	
 tooncraft	Effect Keys	
 tooncraft	Effect On	
@@ -700,11 +697,11 @@ tooncraft	Flatten Layers
 tooncraft	Flip	
 tooncraft	Flip Drawing Horizontally	
 tooncraft	Flip Drawing Vertically	
-tooncraft	Flip H	
 tooncraft	Flip Horizontally	
-tooncraft	Flip V	
 tooncraft	Flip Vertically	
 tooncraft	Flip horizontally	
+tooncraft	Flip the Selection Horizontally	
+tooncraft	Flip the Selection Vertically	
 tooncraft	Flip to Next Chosen Frame	
 tooncraft	Flip to the next chosen frame	
 tooncraft	Flip to the previous chosen frame	
@@ -933,7 +930,9 @@ tooncraft	Invert Layer Mask
 tooncraft	Invert selection	
 tooncraft	Iris	
 tooncraft	It is the first effect	
+tooncraft	It is the first shot	
 tooncraft	It is the last effect	
+tooncraft	It is the last shot	
 tooncraft	Its cuts go with it	
 tooncraft	Its files changed since you enabled it: check them, then enable it again	
 tooncraft	Its first {n} commands, on the radial menu's key	
@@ -1186,6 +1185,7 @@ tooncraft	Move across
 tooncraft	Move down	
 tooncraft	Move the layer down	
 tooncraft	Move the layer up	
+tooncraft	Move up	
 tooncraft	Move {command} earlier	
 tooncraft	Move {command} later	
 tooncraft	Move {name} down	
@@ -1718,7 +1718,6 @@ tooncraft	Remove point
 tooncraft	Remove specks up to	
 tooncraft	Remove this ruler	
 tooncraft	Remove this shake	
-tooncraft	Remove this shot and edit the next one (Undo brings it back)	
 tooncraft	Remove {command}	
 tooncraft	Remove {name}	
 tooncraft	Remove {name} from favourites	
@@ -1789,6 +1788,7 @@ tooncraft	Rotate Drawing 90° Clockwise
 tooncraft	Rotate Drawing 90° Counter-clockwise	
 tooncraft	Rotate Left	
 tooncraft	Rotate Right	
+tooncraft	Rotate the Selection 90°	
 tooncraft	Rotate view	
 tooncraft	Rotation	
 tooncraft	Round	
@@ -1877,6 +1877,7 @@ tooncraft	Select All
 tooncraft	Select Layer Above	
 tooncraft	Select Layer Below	
 tooncraft	Select Pixels of This Colour	
+tooncraft	Select a peg first	
 tooncraft	Select a peg first (Pegs panel)	
 tooncraft	Select a range of frames in the exposure sheet first	
 tooncraft	Select at most {n} drawings to transform at once	
@@ -2376,6 +2377,7 @@ tooncraft	Width
 tooncraft	Width and height must be more than zero	
 tooncraft	Window	
 tooncraft	Wipe	
+tooncraft	With a peg selected, the new one hangs from it	
 tooncraft	With its opacity, to the palette shown (on Basic, a new shot palette)	
 tooncraft	Working on a copy: use Save As to keep it	
 tooncraft	Working space	

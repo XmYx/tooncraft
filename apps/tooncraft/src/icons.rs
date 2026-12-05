@@ -130,6 +130,9 @@ pub enum Icon {
     // the shot's file
     Save,
     Export,
+    // order in a list
+    MoveUp,
+    MoveDown,
     // cell marks
     MarkKey,
     MarkBreakdown,
@@ -138,7 +141,7 @@ pub enum Icon {
 
 #[allow(dead_code, reason = "the shared icon family: the UI-pass shell, canvas and menu code draws from all of it; the tests paint every glyph")]
 impl Icon {
-    pub const ALL: [Icon; 110] = [
+    pub const ALL: [Icon; 112] = [
         Icon::Pencil,
         Icon::Ink,
         Icon::Airbrush,
@@ -246,6 +249,8 @@ impl Icon {
         Icon::CanvasOnly,
         Icon::Save,
         Icon::Export,
+        Icon::MoveUp,
+        Icon::MoveDown,
         Icon::MarkKey,
         Icon::MarkBreakdown,
         Icon::MarkInbetween,
@@ -362,6 +367,8 @@ impl Icon {
             Icon::CanvasOnly => tl!("Canvas only"),
             Icon::Save => tl!("Save"),
             Icon::Export => tl!("Export"),
+            Icon::MoveUp => tl!("Move up"),
+            Icon::MoveDown => tl!("Move down"),
             Icon::MarkKey => tl!("Key"),
             Icon::MarkBreakdown => tl!("Breakdown"),
             Icon::MarkInbetween => tl!("In-between"),
@@ -1155,6 +1162,14 @@ impl Glyph {
                 if self.filled {
                     self.dot((0.0, 0.45), 0.16);
                 }
+            }
+            // ── order in a list ──
+            Icon::MoveUp | Icon::MoveDown => {
+                // an arrow from its row to the next: up or down
+                let s = if icon == Icon::MoveUp { 1.0 } else { -1.0 };
+                self.line((0.0, 0.8 * s), (0.0, -0.75 * s));
+                self.polyline(&[(-0.55, -0.2 * s), (0.0, -0.8 * s), (0.55, -0.2 * s)]);
+                self.line((-0.7, 0.85 * s), (0.7, 0.85 * s));
             }
             // ── cell marks ──
             Icon::MarkKey => self.circle((0.0, 0.0), 0.7),

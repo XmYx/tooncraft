@@ -214,6 +214,8 @@ mod tcqol_menus_ui_tests;
 #[cfg(test)]
 mod tcqol_render_ui_tests;
 #[cfg(test)]
+mod tcqol_tools_ui_tests;
+#[cfg(test)]
 mod tcqol_view_ui_tests;
 #[cfg(test)]
 mod tcui_time_ui_tests;

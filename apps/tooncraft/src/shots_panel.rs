@@ -89,24 +89,25 @@ pub fn panel(app: &mut ToonApp, ui: &mut Ui) {
         ui.data_mut(|d| d.insert_temp(name_id(), (current, name)));
     }
     ui.horizontal_wrapped(|ui| {
-        if ui.button(tl!("New Shot")).on_hover_text(tl!("A new shot after this one, with the same canvas and frame rate")).clicked() {
+        // the list's actions as glyphs, on the shot being edited
+        use crate::icons::{Icon, IconButton};
+        if ui.add(IconButton::new(Icon::Add, tl!("New Shot"))).on_hover_text(tl!("After this one, with the same canvas and frame rate")).clicked() {
             new_shot(app);
         }
-        if ui.button(tl!("Duplicate Shot")).on_hover_text(tl!("A copy of this shot right after it")).clicked() {
+        if ui.add(IconButton::new(Icon::Duplicate, tl!("Duplicate Shot"))).on_hover_text(tl!("A copy of this shot right after it")).clicked() {
             duplicate_shot(app);
         }
-        if ui.add_enabled(at > 0, egui::Button::new(tl!("Move Shot Up"))).clicked() {
+        let first = (at == 0).then(|| tl!("It is the first shot").to_string());
+        if ui.add(IconButton::new(Icon::MoveUp, tl!("Move Shot Up")).disabled(first)).clicked() {
             app.run(Command::MoveShot { shot: current, to: at - 1 });
         }
-        if ui.add_enabled(at + 1 < list.len(), egui::Button::new(tl!("Move Shot Down"))).clicked() {
+        let last = (at + 1 >= list.len()).then(|| tl!("It is the last shot").to_string());
+        if ui.add(IconButton::new(Icon::MoveDown, tl!("Move Shot Down")).disabled(last)).clicked() {
             app.run(Command::MoveShot { shot: current, to: at + 1 });
         }
         let other = list.get(at + 1).or_else(|| at.checked_sub(1).and_then(|i| list.get(i))).map(|s| s.id);
-        if ui
-            .add_enabled(other.is_some(), egui::Button::new(tl!("Remove Shot")))
-            .on_hover_text(tl!("Remove this shot and edit the next one (Undo brings it back)"))
-            .on_disabled_hover_text(tl!("A project keeps at least one shot"))
-            .clicked()
+        let only = other.is_none().then(|| tl!("A project keeps at least one shot").to_string());
+        if ui.add(IconButton::new(Icon::Delete, tl!("Remove Shot")).disabled(only)).on_hover_text(tl!("Edits the next one; Undo brings it back")).clicked()
             && let Some(next) = other
             && switch(app, next)
         {

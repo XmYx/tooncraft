@@ -6,6 +6,7 @@
 use egui::{Color32, Sense, Stroke, vec2};
 
 use crate::app::{Tool, ToonApp};
+use crate::icons::{Icon, IconButton};
 
 /// The bar's height.
 pub const HEIGHT: f32 = 28.0;
@@ -100,8 +101,17 @@ fn tool_menu(app: &mut ToonApp, ui: &mut egui::Ui) {
     let Some(g) = group else { return };
     egui::Popup::menu(&resp).show(|ui| {
         for v in crate::tool_rail::GROUPS[g].variants {
+            // each tool of the group with its glyph, its name and its key, as the rail's flyout
             let key = app.keys.text(&v.key_id());
-            if ui.selectable_label(v.is_active(app), format!("{}   {key}", v.label())).clicked() {
+            let on = v.is_active(app);
+            let icon_id = egui::IdSalt::new(("tooncraft-tool-menu-icon", v.key_id()));
+            let side = crate::theme::metrics::ICON;
+            let row = egui::Button::new((egui::Atom::custom(icon_id, vec2(side, side)), v.label())).shortcut_text(key).selected(on);
+            let shown = row.atom_ui(ui);
+            if let Some(rect) = shown.rect(icon_id) {
+                v.paint(ui.painter(), rect, if on { pal.accent } else { pal.weak }, on);
+            }
+            if shown.response.clicked() {
                 crate::tool_rail::pick(app, g, *v);
                 ui.close();
             }
@@ -289,21 +299,29 @@ fn select_options(app: &mut ToonApp, ui: &mut egui::Ui) {
     if app.rail.transform_only {
         ui.label(tl!("Drag inside to move, a corner to scale, the top knob to rotate"));
     } else {
-        ui.selectable_value(&mut app.select_mode, SelectMode::Lasso, tl!("Lasso"));
-        ui.selectable_value(&mut app.select_mode, SelectMode::Rectangle, tl!("Rectangle"));
-        ui.selectable_value(&mut app.select_mode, SelectMode::Ellipse, tl!("Ellipse"));
-        ui.selectable_value(&mut app.select_mode, SelectMode::Wand, tl!("Magic Wand")).on_hover_text(tl!("Click an area to select the pixels like it"));
+        // the ways to select, as their glyphs (the same as the rail's flyout)
+        for (mode, icon, name) in [
+            (SelectMode::Lasso, Icon::SelectLasso, tl!("Lasso")),
+            (SelectMode::Rectangle, Icon::SelectRect, tl!("Rectangle")),
+            (SelectMode::Ellipse, Icon::SelectEllipse, tl!("Ellipse")),
+            (SelectMode::Wand, Icon::SelectWand, tl!("Magic Wand")),
+        ] {
+            if ui.add(IconButton::new(icon, name).active(app.select_mode == mode)).clicked() {
+                app.select_mode = mode;
+            }
+        }
     }
     ui.separator();
     let has = app.selection.is_some();
     let why = tl!("Select something first");
-    if ui.add_enabled(has, egui::Button::new(tl!("Flip H"))).on_hover_text(tl!("Flip horizontally")).on_disabled_hover_text(why).clicked() {
+    let wait = (!has).then(|| why.to_string());
+    if ui.add(IconButton::new(Icon::FlipH, tl!("Flip the Selection Horizontally")).disabled(wait.clone())).clicked() {
         app.transform_selection(0.0, 0.0, (-1.0, 1.0), 0.0);
     }
-    if ui.add_enabled(has, egui::Button::new(tl!("Flip V"))).on_hover_text(tl!("Flip vertically")).on_disabled_hover_text(why).clicked() {
+    if ui.add(IconButton::new(Icon::FlipV, tl!("Flip the Selection Vertically")).disabled(wait.clone())).clicked() {
         app.transform_selection(0.0, 0.0, (1.0, -1.0), 0.0);
     }
-    if ui.add_enabled(has, egui::Button::new(tl!("Rotate 90°"))).on_disabled_hover_text(why).clicked() {
+    if ui.add(IconButton::new(Icon::Rotate90, tl!("Rotate the Selection 90°")).disabled(wait)).clicked() {
         app.transform_selection(0.0, 0.0, (1.0, 1.0), std::f32::consts::FRAC_PI_2);
     }
     if ui.add_enabled(has, egui::Button::new(tl!("Deselect"))).on_disabled_hover_text(why).clicked() {
