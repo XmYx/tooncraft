@@ -75,6 +75,18 @@ pub fn canvas(app: &mut ToonApp, ui: &mut Ui, at: Option<(f32, f32)>) {
     sub(ui, app, tl!("View"), &["view.fit", "view.actual_size", "view.reset_rotation", "view.mirror", SEP, "view.onion", "view.light_table"]);
 }
 
+/// The menu on an effect of the current layer's stack (its row in the Effects panel).
+pub fn effect(app: &mut ToonApp, ui: &mut Ui, index: usize) {
+    set_target(app, Target::Effect(index));
+    context(ui, app, &["effect.enabled", SEP, "effect.move_up", "effect.move_down", SEP, "effect.key_here", "effect.remove_key", SEP, "effect.remove"]);
+}
+
+/// The menu on a sound clip (its row in the Sound panel).
+pub fn sound(app: &mut ToonApp, ui: &mut Ui, index: usize) {
+    set_target(app, Target::Sound(index));
+    context(ui, app, &["sound.mute", SEP, "sound.split_here", "sound.duplicate_here", SEP, "sound.remove"]);
+}
+
 /// The menu on the canvas selection.
 pub fn selection(app: &mut ToonApp, ui: &mut Ui) {
     context(

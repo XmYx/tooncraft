@@ -91,11 +91,14 @@ fn clip(app: &mut ToonApp, ui: &mut egui::Ui, i: usize) {
     ui.horizontal_wrapped(|ui| {
         ui.strong(&title);
         let mut m = c.muted;
-        if ui.checkbox(&mut m, tlf!("Mute clip {n}", n = i + 1)).changed()
+        let mute = ui.checkbox(&mut m, tlf!("Mute clip {n}", n = i + 1));
+        if mute.changed()
             && let Some(cmd) = (Change { muted: Some(m), ..Default::default() }).command(i)
         {
             app.run(cmd);
         }
+        // right-click the clip's switch (Shift+F10 or the Menu key on it) for its menu
+        crate::context_menus::attach(ui, &mute, "", |ui| crate::context_menus::sound(app, ui, i));
         let here = app.frame as i32;
         if ui.small_button(tlf!("Split clip {n} here", n = i + 1)).on_hover_text(tl!("Cut the clip in two at the current frame")).clicked() {
             app.run(Command::SplitSound { index: i, frame: here });

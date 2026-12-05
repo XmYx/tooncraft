@@ -30,6 +30,10 @@ pub enum Target {
     Item(usize),
     Tool(Tool),
     Pane(Pane),
+    /// An effect of the current layer's stack, by its place in it.
+    Effect(usize),
+    /// A sound clip, by its place in the shot's list.
+    Sound(usize),
 }
 
 /// The menus' state: what the open menu acts on, and a name being typed for a rename.
@@ -585,6 +589,121 @@ pub fn run_item(a: &mut ToonApp, _: &egui::Context, id: &'static str) {
         }
         "item.delete" => {
             a.run(Command::RemoveLibraryItem { item: i });
+        }
+        _ => {}
+    }
+}
+
+// ----- an effect of the current layer -----
+
+/// The effect the menu was opened on: the current layer, the effect's place in its stack and
+/// how many effects the stack has.
+fn effect(a: &ToonApp) -> Option<(usize, usize, usize)> {
+    let Target::Effect(i) = *target(a) else { return None };
+    let count = a.engine.project.layers.get(a.layer)?.effects.len();
+    (i < count).then_some((a.layer, i, count))
+}
+
+fn no_effect() -> String {
+    tl!("Open the menu on an effect in the Effects panel").to_string()
+}
+
+pub fn can_effect(a: &ToonApp) -> Enabled {
+    effect(a).map(|_| ()).ok_or_else(no_effect)
+}
+
+pub fn can_effect_up(a: &ToonApp) -> Enabled {
+    let (_, i, _) = effect(a).ok_or_else(no_effect)?;
+    if i > 0 { Ok(()) } else { Err(tl!("It is the first effect").to_string()) }
+}
+
+pub fn can_effect_down(a: &ToonApp) -> Enabled {
+    let (_, i, count) = effect(a).ok_or_else(no_effect)?;
+    if i + 1 < count { Ok(()) } else { Err(tl!("It is the last effect").to_string()) }
+}
+
+pub fn can_effect_unkey(a: &ToonApp) -> Enabled {
+    let (layer, i, _) = effect(a).ok_or_else(no_effect)?;
+    let keyed = a.engine.project.layers.get(layer).and_then(|l| l.effects.get(i)).is_some_and(|fx| fx.keys.iter().any(|k| k.frame == a.frame));
+    if keyed { Ok(()) } else { Err(tl!("The effect has no key on this frame").to_string()) }
+}
+
+pub fn effect_on(a: &ToonApp) -> bool {
+    effect(a).and_then(|(layer, i, _)| a.engine.project.layers.get(layer)?.effects.get(i).map(|fx| fx.enabled)).unwrap_or(false)
+}
+
+pub fn run_effect(a: &mut ToonApp, _: &egui::Context, id: &'static str) {
+    let Some((layer, index, count)) = effect(a) else { return };
+    let frame = a.frame;
+    match id {
+        "effect.enabled" => {
+            let enabled = !effect_on(a);
+            a.run(Command::EnableEffect { layer, index, enabled });
+        }
+        // the menu's effect is still the one that moved
+        "effect.move_up" if index > 0 && a.run(Command::MoveEffect { layer, from: index, to: index - 1 }) => {
+            a.menus.target = Target::Effect(index - 1);
+        }
+        "effect.move_down" if index + 1 < count && a.run(Command::MoveEffect { layer, from: index, to: index + 1 }) => {
+            a.menus.target = Target::Effect(index + 1);
+        }
+        "effect.key_here" => {
+            a.run(Command::SetEffectKey { layer, index, frame, value: None });
+        }
+        "effect.remove_key" => {
+            a.run(Command::RemoveEffectKey { layer, index, frame });
+        }
+        "effect.remove" if a.run(Command::RemoveEffect { layer, index }) => {
+            a.menus.target = Target::None;
+        }
+        _ => {}
+    }
+}
+
+// ----- a sound clip -----
+
+fn sound(a: &ToonApp) -> Option<usize> {
+    match target(a) {
+        Target::Sound(i) if *i < a.engine.project.sounds.len() => Some(*i),
+        _ => None,
+    }
+}
+
+pub fn can_sound(a: &ToonApp) -> Enabled {
+    sound(a).map(|_| ()).ok_or_else(|| tl!("Open the menu on a clip in the Sound panel").to_string())
+}
+
+pub fn sound_muted(a: &ToonApp) -> bool {
+    sound(a).and_then(|i| a.engine.project.sounds.get(i)).is_some_and(|c| c.muted)
+}
+
+pub fn run_sound(a: &mut ToonApp, _: &egui::Context, id: &'static str) {
+    let Some(index) = sound(a) else { return };
+    let here = a.frame as i32;
+    match id {
+        "sound.mute" => {
+            let muted = Some(!sound_muted(a));
+            a.run(Command::SetSoundClip {
+                index,
+                track: None,
+                offset: None,
+                trim_start: None,
+                length: None,
+                to_end: false,
+                fade_in: None,
+                fade_out: None,
+                volume: None,
+                muted,
+            });
+        }
+        "sound.split_here" => {
+            a.run(Command::SplitSound { index, frame: here });
+        }
+        "sound.duplicate_here" => {
+            a.run(Command::DuplicateSound { index, offset: here });
+        }
+        "sound.remove" if a.run(Command::RemoveSound { index }) => {
+            a.menus.target = Target::None;
         }
         _ => {}
     }

@@ -208,6 +208,8 @@ mod tc3_anim_ui_tests;
 #[cfg(test)]
 mod tcqol_layout_ui_tests;
 #[cfg(test)]
+mod tcqol_menus_ui_tests;
+#[cfg(test)]
 mod tcqol_render_ui_tests;
 #[cfg(test)]
 mod tcqol_view_ui_tests;
