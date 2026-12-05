@@ -205,6 +205,8 @@ mod tablet;
 #[cfg(test)]
 mod tc3_anim_ui_tests;
 #[cfg(test)]
+mod tcqol_layout_ui_tests;
+#[cfg(test)]
 mod tcui_time_ui_tests;
 mod text_tool;
 #[cfg(test)]

@@ -74,6 +74,9 @@ fn shot_palettes_files_and_recolour() {
     let mut h = harness();
     h.state_mut().color = [12, 34, 56, 255];
     h.run();
+    // the palette is below the picker: bring its button into the panel before clicking it
+    h.get_by_label("Add Current Colour").scroll_to_me();
+    h.run();
     h.get_by_label("Add Current Colour").click();
     h.run();
     let p = &h.state().engine.project.palettes;

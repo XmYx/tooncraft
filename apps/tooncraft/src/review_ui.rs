@@ -210,7 +210,7 @@ pub fn panel(app: &mut ToonApp, ui: &mut egui::Ui) {
         ui.add(egui::DragValue::new(&mut app.review.width).range(0.5..=tooncraft_doc::review::MAX_NOTE_WIDTH).speed(0.1).suffix(tl!(" px"))).labelled_by(l.id);
     });
     let here = app.engine.project.review.notes_on(app.frame).count();
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.add_enabled(here > 0, egui::Button::new(tl!("Clear Notes on This Frame"))).clicked() {
             app.run(Command::ClearReviewNotes { frame: Some(app.frame) });
         }

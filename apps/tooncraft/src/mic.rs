@@ -513,7 +513,7 @@ pub fn controls(app: &mut ToonApp, ui: &mut egui::Ui) {
     if app.mic.recording() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
         cancel(app);
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let label = if app.mic.recording() { tl!("Stop Recording") } else { tl!("Record Voice") };
         if ui.button(label).on_hover_text(tl!("Record from the microphone, starting at the current frame")).clicked() {
             toggle(app);
