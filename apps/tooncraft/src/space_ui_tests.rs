@@ -176,6 +176,9 @@ fn dragging_a_turn_field_is_one_undo_step() {
     h.run();
     h.run();
     let undo = h.state().engine.undo_len();
+    // the 3D turn section is below the fold of this window: bring the field into the panel
+    h.get_by_label("Pan").scroll_to_me();
+    h.run();
     let at = h.get_by_label("Pan").rect().center();
     h.drag_at(at);
     h.run();

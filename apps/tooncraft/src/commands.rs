@@ -412,7 +412,7 @@ pub static ALL: &[Cmd] = &[
     // ── file ──
     cmd("file.new", tlm!("New Shot…"), Some(Icon::Add), G::File, Fixed("Ctrl+N"), |a, _, _| crate::unsaved::request(a, crate::unsaved::Replace::NewShot)),
     cmd("file.open", tlm!("Open…"), Some(Icon::Folder), G::File, Fixed("Ctrl+O"), |a, _, _| crate::unsaved::request(a, crate::unsaved::Replace::Browse)),
-    cmd("file.save", tlm!("Save"), None, G::File, Fixed("Ctrl+S"), |a, _, _| {
+    cmd("file.save", tlm!("Save"), Some(Icon::Save), G::File, Fixed("Ctrl+S"), |a, _, _| {
         a.save();
     }),
     cmd("file.save_as", tlm!("Save As…"), None, G::File, Fixed("Ctrl+Shift+S"), |a, _, _| {
@@ -435,7 +435,7 @@ pub static ALL: &[Cmd] = &[
         }),
         has_sound,
     ),
-    cmd("file.export", tlm!("Export…"), None, G::File, NoKey, |a, _, _| {
+    cmd("file.export", tlm!("Export…"), Some(Icon::Export), G::File, NoKey, |a, _, _| {
         let kind = a.export_memory.get(&a.engine.project.name).map(|d| d.kind).unwrap_or("mp4");
         crate::export_dialog::open(a, kind);
     }),

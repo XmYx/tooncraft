@@ -490,8 +490,6 @@ fn ease_graph(ui: &mut egui::Ui, h: (f32, f32, f32, f32)) {
 
 /// Camera shakes, under the camera keys.
 pub fn shakes(app: &mut ToonApp, ui: &mut egui::Ui) {
-    ui.separator();
-    ui.label(tl!("Shakes"));
     let frame = app.frame;
     let camera = crate::camera_path::edited_index(app);
     let list = crate::camera_path::edited(app).shakes.clone();
