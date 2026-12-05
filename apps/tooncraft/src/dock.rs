@@ -129,8 +129,37 @@ pub(crate) fn split(axis: Axis, size: SplitSize, first: Node<Pane>, second: Node
     Node::split(axis, size, first, second)
 }
 
-/// The Draw workspace's layout, which a new window starts with.
+/// The panels a new window (and the Draw workspace) shows beside the canvas and the timeline. The
+/// others are closed at first and open from the Window menu, Find Command or `--panel`, each in
+/// its own place of [`home_layout`]: a tab strip of a few names reads; one of fourteen does not.
+pub const STARTING: [Pane; 9] = [Pane::Canvas, Pane::Timeline, Pane::Curves, Pane::Colour, Pane::Brush, Pane::Library, Pane::Layers, Pane::Onion, Pane::Camera];
+
+/// The Draw workspace's layout, which a new window starts with: [`home_layout`] with only the
+/// [`STARTING`] panels open.
 pub fn default_layout() -> Layout<Pane> {
+    starting().0
+}
+
+/// [`default_layout`], and where each panel it leaves closed belongs (its place in
+/// [`home_layout`] at the moment it is closed, as if the user had closed it).
+fn starting() -> (Layout<Pane>, HashMap<Pane, Location<Pane>>) {
+    let mut layout = home_layout();
+    let mut closed = HashMap::new();
+    for pane in Pane::ALL.into_iter().filter(|p| !STARTING.contains(p)) {
+        let Ok(at) = layout.location(&pane) else { continue };
+        match layout.apply_with_permissions(Action::close(pane), |p| p.permissions()) {
+            Ok(_) => {
+                closed.insert(pane, at);
+            }
+            Err(e) => log::warn!("{pane:?} stays open at the start: {e:?}"),
+        }
+    }
+    (layout, closed)
+}
+
+/// Every panel in its place: where a panel opens when it is closed at the start, and where Reset
+/// Panel puts it back.
+pub fn home_layout() -> Layout<Pane> {
     let centre = split(Axis::Y, SplitSize::FixedSecond(236.0), tabs(&[Pane::Canvas], 0), tabs(&[Pane::Timeline, Pane::Curves], 0));
     let right = split(
         Axis::Y,
@@ -168,11 +197,12 @@ pub fn usable(layout: Layout<Pane>) -> Option<Layout<Pane>> {
 
 impl Default for Workspace {
     fn default() -> Self {
+        let (layout, closed) = starting();
         Self {
-            layout: default_layout(),
+            layout,
             canvas_rect: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0)),
             raise: None,
-            closed: HashMap::new(),
+            closed,
             shown: None,
             sources: Vec::new(),
             area: egui::Rect::NOTHING,
@@ -228,7 +258,9 @@ impl Workspace {
     /// Put a panel back in its place in the default layout (a closed one opens there) and bring
     /// it to the front. False when the panel cannot move (the canvas) or its place is gone.
     pub fn reset_panel(&mut self, pane: Pane) -> bool {
-        let Ok(home) = default_layout().location(&pane) else { return self.open(pane) };
+        // a starting panel's place is in the starting layout; another's is where it sits in the
+        // full one (a place is read against the layout it was taken from)
+        let Ok(home) = default_layout().location(&pane).or_else(|_| home_layout().location(&pane)) else { return self.open(pane) };
         if self.layout.location(&pane).is_ok_and(|at| at == home) {
             self.raise(pane);
             return true;

@@ -19,6 +19,10 @@ pub fn show(app: &mut ToonApp, ui: &mut Ui) {
         sep(ui);
         fields(app, ui);
         sep(ui);
+        // the frames' width, one click away (also Alt+= and Alt+-, Ctrl+wheel over the grid)
+        command(app, ui, "timeline.zoom_out", Some(Icon::ZoomOut), tl!("Zoom the timeline out"));
+        command(app, ui, "timeline.zoom_in", Some(Icon::ZoomIn), tl!("Zoom the timeline in"));
+        sep(ui);
         more(app, ui);
     });
 }

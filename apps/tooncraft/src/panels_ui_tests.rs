@@ -74,8 +74,11 @@ fn the_canvas_cannot_be_closed_and_raising_a_closed_panel_opens_it() {
     let mut h = harness();
     assert!(!h.state_mut().workspace.close(Pane::Canvas));
     assert!(h.state().workspace.is_open(Pane::Canvas));
-    assert!(h.state_mut().workspace.close(Pane::History));
+    // Undo History is closed at the start (it opens from the Window menu); the Camera panel is not
+    assert!(!h.state().workspace.is_open(Pane::History));
     assert!(!h.state_mut().workspace.close(Pane::History), "already closed");
+    assert!(h.state_mut().workspace.close(Pane::Camera));
+    assert!(!h.state_mut().workspace.close(Pane::Camera), "already closed");
     h.run();
     // Find Command and --panel raise panels: a closed one comes back
     h.state_mut().workspace.raise(Pane::History);
@@ -86,16 +89,29 @@ fn the_canvas_cannot_be_closed_and_raising_a_closed_panel_opens_it() {
 }
 
 #[test]
-fn reset_panels_brings_every_closed_panel_back() {
+fn reset_panels_brings_the_starting_panels_back_and_closes_the_rest() {
     let mut h = harness();
-    for p in [Pane::Sound, Pane::Pegs, Pane::Timeline] {
+    // two starting panels closed, two of the others opened
+    for p in [Pane::Onion, Pane::Timeline] {
         assert!(h.state_mut().workspace.close(p));
+    }
+    for p in [Pane::Sound, Pane::Pegs] {
+        assert!(!h.state().workspace.is_open(p), "{p:?} is closed at the start");
+        h.state_mut().workspace.raise(p);
+        assert!(h.state().workspace.is_open(p), "{p:?} opens");
     }
     h.run();
     open_window_menu(&mut h);
     h.get_by_label("Reset Panels").click();
     h.run();
     for p in Pane::ALL {
-        assert!(h.state().workspace.is_open(p), "{p:?} open after reset");
+        assert_eq!(h.state().workspace.is_open(p), crate::dock::STARTING.contains(&p), "{p:?} after reset");
     }
+    // a panel closed at the start opens in its own group of the full layout
+    h.state_mut().workspace.raise(Pane::Effects);
+    h.run();
+    assert!(group_of(h.state(), Pane::Effects).contains(&Pane::Layers), "Effects opens beside Layers");
+    h.state_mut().workspace.raise(Pane::ToolProperties);
+    h.run();
+    assert!(group_of(h.state(), Pane::ToolProperties).contains(&Pane::Colour), "Tool Properties opens beside Colour");
 }

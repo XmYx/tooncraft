@@ -407,8 +407,8 @@ pub static ALL: &[Cmd] = &[
     cmd("review.prev_comment", tlm!("Previous open comment"), None, G::Timeline, NoKey, |a, _, _| crate::review_ui::jump(a, false)),
     cmd("marker.next", tlm!("Next marker"), None, G::Timeline, Remap("Alt+."), |a, _, _| crate::timeline_extras::jump(a, true)),
     cmd("marker.prev", tlm!("Previous marker"), None, G::Timeline, Remap("Alt+,"), |a, _, _| crate::timeline_extras::jump(a, false)),
-    cmd("timeline.zoom_in", tlm!("Zoom the timeline in"), None, G::Timeline, Remap("Alt+="), |a, _, _| a.tl.zoom_by(1.25)),
-    cmd("timeline.zoom_out", tlm!("Zoom the timeline out"), None, G::Timeline, Remap("Alt+-"), |a, _, _| a.tl.zoom_by(0.8)),
+    cmd("timeline.zoom_in", tlm!("Zoom the timeline in"), Some(Icon::ZoomIn), G::Timeline, Remap("Alt+="), |a, _, _| a.tl.zoom_by(1.25)),
+    cmd("timeline.zoom_out", tlm!("Zoom the timeline out"), Some(Icon::ZoomOut), G::Timeline, Remap("Alt+-"), |a, _, _| a.tl.zoom_by(0.8)),
     // ── file ──
     cmd("file.new", tlm!("New Shot…"), Some(Icon::Add), G::File, Fixed("Ctrl+N"), |a, _, _| crate::unsaved::request(a, crate::unsaved::Replace::NewShot)),
     cmd("file.open", tlm!("Open…"), Some(Icon::Folder), G::File, Fixed("Ctrl+O"), |a, _, _| crate::unsaved::request(a, crate::unsaved::Replace::Browse)),
