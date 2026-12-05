@@ -448,8 +448,13 @@ pub fn gradient_stops(app: &ToonApp) -> Vec<Stop> {
 
 /// The gradient tool's options.
 pub fn gradient_options(app: &mut ToonApp, ui: &mut egui::Ui) {
-    ui.selectable_value(&mut app.aids.gradient, GradientKind::Linear, tl!("Linear"));
-    ui.selectable_value(&mut app.aids.gradient, GradientKind::Radial, tl!("Radial"));
+    for (kind, icon, name) in
+        [(GradientKind::Linear, crate::icons::Icon::GradientLinear, tl!("Linear")), (GradientKind::Radial, crate::icons::Icon::GradientRadial, tl!("Radial"))]
+    {
+        if ui.add(crate::icons::IconButton::new(icon, name).active(app.aids.gradient == kind)).clicked() {
+            app.aids.gradient = kind;
+        }
+    }
     if app.aids.gradient_stops.is_empty() {
         ui.checkbox(&mut app.aids.gradient_to_transparent, tl!("Fade to transparent"));
         if ui.button(tl!("Edit Stops")).on_hover_text(tl!("Set the gradient's colours and where they sit")).clicked() {

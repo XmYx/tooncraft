@@ -638,8 +638,8 @@ pub static ALL: &[Cmd] = &[
     toggle(cmd("onion.keys_only", tlm!("Keys Only"), Some(Icon::MarkKey), G::View, NoKey, mc::run_keys_only), mc::keys_only),
     // ── the menus on an effect row and on a sound clip ──
     toggle(when(cmd("effect.enabled", tlm!("Effect On"), None, G::Layer, NoKey, mc::run_effect), mc::can_effect), mc::effect_on),
-    when(cmd("effect.move_up", tlm!("Move Effect Up"), None, G::Layer, NoKey, mc::run_effect), mc::can_effect_up),
-    when(cmd("effect.move_down", tlm!("Move Effect Down"), None, G::Layer, NoKey, mc::run_effect), mc::can_effect_down),
+    when(cmd("effect.move_up", tlm!("Move Effect Up"), Some(Icon::MoveUp), G::Layer, NoKey, mc::run_effect), mc::can_effect_up),
+    when(cmd("effect.move_down", tlm!("Move Effect Down"), Some(Icon::MoveDown), G::Layer, NoKey, mc::run_effect), mc::can_effect_down),
     when(cmd("effect.key_here", tlm!("Key Effect Here"), Some(Icon::MarkKey), G::Layer, NoKey, mc::run_effect), mc::can_effect),
     when(cmd("effect.remove_key", tlm!("Remove Effect Key"), None, G::Layer, NoKey, mc::run_effect), mc::can_effect_unkey),
     when(cmd("effect.remove", tlm!("Remove Effect"), Some(Icon::Delete), G::Layer, NoKey, mc::run_effect), mc::can_effect),
@@ -667,8 +667,8 @@ pub static ALL: &[Cmd] = &[
     when(cmd("layer.add_peg", tlm!("Add Peg"), Some(Icon::Peg), G::Layer, NoKey, mc::run_layer), mc::can_add_peg),
     when(cmd("layer.move_up", tlm!("Move Layer Up"), None, G::Layer, NoKey, mc::run_layer), mc::not_top),
     when(cmd("layer.move_down", tlm!("Move Layer Down"), None, G::Layer, NoKey, mc::run_layer), mc::not_bottom),
-    cmd("shot.new", tlm!("New Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::new_shot(a)),
-    cmd("shot.duplicate", tlm!("Duplicate Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::duplicate_shot(a)),
+    cmd("shot.new", tlm!("New Shot"), Some(Icon::Add), G::Timeline, NoKey, |a, _, _| crate::shots_panel::new_shot(a)),
+    cmd("shot.duplicate", tlm!("Duplicate Shot"), Some(Icon::Duplicate), G::Timeline, NoKey, |a, _, _| crate::shots_panel::duplicate_shot(a)),
     when(cmd("shot.previous", tlm!("Previous Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::step(a, -1)), crate::shots_panel::has_previous),
     when(cmd("shot.next", tlm!("Next Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::step(a, 1)), crate::shots_panel::has_next),
     when(
@@ -686,9 +686,18 @@ pub static ALL: &[Cmd] = &[
         ),
         crate::shots_panel::is_looped,
     ),
-    when(cmd("shot.move_up", tlm!("Move Shot Up"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::move_shot(a, -1)), crate::shots_panel::has_previous),
-    when(cmd("shot.move_down", tlm!("Move Shot Down"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::move_shot(a, 1)), crate::shots_panel::has_next),
-    when(cmd("shot.remove", tlm!("Remove Shot"), None, G::Timeline, NoKey, |a, _, _| crate::shots_panel::remove_shot(a)), crate::shots_panel::has_others),
+    when(
+        cmd("shot.move_up", tlm!("Move Shot Up"), Some(Icon::MoveUp), G::Timeline, NoKey, |a, _, _| crate::shots_panel::move_shot(a, -1)),
+        crate::shots_panel::has_previous,
+    ),
+    when(
+        cmd("shot.move_down", tlm!("Move Shot Down"), Some(Icon::MoveDown), G::Timeline, NoKey, |a, _, _| crate::shots_panel::move_shot(a, 1)),
+        crate::shots_panel::has_next,
+    ),
+    when(
+        cmd("shot.remove", tlm!("Remove Shot"), Some(Icon::Delete), G::Timeline, NoKey, |a, _, _| crate::shots_panel::remove_shot(a)),
+        crate::shots_panel::has_others,
+    ),
     toggle(cmd("layer.reference", tlm!("Reference Layer"), None, G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::is_reference),
     toggle(cmd("layer.guide", tlm!("Guide Layer"), None, G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::is_guide),
     toggle(cmd("layer.adjustment", tlm!("Adjustment Layer"), Some(Icon::Effects), G::Layer, NoKey, crate::layer_fx::run), crate::layer_fx::is_adjustment),

@@ -100,13 +100,15 @@ fn clip(app: &mut ToonApp, ui: &mut egui::Ui, i: usize) {
         // right-click the clip's switch (Shift+F10 or the Menu key on it) for its menu
         crate::context_menus::attach(ui, &mute, "", |ui| crate::context_menus::sound(app, ui, i));
         let here = app.frame as i32;
-        if ui.small_button(tlf!("Split clip {n} here", n = i + 1)).on_hover_text(tl!("Cut the clip in two at the current frame")).clicked() {
+        // the clip's actions as glyphs; their names say which clip they act on
+        use crate::icons::{Icon, IconButton};
+        if ui.add(IconButton::new(Icon::Cut, tlf!("Split clip {n} here", n = i + 1))).clicked() {
             app.run(Command::SplitSound { index: i, frame: here });
         }
-        if ui.small_button(tlf!("Duplicate clip {n} here", n = i + 1)).on_hover_text(tl!("A copy of the clip starting at the current frame")).clicked() {
+        if ui.add(IconButton::new(Icon::Duplicate, tlf!("Duplicate clip {n} here", n = i + 1))).clicked() {
             app.run(Command::DuplicateSound { index: i, offset: here });
         }
-        if ui.small_button(tlf!("Remove clip {n}", n = i + 1)).clicked() {
+        if ui.add(IconButton::new(Icon::Delete, tlf!("Remove clip {n}", n = i + 1))).clicked() {
             app.run(Command::RemoveSound { index: i });
         }
     });

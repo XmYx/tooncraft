@@ -54,10 +54,13 @@ pub fn panel(app: &mut ToonApp, ui: &mut Ui) {
     };
     let position = done.len();
     ui.horizontal(|ui| {
-        if ui.add_enabled(app.engine.can_undo(), egui::Button::new(tl!("Undo"))).clicked() {
+        use crate::icons::{Icon, IconButton};
+        let nothing = (!app.engine.can_undo()).then(|| tl!("Nothing to undo").to_string());
+        if ui.add(IconButton::new(Icon::Undo, tl!("Undo")).disabled(nothing)).clicked() {
             app.undo();
         }
-        if ui.add_enabled(app.engine.can_redo(), egui::Button::new(tl!("Redo"))).clicked() {
+        let nothing = (!app.engine.can_redo()).then(|| tl!("Nothing to redo").to_string());
+        if ui.add(IconButton::new(Icon::Redo, tl!("Redo")).disabled(nothing)).clicked() {
             app.redo();
         }
         ui.weak(tlf!("{done} steps, {undone} to redo", done = position, undone = undone.len()));
