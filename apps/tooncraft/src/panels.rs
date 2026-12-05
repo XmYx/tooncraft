@@ -25,7 +25,7 @@ fn colour_chips(app: &mut ToonApp, ui: &mut egui::Ui) {
     {
         prev = Some(s);
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let (rect, resp) = ui.allocate_exact_size(vec2(40.0, 26.0), Sense::hover());
         ui.painter().rect(
             rect,
@@ -73,7 +73,7 @@ fn colour_chips(app: &mut ToonApp, ui: &mut egui::Ui) {
 pub fn colour(app: &mut ToonApp, ui: &mut egui::Ui) {
     egui::ScrollArea::vertical().id_salt("colour-scroll").show(ui, |ui| {
         colour_chips(app, ui);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut app.colour.wheel, tl!("Hue wheel"));
             ui.toggle_value(&mut app.colour.window, tl!("Picker Window")).on_hover_text(tl!("The picker in a window of its own"));
             ui.toggle_value(&mut app.colour.viewer.open, tl!("Reference Viewer")).on_hover_text(tl!("A picture to draw from, with an eyedropper"));
@@ -86,7 +86,7 @@ pub fn colour(app: &mut ToonApp, ui: &mut egui::Ui) {
             crate::colour_tools::set_rgb(app, rgb);
         }
         crate::colour_tools::opacity(app, ui);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             for (i, name) in [tl!("Red"), tl!("Green"), tl!("Blue")].iter().enumerate() {
                 let l = ui.label(*name);
                 ui.add(egui::DragValue::new(&mut app.color[i]).range(0..=255)).labelled_by(l.id);
@@ -110,7 +110,7 @@ pub fn colour(app: &mut ToonApp, ui: &mut egui::Ui) {
         ui.separator();
         crate::colour_tools::recolour(app, ui);
         ui.separator();
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(tl!("Paper"));
             let mut pc = app.engine.project.paper.color;
             if crate::color::swatch_edit(ui, "paper", tl!("Paper colour"), &mut pc) {
@@ -732,6 +732,11 @@ fn shift_row(ui: &mut egui::Ui, i: usize, cur: PinShift, pin: &str) -> Option<Pi
 /// The Camera panel: which camera to edit (the main one or another), cuts between cameras, and
 /// keys for pan, zoom and rotation, typed (keyboard) rather than dragged.
 pub fn camera(app: &mut ToonApp, ui: &mut egui::Ui) {
+    // the whole panel scrolls: a short panel still reaches the turn and focus fields
+    egui::ScrollArea::vertical().id_salt("camera-scroll").auto_shrink([false, false]).show(ui, |ui| camera_body(app, ui));
+}
+
+fn camera_body(app: &mut ToonApp, ui: &mut egui::Ui) {
     let (w, h) = (app.engine.project.width(), app.engine.project.height());
     let frame = app.frame;
     cameras(app, ui);
@@ -747,24 +752,30 @@ pub fn camera(app: &mut ToonApp, ui: &mut egui::Ui) {
     ui.label(if key_here { tlf!("Key at frame {n}", n = frame + 1) } else { tlf!("Frame {n} (between keys)", n = frame + 1) });
     let mut k = cam.at(frame, w, h);
     let mut changed = false;
+    // each field keeps its edit until the drag ends or the box loses focus: one key and one undo
+    // step per edit, as the turn and focus fields below
     egui::Grid::new("camera-grid").num_columns(2).spacing(vec2(8.0, 5.0)).show(ui, |ui| {
-        let l = ui.label(tl!("Centre X"));
-        changed |= ui.add(egui::DragValue::new(&mut k.x).speed(1.0).max_decimals(1)).labelled_by(l.id).changed();
-        ui.end_row();
-        let l = ui.label(tl!("Centre Y"));
-        changed |= ui.add(egui::DragValue::new(&mut k.y).speed(1.0).max_decimals(1)).labelled_by(l.id).changed();
-        ui.end_row();
-        let l = ui.label(tl!("Zoom"));
-        changed |= ui.add(egui::DragValue::new(&mut k.zoom).speed(0.01).range(0.05..=50.0).max_decimals(2)).labelled_by(l.id).changed();
-        ui.end_row();
-        let l = ui.label(tl!("Rotation"));
-        changed |= ui.add(egui::DragValue::new(&mut k.angle).speed(0.5).range(-3600.0..=3600.0).suffix("°").max_decimals(1)).labelled_by(l.id).changed();
-        ui.end_row();
+        for (name, v, speed, range, suffix, decimals) in [
+            (tl!("Centre X"), &mut k.x, 1.0, f32::NEG_INFINITY..=f32::INFINITY, "", 1),
+            (tl!("Centre Y"), &mut k.y, 1.0, f32::NEG_INFINITY..=f32::INFINITY, "", 1),
+            (tl!("Zoom"), &mut k.zoom, 0.01, 0.05..=50.0, "", 2),
+            (tl!("Rotation"), &mut k.angle, 0.5, -3600.0..=3600.0, "°", 1),
+        ] {
+            let l = ui.label(name);
+            let id = ui.make_persistent_id(("camera-key", name));
+            let mut held = held_value(ui, id, *v);
+            let r = ui.add(egui::DragValue::new(&mut held).speed(speed).range(range).suffix(suffix).max_decimals(decimals)).labelled_by(l.id);
+            if let Some(nv) = held_commit(ui, id, &r, held, *v) {
+                *v = nv;
+                changed = true;
+            }
+            ui.end_row();
+        }
     });
     if changed {
         app.run(Command::SetCameraKey { frame, x: k.x, y: k.y, zoom: k.zoom, angle: k.angle, camera: index });
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.button(tl!("Set Key")).clicked() {
             app.run(Command::SetCameraKey { frame, x: k.x, y: k.y, zoom: k.zoom, angle: k.angle, camera: index });
         }
@@ -836,7 +847,7 @@ fn turn(app: &mut ToonApp, ui: &mut egui::Ui, index: usize) {
     if changed {
         app.run(Command::SetCameraTurn { frame, pan: k.pan, tilt: k.tilt, fov: k.fov, camera: index });
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.button(tl!("Set Turn Key")).on_hover_text(tl!("Key the camera's pan, tilt and lens at this frame")).clicked() {
             app.run(Command::SetCameraTurn { frame, pan: k.pan, tilt: k.tilt, fov: k.fov, camera: index });
         }
@@ -898,7 +909,7 @@ fn cameras(app: &mut ToonApp, ui: &mut egui::Ui) {
     let count = p.camera_count();
     let names: Vec<String> = (0..count).map(|i| p.camera_name(i, main).to_owned()).collect();
     let mut index = crate::camera_path::edited_index(app);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let l = ui.label(tl!("Editing"));
         egui::ComboBox::from_id_salt("camera-pick")
             .selected_text(names.get(index).cloned().unwrap_or_default())
@@ -915,7 +926,7 @@ fn cameras(app: &mut ToonApp, ui: &mut egui::Ui) {
         app.camera_drag = None;
     }
     let renaming_id = ui.scope_id().with("camera-renaming");
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.button(tl!("Add Camera")).on_hover_text(tl!("A new camera, starting as a copy of the one being edited")).clicked() {
             let n = count + 1;
             if app.run(Command::AddCamera { name: tlf!("Camera {n}", n = n), from: Some(index) }) {
@@ -929,7 +940,7 @@ fn cameras(app: &mut ToonApp, ui: &mut egui::Ui) {
     });
     if index > 0 {
         let mut name = ui.data_mut(|d| d.get_temp::<String>(renaming_id)).unwrap_or_else(|| names.get(index).cloned().unwrap_or_default());
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let l = ui.label(tl!("Camera name"));
             let r = ui.add(egui::TextEdit::singleline(&mut name).desired_width(140.0)).labelled_by(l.id);
             if r.changed() {
@@ -946,7 +957,7 @@ fn cameras(app: &mut ToonApp, ui: &mut egui::Ui) {
     // cuts
     let frame = app.frame;
     let cut_here = app.engine.project.camera_cuts.iter().find(|c| c.frame == frame).copied();
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let edited_name = names.get(index).cloned().unwrap_or_default();
         if ui.button(tl!("Cut Here")).on_hover_text(tlf!("From this frame on, film through “{name}”", name = edited_name)).clicked()
             && app.run(Command::SetCameraCut { frame, camera: index })

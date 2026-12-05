@@ -66,6 +66,8 @@ fn flare_and_displacement_settings() {
     let map_id = h.state().engine.project.layers[1].id.0;
     assert!(matches!(h.state().engine.project.layers[0].effects[0].kind, EffectKind::Displace { layer, .. } if layer == map_id));
     h.get(By::new().role(Role::ComboBox).label("Map layer"));
+    h.get(By::new().role(Role::CheckBox).label("By brightness")).scroll_to_me();
+    h.run();
     h.get(By::new().role(Role::CheckBox).label("By brightness")).click();
     h.run();
     assert!(matches!(h.state().engine.project.layers[0].effects[0].kind, EffectKind::Displace { brightness: true, .. }));
@@ -139,6 +141,8 @@ fn time_effects_and_transitions_in_the_panel() {
     let EffectKind::Transition { start, .. } = h.state().engine.project.layers[0].effects[0].kind else { panic!("a transition") };
     assert_eq!(start, 4, "starts at the current frame");
     h.get(By::new().role(Role::ComboBox).label("Style"));
+    h.get(By::new().role(Role::CheckBox).label("Out (the layer leaves)")).scroll_to_me();
+    h.run();
     h.get(By::new().role(Role::CheckBox).label("Out (the layer leaves)")).click();
     h.run();
     assert!(matches!(h.state().engine.project.layers[0].effects[0].kind, EffectKind::Transition { out: true, .. }));

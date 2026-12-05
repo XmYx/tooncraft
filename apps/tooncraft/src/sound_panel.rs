@@ -88,7 +88,7 @@ fn clip(app: &mut ToonApp, ui: &mut egui::Ui, i: usize) {
     let Some(c) = app.engine.project.sounds.get(i).cloned() else { return };
     let frame = app.frame;
     let title = tlf!("Clip {n}: {name}", n = i + 1, name = c.name);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.strong(&title);
         let mut m = c.muted;
         if ui.checkbox(&mut m, tlf!("Mute clip {n}", n = i + 1)).changed()

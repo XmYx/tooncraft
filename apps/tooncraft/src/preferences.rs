@@ -423,6 +423,7 @@ pub fn window(app: &mut ToonApp, ctx: &egui::Context) {
                     ui.end_row();
                     let l = ui.label(tl!("Your name"));
                     ui.add(egui::TextEdit::singleline(&mut p.name).hint_text(tl!("On your comments")).desired_width(200.0)).labelled_by(l.id);
+                    ui.end_row();
                     let l = ui.label(tl!("Asset library folder"));
                     ui.add(egui::TextEdit::singleline(&mut p.asset_folder).hint_text(tl!("Your own folder")).desired_width(260.0)).labelled_by(l.id);
                     ui.end_row();
