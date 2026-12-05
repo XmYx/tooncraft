@@ -89,7 +89,8 @@ fn segments(app: &mut ToonApp, ui: &mut egui::Ui) {
         if resp.clicked() {
             picked = Some(kind);
         }
-        resp.context_menu(|ui| {
+        // right-click, or Shift+F10 / the Menu key on the focused segment
+        crate::context_menus::attach(ui, &resp, "", |ui| {
             if ui.button(tl!("Reset Workspace")).on_hover_text(tl!("Back to its first layout")).clicked() {
                 if app.workspaces.active != Some(kind) {
                     crate::workspaces::switch(app, kind);

@@ -441,9 +441,12 @@ fn one_effect(app: &mut ToonApp, ui: &mut egui::Ui, li: usize, i: usize, fx: &Ef
     let name = effect_name(&fx.kind);
     ui.horizontal(|ui| {
         let mut on = fx.enabled;
-        if ui.checkbox(&mut on, &name).changed() {
+        let row = ui.checkbox(&mut on, &name);
+        if row.changed() {
             app.run(Command::EnableEffect { layer: li, index: i, enabled: on });
         }
+        // right-click the effect's name (Shift+F10 or the Menu key on it) for its menu
+        crate::context_menus::attach(ui, &row, "", |ui| crate::context_menus::effect(app, ui, i));
         if ui.add_enabled(i > 0, egui::Button::new(tlf!("Move {name} up", name = name)).small()).clicked() {
             app.run(Command::MoveEffect { layer: li, from: i, to: i - 1 });
         }

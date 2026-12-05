@@ -533,6 +533,7 @@ tooncraft	Drying
 tooncraft	Dual tip	
 tooncraft	Duplicate	
 tooncraft	Duplicate Brush	
+tooncraft	Duplicate Clip Here	
 tooncraft	Duplicate Current Layer	
 tooncraft	Duplicate Drawing	
 tooncraft	Duplicate Layer	
@@ -571,6 +572,7 @@ tooncraft	Editing
 tooncraft	Editing shot “{name}”	
 tooncraft	Effect	
 tooncraft	Effect Keys	
+tooncraft	Effect On	
 tooncraft	Effect settings change evenly between keys	
 tooncraft	Effect stack	
 tooncraft	Effects	
@@ -898,6 +900,8 @@ tooncraft	Invert
 tooncraft	Invert Layer Mask	
 tooncraft	Invert selection	
 tooncraft	Iris	
+tooncraft	It is the first effect	
+tooncraft	It is the last effect	
 tooncraft	Its cuts go with it	
 tooncraft	Its files changed since you enabled it: check them, then enable it again	
 tooncraft	Its first {n} commands, on the radial menu's key	
@@ -929,6 +933,7 @@ tooncraft	Keep the top right in place
 tooncraft	Keep this layer's drawings, but stop following the line layer's timing	
 tooncraft	Kept inside the shot; save it to My Drawings to have it as a file	
 tooncraft	Key	
+tooncraft	Key Effect Here	
 tooncraft	Key Here	
 tooncraft	Key Next Drawing From Here	
 tooncraft	Key Previous Drawing From Here	
@@ -1130,6 +1135,8 @@ tooncraft	Mouths keyed from the line; edit them in the exposure sheet
 tooncraft	Mouths keyed from the sound; edit them in the exposure sheet	
 tooncraft	Move	
 tooncraft	Move / scale / rotate the selection	
+tooncraft	Move Effect Down	
+tooncraft	Move Effect Up	
 tooncraft	Move Item Down	
 tooncraft	Move Item Up	
 tooncraft	Move Layer Down	
@@ -1151,6 +1158,7 @@ tooncraft	Move, scale, turn, flip and skew every drawing in the timeline's selec
 tooncraft	Moving the peg turns the pegs it hangs from, so a hand pulls its arm along	
 tooncraft	Moving the {kind}	
 tooncraft	Multiply	
+tooncraft	Mute Clip	
 tooncraft	Mute clip {n}	
 tooncraft	Mute {track}	
 tooncraft	My Drawings	
@@ -1353,9 +1361,11 @@ tooncraft	Open a picture to draw from
 tooncraft	Open the Curves panel first	
 tooncraft	Open the Demo Shot	
 tooncraft	Open the menu on a brush	
+tooncraft	Open the menu on a clip in the Sound panel	
 tooncraft	Open the menu on a library item	
 tooncraft	Open the menu on a panel tab	
 tooncraft	Open the menu on a swatch	
+tooncraft	Open the menu on an effect in the Effects panel	
 tooncraft	Open the menu on the canvas to pick there	
 tooncraft	OpenEXR Sequence	
 tooncraft	OpenEXR Sequence…	
@@ -1631,7 +1641,10 @@ tooncraft	Remove
 tooncraft	Remove All Rulers	
 tooncraft	Remove Area	
 tooncraft	Remove Camera	
+tooncraft	Remove Clip	
 tooncraft	Remove Cut	
+tooncraft	Remove Effect	
+tooncraft	Remove Effect Key	
 tooncraft	Remove Focus Key	
 tooncraft	Remove Key	
 tooncraft	Remove Layer Mask	
@@ -1964,6 +1977,7 @@ tooncraft	Spacing chart: {n} drawings between frames {a} and {b}
 tooncraft	Sparks	
 tooncraft	Speckle	
 tooncraft	Speed	
+tooncraft	Split Clip Here	
 tooncraft	Split clip {n} here	
 tooncraft	Split opposite	
 tooncraft	Spray	
@@ -2070,6 +2084,7 @@ tooncraft	The display profile could not be read ({error}); showing sRGB
 tooncraft	The display profile is not an RGB profile; showing sRGB	
 tooncraft	The drawing's own shape	
 tooncraft	The drawings' own colours	
+tooncraft	The effect has no key on this frame	
 tooncraft	The fainter tip	
 tooncraft	The fill bucket and the magic wand look at this layer when set to look at reference layers	
 tooncraft	The flip set holds at most {n} frames	

@@ -43,11 +43,11 @@ pub fn panel(app: &mut ToonApp, ui: &mut Ui) {
                 if (r.clicked() || r.secondary_clicked()) && !s.current {
                     go = Some(s.id);
                 }
-                if s.current {
-                    crate::context_menus::attach(ui, &r, "shot", |ui| {
-                        crate::menus::context(ui, app, MENU);
-                    });
-                }
+                // every row has the menu; a right-click on another shot edits it first (above), so
+                // the menu's commands act on the shot it was opened on
+                crate::context_menus::attach(ui, &r, if s.current { "shot" } else { "" }, |ui| {
+                    crate::menus::context(ui, app, MENU);
+                });
                 if !s.current
                     && ui
                         .small_button(tlf!("Nest {name} Here", name = s.name.clone()))
