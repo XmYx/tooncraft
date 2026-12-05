@@ -127,6 +127,9 @@ pub enum Icon {
     CameraFrame,
     FullScreen,
     CanvasOnly,
+    // the shot's file
+    Save,
+    Export,
     // cell marks
     MarkKey,
     MarkBreakdown,
@@ -135,7 +138,7 @@ pub enum Icon {
 
 #[allow(dead_code, reason = "the shared icon family: the UI-pass shell, canvas and menu code draws from all of it; the tests paint every glyph")]
 impl Icon {
-    pub const ALL: [Icon; 108] = [
+    pub const ALL: [Icon; 110] = [
         Icon::Pencil,
         Icon::Ink,
         Icon::Airbrush,
@@ -241,6 +244,8 @@ impl Icon {
         Icon::CameraFrame,
         Icon::FullScreen,
         Icon::CanvasOnly,
+        Icon::Save,
+        Icon::Export,
         Icon::MarkKey,
         Icon::MarkBreakdown,
         Icon::MarkInbetween,
@@ -355,6 +360,8 @@ impl Icon {
             Icon::CameraFrame => tl!("Camera frame"),
             Icon::FullScreen => tl!("Full screen"),
             Icon::CanvasOnly => tl!("Canvas only"),
+            Icon::Save => tl!("Save"),
+            Icon::Export => tl!("Export"),
             Icon::MarkKey => tl!("Key"),
             Icon::MarkBreakdown => tl!("Breakdown"),
             Icon::MarkInbetween => tl!("In-between"),
@@ -1129,6 +1136,24 @@ impl Glyph {
                 if !self.filled {
                     self.line((-0.95, -0.4), (0.95, -0.4));
                     self.line((-0.5, -0.4), (-0.5, 0.8));
+                }
+            }
+            // ── the shot's file ──
+            Icon::Save => {
+                // a disk: the body with its cut corner, the shutter and the label
+                self.body(&[(-0.9, -0.9), (0.5, -0.9), (0.9, -0.5), (0.9, 0.9), (-0.9, 0.9)]);
+                if !self.filled {
+                    self.polyline(&[(-0.4, -0.9), (-0.4, -0.35), (0.3, -0.35), (0.3, -0.9)]);
+                    self.rect_outline((-0.45, 0.15), (0.45, 0.9));
+                }
+            }
+            Icon::Export => {
+                // out of the tray: an arrow up from an open box
+                self.polyline(&[(-0.9, 0.15), (-0.9, 0.9), (0.9, 0.9), (0.9, 0.15)]);
+                self.line((0.0, 0.45), (0.0, -0.85));
+                self.head((0.0, -0.85), -FRAC_PI_2);
+                if self.filled {
+                    self.dot((0.0, 0.45), 0.16);
                 }
             }
             // ── cell marks ──
