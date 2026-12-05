@@ -439,6 +439,13 @@ pub static ALL: &[Cmd] = &[
         let kind = a.export_memory.get(&a.engine.project.name).map(|d| d.kind).unwrap_or("mp4");
         crate::export_dialog::open(a, kind);
     }),
+    named(
+        when(
+            cmd("file.export_again", tlm!("Export Again"), None, G::File, Remap("Ctrl+Shift+E"), |a, _, _| crate::render::repeat(a)),
+            crate::render::can_repeat,
+        ),
+        crate::render::repeat_label,
+    ),
     cmd("file.quit", tlm!("Quit"), Some(Icon::Close), G::File, NoKey, |_, ctx, _| ctx.send_viewport_cmd(egui::ViewportCommand::Close)),
     // ── edit ──
     cmd("edit.preferences", tlm!("Preferences…"), Some(Icon::Settings), G::Edit, NoKey, |a, _, _| a.preferences.open = true),
@@ -516,19 +523,19 @@ pub static ALL: &[Cmd] = &[
         }
     }),
     // ── view ──
-    cmd("view.zoom_in", tlm!("Zoom In"), Some(Icon::Search), G::View, Fixed("Ctrl+="), |a, _, _| {
+    cmd("view.zoom_in", tlm!("Zoom In"), Some(Icon::ZoomIn), G::View, Fixed("Ctrl+="), |a, _, _| {
         let (vp, canvas) = view_rects(a);
         a.view.zoom_at(vp, canvas, vp.center(), 1.25);
     }),
-    cmd("view.zoom_out", tlm!("Zoom Out"), None, G::View, Fixed("Ctrl+-"), |a, _, _| {
+    cmd("view.zoom_out", tlm!("Zoom Out"), Some(Icon::ZoomOut), G::View, Fixed("Ctrl+-"), |a, _, _| {
         let (vp, canvas) = view_rects(a);
         a.view.zoom_at(vp, canvas, vp.center(), 0.8);
     }),
-    cmd("view.fit", tlm!("Fit to Window"), None, G::View, Fixed("Ctrl+0"), |a, _, _| {
+    cmd("view.fit", tlm!("Fit to Window"), Some(Icon::Fit), G::View, Fixed("Ctrl+0"), |a, _, _| {
         let (vp, canvas) = view_rects(a);
         a.view = View::fit(vp, canvas);
     }),
-    cmd("view.actual_size", tlm!("Actual Size"), None, G::View, Fixed("Ctrl+1"), |a, _, _| a.view.zoom = 1.0),
+    cmd("view.actual_size", tlm!("Actual Size"), Some(Icon::ActualSize), G::View, Fixed("Ctrl+1"), |a, _, _| crate::view_options::set_zoom(a, 1.0)),
     cmd("view.rotate_left", tlm!("Rotate Left"), None, G::View, Fixed("Ctrl+["), |a, _, _| a.view.rotate(-15f32.to_radians())),
     cmd("view.rotate_right", tlm!("Rotate Right"), None, G::View, Fixed("Ctrl+]"), |a, _, _| a.view.rotate(15f32.to_radians())),
     cmd("view.reset_rotation", tlm!("Reset Rotation"), None, G::View, NoKey, |a, _, _| a.view.rotation = 0.0),
@@ -548,6 +555,22 @@ pub static ALL: &[Cmd] = &[
         |a| a.light_theme,
     ),
     cmd("view.reset_panels", tlm!("Reset Panels"), None, G::View, NoKey, |a, _, _| a.workspace = crate::dock::Workspace::default()),
+    // ── what the canvas shows over and around the picture (view_options.rs) ──
+    toggle(cmd("view.overlays", tlm!("Show Overlays"), Some(Icon::Overlays), G::View, Remap("Shift+O"), crate::view_options::run), |a| {
+        crate::view_options::options(a).overlays
+    }),
+    toggle(cmd("view.camera_frame", tlm!("Camera Frame"), Some(Icon::CameraFrame), G::View, NoKey, crate::view_options::run), |a| a.show_camera),
+    toggle(cmd("view.camera_mask", tlm!("Dim Outside the Camera"), None, G::View, NoKey, crate::view_options::run), |a| {
+        crate::view_options::options(a).camera_mask
+    }),
+    toggle(cmd("view.thirds", tlm!("Thirds"), None, G::View, NoKey, crate::view_options::run), |a| crate::view_options::options(a).thirds),
+    toggle(cmd("view.centre_mark", tlm!("Centre Mark"), None, G::View, NoKey, crate::view_options::run), |a| crate::view_options::options(a).centre),
+    toggle(cmd("view.checker", tlm!("Transparency Checker"), None, G::View, NoKey, crate::view_options::run), |a| crate::view_options::options(a).checker),
+    toggle(cmd("view.pixel_grid", tlm!("Pixel Grid"), None, G::View, NoKey, crate::view_options::run), |a| crate::view_options::options(a).pixel_grid),
+    toggle(cmd("view.canvas_only", tlm!("Canvas Only"), Some(Icon::CanvasOnly), G::View, Remap("Shift+F11"), crate::view_options::run), |a| {
+        a.canvas_ui.canvas_only
+    }),
+    toggle(cmd("view.full_screen", tlm!("Full Screen"), Some(Icon::FullScreen), G::View, Remap("F11"), crate::view_options::run), |a| a.canvas_ui.full_screen),
     // ── help ──
     // ── scripts (the Script panel) ──
     cmd("script.run", tlm!("Run Script"), Some(Icon::Script), G::Edit, Remap("F5"), |a, _, _| {
@@ -874,7 +897,8 @@ mod tests {
             assert!(get(id).is_some_and(|c| matches!(c.key, Key::Remap(_))), "{id}");
         }
         // 51, then the zoom and rotate-view tools, then the radial menu, then the clone stamp, then quick mask, then liquify, then the contour tool, then Run Script, then the nine tool script slots, then rigging, then morph
-        assert_eq!(remappable().count(), 70);
+        // then Show Overlays, Canvas Only and Full Screen, then Export Again
+        assert_eq!(remappable().count(), 74);
     }
 
     #[test]

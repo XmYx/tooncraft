@@ -191,6 +191,9 @@ fn the_graph_commands_run_from_the_registry_and_a_setting_edit_undoes() {
     choose(&mut h, "Add node", "Mask by brightness");
     let m = h.state().engine.project.comp.nodes.iter().map(|n| n.id).max().unwrap();
     let before = h.state().engine.project.comp.clone();
+    // the new node is last in the list: bring its setting into the panel before clicking it
+    h.get(By::new().role(Role::CheckBox).label("Keep the outside")).scroll_to_me();
+    h.run();
     h.get(By::new().role(Role::CheckBox).label("Keep the outside")).click();
     h.run();
     assert_eq!(h.state().engine.project.comp.node(m).map(|n| n.kind.clone()), Some(NodeKind::Mask { invert: true, luma: true }));

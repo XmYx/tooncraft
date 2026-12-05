@@ -35,31 +35,43 @@ fn state(ui: &egui::Ui) -> State {
 }
 
 pub fn show(app: &mut ToonApp, ui: &mut egui::Ui) {
+    egui::ScrollArea::vertical().id_salt("lipsync-scroll").auto_shrink([false, false]).show(ui, |ui| body(app, ui));
+}
+
+fn body(app: &mut ToonApp, ui: &mut egui::Ui) {
     let li = app.layer;
     let frame = app.frame;
     let Some(layer) = app.engine.project.layers.get(li).cloned() else { return };
     let here = app.engine.project.drawing_at(li, frame);
     ui.label(tlf!("Mouth chart of {layer}", layer = layer.name));
     ui.weak(tl!("Show a mouth drawing at the current frame, then press its “Use” button."));
-    egui::Grid::new("mouth-chart").num_columns(3).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
-        for m in Mouth::ALL {
-            let name = mouth_name(m);
+    // one mouth to a row that wraps in a narrow panel: its name, its drawing, then Use and Clear
+    // (short on the buttons; their full names, "Use for Rest", are what assistive technology and
+    // the tooltips say)
+    for m in Mouth::ALL {
+        let name = mouth_name(m);
+        ui.horizontal_wrapped(|ui| {
             ui.label(&name);
-            ui.label(match layer.mouth_chart.get(&m) {
+            ui.weak(match layer.mouth_chart.get(&m) {
                 Some(d) => tlf!("drawing {n}", n = d.0),
                 None => tl!("not set").to_string(),
             });
-            ui.horizontal(|ui| {
-                if ui.add_enabled(here.is_some(), egui::Button::new(tlf!("Use for {mouth}", mouth = name)).small()).clicked() {
-                    app.run(Command::SetMouth { layer: li, mouth: m, drawing: here });
-                }
-                if ui.add_enabled(layer.mouth_chart.contains_key(&m), egui::Button::new(tlf!("Clear {mouth}", mouth = name)).small()).clicked() {
-                    app.run(Command::SetMouth { layer: li, mouth: m, drawing: None });
-                }
-            });
-            ui.end_row();
-        }
-    });
+            let can_use = here.is_some();
+            let full = tlf!("Use for {mouth}", mouth = name);
+            let r = ui.add_enabled(can_use, egui::Button::new(tl!("Use")).small()).on_hover_text(full.clone());
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can_use, full.clone()));
+            if r.clicked() {
+                app.run(Command::SetMouth { layer: li, mouth: m, drawing: here });
+            }
+            let can_clear = layer.mouth_chart.contains_key(&m);
+            let full = tlf!("Clear {mouth}", mouth = name);
+            let r = ui.add_enabled(can_clear, egui::Button::new(tl!("Clear")).small()).on_hover_text(full.clone());
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can_clear, full.clone()));
+            if r.clicked() {
+                app.run(Command::SetMouth { layer: li, mouth: m, drawing: None });
+            }
+        });
+    }
     ui.separator();
     let mut st = state(ui);
     egui::Grid::new("lipsync-settings-grid").num_columns(2).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
