@@ -61,7 +61,7 @@ craft-mesh = { git = "https://github.com/storytold/craft-libs", rev = "092a2c6be
 craft-ui = { git = "https://github.com/storytold/craft-libs", rev = "092a2c6be3e16c3fd9f34e5c8e1ab475d87bf16a", version = "=0.1.0" }
 craft-font-catalog = { git = "https://github.com/storytold/craft-libs", rev = "092a2c6be3e16c3fd9f34e5c8e1ab475d87bf16a", version = "=0.1.0", default-features = false }
 # text shaping, the same crate and version craft-font-catalog shapes with
-harfrust = "0.13"
+harfrust = "0.16"
 
 # foundation
 thiserror = "2"
